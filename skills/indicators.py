@@ -7,6 +7,7 @@
 - RSI (相对强弱指标)
 - 布林带 (Bollinger Bands)
 - 成交量移动平均
+- ATR / ADX / KDJ / CCI / OBV / MFI / Williams %R / ROC / 历史波动率
 使用 ta (Technical Analysis Library) 库进行计算。
 """
 from typing import Optional
@@ -29,7 +30,10 @@ class IndicatorInput(BaseModel):
     )
     indicators: list[str] = Field(
         default=["all"],
-        description="需要计算的指标列表，可选: 'ma','ema','macd','rsi','bollinger','volume_ma' 或 'all'",
+        description=(
+            "需要计算的指标列表，可选: 'ma','ema','macd','rsi','bollinger','volume_ma',"
+            "'atr','adx','stochastic','cci','obv','mfi','williams_r','roc','volatility' 或 'all'"
+        ),
     )
 
 
@@ -210,6 +214,133 @@ def _calc_volume_ma(df: pd.DataFrame, period: int = 20) -> dict:
     }
 
 
+def _true_range(df: pd.DataFrame) -> pd.Series:
+    high = df["high"]
+    low = df["low"]
+    prev_close = df["close"].shift(1)
+    return pd.concat([
+        high - low,
+        (high - prev_close).abs(),
+        (low - prev_close).abs(),
+    ], axis=1).max(axis=1)
+
+
+def _calc_atr(df: pd.DataFrame, period: int = 14) -> dict:
+    """计算 ATR 平均真实波幅。"""
+    atr = _true_range(df).ewm(alpha=1 / period, adjust=False).mean().round(4)
+    close = _safe_to_float(df["close"])
+    value = _safe_to_float(atr)
+    atr_pct = round(value / close * 100, 2) if close else 0.0
+    regime = "high_volatility" if atr_pct > 4 else "low_volatility" if atr_pct < 1.5 else "normal_volatility"
+    return {"atr": value, "atr_pct": atr_pct, "regime": regime, "period": period}
+
+
+def _calc_adx(df: pd.DataFrame, period: int = 14) -> dict:
+    """计算 ADX 趋势强度。"""
+    high = df["high"]
+    low = df["low"]
+    up_move = high.diff()
+    down_move = -low.diff()
+    plus_dm = up_move.where((up_move > down_move) & (up_move > 0), 0.0)
+    minus_dm = down_move.where((down_move > up_move) & (down_move > 0), 0.0)
+    atr = _true_range(df).ewm(alpha=1 / period, adjust=False).mean()
+    plus_di = (100 * plus_dm.ewm(alpha=1 / period, adjust=False).mean() / atr.replace(0, np.nan)).round(2)
+    minus_di = (100 * minus_dm.ewm(alpha=1 / period, adjust=False).mean() / atr.replace(0, np.nan)).round(2)
+    dx = (100 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np.nan)).round(2)
+    adx = dx.ewm(alpha=1 / period, adjust=False).mean().round(2)
+    current_adx = _safe_to_float(adx)
+    current_plus = _safe_to_float(plus_di)
+    current_minus = _safe_to_float(minus_di)
+    strength = "strong" if current_adx >= 25 else "developing" if current_adx >= 18 else "weak"
+    direction = "bullish" if current_plus > current_minus else "bearish" if current_minus > current_plus else "neutral"
+    return {"adx": current_adx, "plus_di": current_plus, "minus_di": current_minus, "strength": strength, "direction": direction, "period": period}
+
+
+def _calc_stochastic(df: pd.DataFrame, k_period: int = 14, d_period: int = 3) -> dict:
+    """计算随机指标 K/D/J。"""
+    low_min = df["low"].rolling(k_period).min()
+    high_max = df["high"].rolling(k_period).max()
+    k = (100 * (df["close"] - low_min) / (high_max - low_min).replace(0, np.nan)).round(2)
+    d = k.rolling(d_period).mean().round(2)
+    j = (3 * k - 2 * d).round(2)
+    current_k = _safe_to_float(k)
+    current_d = _safe_to_float(d)
+    zone = "overbought" if current_k > 80 and current_d > 80 else "oversold" if current_k < 20 and current_d < 20 else "neutral"
+    cross = "none"
+    if len(k.dropna()) >= 2 and len(d.dropna()) >= 2:
+        prev_k = float(k.dropna().iloc[-2])
+        prev_d = float(d.dropna().iloc[-2])
+        if prev_k <= prev_d and current_k > current_d:
+            cross = "golden_cross"
+        elif prev_k >= prev_d and current_k < current_d:
+            cross = "death_cross"
+    return {"k": current_k, "d": current_d, "j": _safe_to_float(j), "zone": zone, "cross_signal": cross}
+
+
+def _calc_cci(df: pd.DataFrame, period: int = 20) -> dict:
+    """计算 CCI 顺势指标。"""
+    typical = (df["high"] + df["low"] + df["close"]) / 3
+    ma = typical.rolling(period).mean()
+    mean_dev = typical.rolling(period).apply(lambda x: np.mean(np.abs(x - np.mean(x))), raw=True)
+    cci = ((typical - ma) / (0.015 * mean_dev.replace(0, np.nan))).round(2)
+    value = _safe_to_float(cci)
+    zone = "strong_bullish" if value > 100 else "strong_bearish" if value < -100 else "neutral"
+    return {"cci": value, "zone": zone, "period": period}
+
+
+def _calc_obv(df: pd.DataFrame) -> dict:
+    """计算 OBV 能量潮。"""
+    if "volume" not in df.columns:
+        return {"obv": 0, "trend": "no_volume", "error": "数据中缺少成交量列"}
+    direction = np.sign(df["close"].diff()).fillna(0)
+    obv = (direction * df["volume"]).cumsum()
+    obv_ma = obv.rolling(20).mean()
+    current = _safe_to_float(obv)
+    current_ma = _safe_to_float(obv_ma)
+    trend = "accumulation" if current > current_ma else "distribution" if current < current_ma else "neutral"
+    return {"obv": int(current), "obv_ma20": int(current_ma), "trend": trend}
+
+
+def _calc_mfi(df: pd.DataFrame, period: int = 14) -> dict:
+    """计算 MFI 资金流量指标。"""
+    if "volume" not in df.columns:
+        return {"mfi": 0, "zone": "no_volume", "error": "数据中缺少成交量列"}
+    typical = (df["high"] + df["low"] + df["close"]) / 3
+    raw_money = typical * df["volume"]
+    positive = raw_money.where(typical.diff() > 0, 0.0)
+    negative = raw_money.where(typical.diff() < 0, 0.0)
+    ratio = positive.rolling(period).sum() / negative.rolling(period).sum().replace(0, np.nan)
+    mfi = (100 - (100 / (1 + ratio))).round(2)
+    value = _safe_to_float(mfi)
+    zone = "overbought" if value > 80 else "oversold" if value < 20 else "neutral"
+    return {"mfi": value, "zone": zone, "period": period}
+
+
+def _calc_williams_r(df: pd.DataFrame, period: int = 14) -> dict:
+    """计算 Williams %R。"""
+    highest = df["high"].rolling(period).max()
+    lowest = df["low"].rolling(period).min()
+    wr = (-100 * (highest - df["close"]) / (highest - lowest).replace(0, np.nan)).round(2)
+    value = _safe_to_float(wr)
+    zone = "overbought" if value > -20 else "oversold" if value < -80 else "neutral"
+    return {"williams_r": value, "zone": zone, "period": period}
+
+
+def _calc_roc(df: pd.DataFrame, period: int = 12) -> dict:
+    """计算 ROC 价格变动率。"""
+    roc = ((df["close"] / df["close"].shift(period) - 1) * 100).round(2)
+    value = _safe_to_float(roc)
+    return {"roc": value, "momentum": "positive" if value > 0 else "negative" if value < 0 else "neutral", "period": period}
+
+
+def _calc_volatility(df: pd.DataFrame, period: int = 20) -> dict:
+    """计算年化历史波动率。"""
+    vol = (df["close"].pct_change().rolling(period).std() * np.sqrt(252) * 100).round(2)
+    value = _safe_to_float(vol)
+    regime = "high" if value > 45 else "low" if value < 20 else "normal"
+    return {"historical_volatility_pct": value, "regime": regime, "period": period}
+
+
 # ============================================================
 # Skill 主函数
 # ============================================================
@@ -232,12 +363,14 @@ def calculate_technical_indicators(
     - RSI (14日): 数值 + 超买/超卖/中性区间判断
     - 布林带 (20日, 2σ): 上轨/中轨/下轨 + 价格位置
     - 成交量均线: 当前量 / 20日均量比率
+    - ATR/ADX/KDJ/CCI/OBV/MFI/Williams %R/ROC/历史波动率: 趋势强度、动量、波动和量价确认
 
     Args:
         ticker:      股票代码
         data_json:   由 fetch_historical_data 返回的 data 列表
         indicators:  需要计算的指标列表，传 None 或 ['all'] 表示全部计算。
-                     可选值: 'ma','ema','macd','rsi','bollinger','volume_ma'
+                     可选值: 'ma','ema','macd','rsi','bollinger','volume_ma',
+                     'atr','adx','stochastic','cci','obv','mfi','williams_r','roc','volatility'
 
     Returns:
         dict: {
@@ -254,7 +387,11 @@ def calculate_technical_indicators(
 
     # 参数默认值处理
     if indicators is None or "all" in indicators:
-        indicators = ["ma", "ema", "macd", "rsi", "bollinger", "volume_ma"]
+        indicators = [
+            "ma", "ema", "macd", "rsi", "bollinger", "volume_ma",
+            "atr", "adx", "stochastic", "cci", "obv", "mfi",
+            "williams_r", "roc", "volatility",
+        ]
 
     try:
         # ---------- 数据格式转换 ----------
@@ -307,6 +444,24 @@ def calculate_technical_indicators(
                     results["bollinger"] = _calc_bollinger(df)
                 elif ind == "volume_ma":
                     results["volume_ma"] = _calc_volume_ma(df)
+                elif ind == "atr":
+                    results["atr"] = _calc_atr(df)
+                elif ind == "adx":
+                    results["adx"] = _calc_adx(df)
+                elif ind in ("stochastic", "kdj"):
+                    results["stochastic"] = _calc_stochastic(df)
+                elif ind == "cci":
+                    results["cci"] = _calc_cci(df)
+                elif ind == "obv":
+                    results["obv"] = _calc_obv(df)
+                elif ind == "mfi":
+                    results["mfi"] = _calc_mfi(df)
+                elif ind == "williams_r":
+                    results["williams_r"] = _calc_williams_r(df)
+                elif ind == "roc":
+                    results["roc"] = _calc_roc(df)
+                elif ind == "volatility":
+                    results["volatility"] = _calc_volatility(df)
             except Exception as ie:
                 errors.append(f"[{ind}] 计算失败: {ie}")
 
@@ -338,6 +493,26 @@ def calculate_technical_indicators(
         bb_data = results.get("bollinger", {})
         if bb_data.get("position"):
             summary_parts.append(f"布林带位置:{bb_data['position']}")
+
+        adx_data = results.get("adx", {})
+        if adx_data.get("adx"):
+            summary_parts.append(f"ADX={adx_data['adx']:.1f}({adx_data.get('strength','')}/{adx_data.get('direction','')})")
+
+        atr_data = results.get("atr", {})
+        if atr_data.get("atr_pct") is not None:
+            summary_parts.append(f"ATR={atr_data.get('atr_pct')}%")
+
+        stoch_data = results.get("stochastic", {})
+        if stoch_data.get("zone"):
+            summary_parts.append(f"KDJ:{stoch_data.get('zone')}")
+
+        mfi_data = results.get("mfi", {})
+        if mfi_data.get("mfi"):
+            summary_parts.append(f"MFI={mfi_data['mfi']:.1f}({mfi_data.get('zone','')})")
+
+        obv_data = results.get("obv", {})
+        if obv_data.get("trend"):
+            summary_parts.append(f"OBV:{obv_data['trend']}")
 
         summary = "；".join(summary_parts) if summary_parts else "指标计算完成"
 

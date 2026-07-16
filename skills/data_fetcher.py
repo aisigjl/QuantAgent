@@ -5,13 +5,14 @@
 
 数据源策略（自动降级）:
   1. 本地磁盘缓存 (24h 内有效)
-  2. akshare (东方财富) — 国内数据源，A 股优先
-  3. yfinance (Yahoo Finance) — 国际数据源
+  2. 东方财富公开 K 线接口 — A 股优先
+  3. 搜狐历史行情接口 — A 股备用
+  4. akshare (东方财富) — 国内数据源，A 股/港股/美股
+  5. yfinance (Yahoo Finance) — 国际数据源
 
 网络代理说明:
-  若系统配置了代理(如 Clash/V2Ray)，本模块会尝试绕过代理直连。
-  如果仍无法连接，请关闭系统代理后重试:
-    macOS: 系统设置 → 网络 → 代理 → 关闭 HTTP/HTTPS 代理
+  默认尊重系统/环境代理配置。若你的代理会拦截金融 API，可设置
+  FINANCE_BYPASS_PROXY=1 强制直连。
 """
 
 import hashlib
@@ -26,6 +27,11 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field, field_validator
+
+try:
+    import requests
+except ImportError:
+    requests = None
 
 # ============================================================
 # 代理绕过 — 模块导入时执行
@@ -57,7 +63,8 @@ def _bypass_system_proxy():
         pass
 
 
-_bypass_system_proxy()
+if os.getenv("FINANCE_BYPASS_PROXY", "").strip().lower() in {"1", "true", "yes", "on"}:
+    _bypass_system_proxy()
 
 # 在代理绕过后导入依赖库
 try:
@@ -159,13 +166,237 @@ def _normalize_for_akshare(ticker: str) -> str:
     return f"105.{ticker}"
 
 
+def _eastmoney_secid(ticker: str) -> Optional[str]:
+    """Return Eastmoney secid for supported A-share tickers."""
+    symbol = ticker.upper().strip().replace(".SS", "").replace(".SH", "").replace(".SZ", "")
+    if not (symbol.isdigit() and len(symbol) == 6):
+        return None
+
+    # Eastmoney market prefix: 1 = Shanghai, 0 = Shenzhen/Beijing-compatible.
+    if symbol.startswith(("600", "601", "603", "605", "688", "689", "900")):
+        return f"1.{symbol}"
+    return f"0.{symbol}"
+
+
+def _requests_get(url: str, *, use_env_proxy: bool, **kwargs):
+    """requests.get with explicit proxy behavior."""
+    if requests is None:
+        raise RuntimeError("requests 未安装")
+    session = requests.Session()
+    session.trust_env = use_env_proxy
+    try:
+        return session.get(url, **kwargs)
+    finally:
+        session.close()
+
+
 # ============================================================
 # 数据源适配
 # ============================================================
 
-def _fetch_via_akshare(ticker: str, start: str, end: str, interval: str) -> Optional[dict]:
+def _fetch_via_eastmoney_http(ticker: str, start: str, end: str, interval: str) -> tuple[Optional[dict], Optional[str]]:
+    """Fetch A-share K lines from Eastmoney's public HTTP API."""
+    if requests is None:
+        return None, "requests 未安装"
+
+    secid = _eastmoney_secid(ticker)
+    if secid is None:
+        return None, "非 A 股代码，跳过东方财富 HTTP 源"
+
+    klt_map = {"1d": "101", "5d": "101", "1wk": "102", "1mo": "103", "3mo": "103"}
+    klt = klt_map.get(interval)
+    if not klt:
+        return None, f"东方财富 HTTP 源不支持周期 {interval}"
+
+    params = {
+        "secid": secid,
+        "fields1": "f1,f2,f3,f4,f5,f6",
+        "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61",
+        "klt": klt,
+        "fqt": "1",  # 前复权
+        "beg": start.replace("-", ""),
+        "end": end.replace("-", ""),
+    }
+
+    errors = []
+    endpoints = [
+        "https://push2his.eastmoney.com/api/qt/stock/kline/get",
+        "http://push2his.eastmoney.com/api/qt/stock/kline/get",
+    ]
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+        ),
+        "Accept": "application/json,text/plain,*/*",
+        "Referer": "https://quote.eastmoney.com/",
+    }
+
+    # First try direct connection. Some local proxies close Eastmoney connections.
+    # If direct DNS is unavailable, retry once with environment proxy settings.
+    for use_env_proxy in (False, True):
+        for endpoint in endpoints:
+            for attempt in range(3):
+                try:
+                    resp = _requests_get(
+                        endpoint,
+                        use_env_proxy=use_env_proxy,
+                        params=params,
+                        timeout=12,
+                        headers=headers,
+                    )
+                    resp.raise_for_status()
+                    payload = resp.json()
+                    data = (payload.get("data") or {})
+                    klines = data.get("klines") or []
+                    if not klines:
+                        return None, f"东方财富 HTTP 源无数据: {payload.get('message') or payload.get('rc')}"
+                    break
+                except Exception as exc:
+                    mode = "系统代理" if use_env_proxy else "直连"
+                    errors.append(f"{mode}/{endpoint}: {type(exc).__name__}: {exc}")
+                    if attempt < 2:
+                        time.sleep(0.8 * (attempt + 1))
+            else:
+                continue
+            break
+        else:
+            continue
+        break
+    else:
+        return None, "东方财富 HTTP 源失败: " + " | ".join(errors[-4:])
+
+    try:
+        data = (payload.get("data") or {})
+        klines = data.get("klines") or []
+
+        records = []
+        for row in klines:
+            parts = row.split(",")
+            if len(parts) < 6:
+                continue
+            records.append({
+                "date": parts[0],
+                "open": float(parts[1]),
+                "close": float(parts[2]),
+                "high": float(parts[3]),
+                "low": float(parts[4]),
+                "volume": float(parts[5]),
+                "amount": float(parts[6]) if len(parts) > 6 and parts[6] not in {"", "-"} else None,
+                "amplitude_pct": float(parts[7]) if len(parts) > 7 and parts[7] not in {"", "-"} else None,
+                "change_pct": float(parts[8]) if len(parts) > 8 and parts[8] not in {"", "-"} else None,
+                "change": float(parts[9]) if len(parts) > 9 and parts[9] not in {"", "-"} else None,
+                "turnover_pct": float(parts[10]) if len(parts) > 10 and parts[10] not in {"", "-"} else None,
+            })
+
+        if not records:
+            return None, "东方财富 HTTP 源返回内容无法解析"
+
+        result = _process_raw_dataframe(pd.DataFrame(records), ticker, start, end, interval)
+        result.setdefault("metadata", {})["source"] = "eastmoney_http"
+        result["metadata"]["source_name"] = "东方财富公开K线接口"
+        result["metadata"]["source_url"] = resp.url
+        result["metadata"]["proxy_mode"] = "system_proxy" if use_env_proxy else "direct"
+        return result, None
+    except Exception as exc:
+        return None, f"东方财富 HTTP 源解析失败: {type(exc).__name__}: {exc}"
+
+
+def _fetch_via_sohu_hq(ticker: str, start: str, end: str, interval: str) -> tuple[Optional[dict], Optional[str]]:
+    """Fetch A-share historical K lines from Sohu's public hisHq endpoint."""
+    if requests is None:
+        return None, "requests 未安装"
+    if not _is_a_share(ticker):
+        return None, "非 A 股代码，跳过搜狐历史行情源"
+    if interval != "1d":
+        return None, f"搜狐历史行情源不支持周期 {interval}"
+
+    symbol = ticker.upper().strip().replace(".SS", "").replace(".SH", "").replace(".SZ", "")
+    params = {
+        "code": f"cn_{symbol}",
+        "start": start.replace("-", ""),
+        "end": end.replace("-", ""),
+        "stat": "1",
+        "order": "D",
+        "period": "d",
+        "callback": "historySearchHandler",
+        "rt": "jsonp",
+    }
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+        ),
+        "Accept": "text/javascript,application/javascript,text/plain,*/*",
+        "Referer": "https://q.stock.sohu.com/",
+    }
+
+    errors = []
+    try:
+        payload = None
+        resp = None
+        used_env_proxy = False
+        for use_env_proxy in (False, True):
+            try:
+                resp = _requests_get(
+                    "https://q.stock.sohu.com/hisHq",
+                    use_env_proxy=use_env_proxy,
+                    params=params,
+                    timeout=12,
+                    headers=headers,
+                )
+                resp.raise_for_status()
+                text = resp.text.strip()
+                prefix = "historySearchHandler("
+                if text.startswith(prefix) and text.endswith(")"):
+                    text = text[len(prefix):-1]
+                payload = json.loads(text)
+                used_env_proxy = use_env_proxy
+                break
+            except Exception as exc:
+                mode = "系统代理" if use_env_proxy else "直连"
+                errors.append(f"{mode}: {type(exc).__name__}: {exc}")
+
+        if payload is None:
+            return None, "搜狐历史行情源失败: " + " | ".join(errors)
+        if not payload or payload[0].get("status") != 0:
+            return None, f"搜狐历史行情源无数据: {payload}"
+
+        rows = payload[0].get("hq") or []
+        records = []
+        for row in rows:
+            if len(row) < 9:
+                continue
+            records.append({
+                "date": row[0],
+                "open": float(row[1]),
+                "close": float(row[2]),
+                "change": float(str(row[3]).replace("%", "")),
+                "change_pct": float(str(row[4]).replace("%", "")),
+                "low": float(row[5]),
+                "high": float(row[6]),
+                "volume": float(row[7]),
+                "amount": float(row[8]),
+                "turnover_pct": float(str(row[9]).replace("%", "")) if len(row) > 9 else None,
+            })
+
+        if not records:
+            return None, "搜狐历史行情源返回内容无法解析"
+
+        df = pd.DataFrame(records).sort_values("date")
+        result = _process_raw_dataframe(df, ticker, start, end, interval)
+        result.setdefault("metadata", {})["source"] = "sohu_his_hq"
+        result["metadata"]["source_name"] = "搜狐历史行情接口"
+        result["metadata"]["source_url"] = resp.url if resp is not None else ""
+        result["metadata"]["proxy_mode"] = "system_proxy" if used_env_proxy else "direct"
+        return result, None
+    except Exception as exc:
+        return None, f"搜狐历史行情源解析失败: {type(exc).__name__}: {exc}"
+
+
+def _fetch_via_akshare(ticker: str, start: str, end: str, interval: str) -> tuple[Optional[dict], Optional[str]]:
     if ak is None:
-        return None
+        return None, "akshare 未安装"
     try:
         symbol = _normalize_for_akshare(ticker)
         period_map = {"1d": "daily", "1wk": "weekly", "1mo": "monthly"}
@@ -184,30 +415,39 @@ def _fetch_via_akshare(ticker: str, start: str, end: str, interval: str) -> Opti
         df.rename(columns={k: v for k, v in col_map.items() if k in df.columns}, inplace=True)
 
         if df.empty or "close" not in df.columns:
-            return None
+            return None, "akshare 返回空数据或缺少 close 列"
 
-        return _process_raw_dataframe(df, ticker, start, end, interval)
-    except Exception:
-        return None
+        result = _process_raw_dataframe(df, ticker, start, end, interval)
+        result.setdefault("metadata", {})["source"] = "akshare"
+        result["metadata"]["source_name"] = "akshare/东方财富"
+        return result, None
+    except Exception as exc:
+        return None, f"akshare 源失败: {type(exc).__name__}: {exc}"
 
 
-def _fetch_via_yfinance(ticker: str, start: str, end: str, interval: str) -> Optional[dict]:
+def _fetch_via_yfinance(ticker: str, start: str, end: str, interval: str) -> tuple[Optional[dict], Optional[str]]:
     if yf is None:
-        return None
+        return None, "yfinance 未安装"
+    last_error = None
     for attempt in range(2):
         try:
             tk = yf.Ticker(ticker)
             df: pd.DataFrame = tk.history(start=start, end=end, interval=interval, auto_adjust=True)
             if df.empty:
+                last_error = "yfinance 返回空数据"
                 if attempt < 1:
                     time.sleep(3)
                     continue
-                return None
-            return _process_raw_dataframe(df, ticker, start, end, interval)
-        except Exception:
+                return None, last_error
+            result = _process_raw_dataframe(df, ticker, start, end, interval)
+            result.setdefault("metadata", {})["source"] = "yfinance"
+            result["metadata"]["source_name"] = "Yahoo Finance"
+            return result, None
+        except Exception as exc:
+            last_error = f"yfinance 源失败: {type(exc).__name__}: {exc}"
             if attempt < 1:
                 time.sleep(3)
-    return None
+    return None, last_error
 
 
 # ============================================================
@@ -215,7 +455,8 @@ def _fetch_via_yfinance(ticker: str, start: str, end: str, interval: str) -> Opt
 # ============================================================
 
 def _process_raw_dataframe(df: pd.DataFrame, ticker: str, start: str, end: str, interval: str) -> dict:
-    df = df.reset_index()
+    lower_cols = {str(c).lower().replace(" ", "_") for c in df.columns}
+    df = df.reset_index(drop=("date" in lower_cols or "datetime" in lower_cols))
     df.columns = [c.lower().replace(" ", "_") for c in df.columns]
 
     date_col = "date" if "date" in df.columns else "datetime"
@@ -248,6 +489,7 @@ def _process_raw_dataframe(df: pd.DataFrame, ticker: str, start: str, end: str, 
             "first_close": first_close,
             "last_close": last_close,
             "change_pct": change_pct,
+            "source": "unknown",
         },
         "error": None,
     }
@@ -372,16 +614,38 @@ def fetch_historical_data(
 
     # 2. 数据源获取
     result = None
-    if _is_a_share(t) or _is_hk_stock(t):
-        result = _fetch_via_akshare(t, s, e, itv)
+    source_errors: list[str] = []
+    if _is_a_share(t):
+        result, err = _fetch_via_eastmoney_http(t, s, e, itv)
+        if err:
+            source_errors.append(err)
         if result is None:
-            result = _fetch_via_yfinance(t, s, e, itv)
+            result, err = _fetch_via_sohu_hq(t, s, e, itv)
+            if err:
+                source_errors.append(err)
+        if result is None:
+            result, err = _fetch_via_akshare(t, s, e, itv)
+            if err:
+                source_errors.append(err)
+    elif _is_hk_stock(t):
+        result, err = _fetch_via_akshare(t, s, e, itv)
+        if err:
+            source_errors.append(err)
+        if result is None:
+            result, err = _fetch_via_yfinance(t, s, e, itv)
+            if err:
+                source_errors.append(err)
     else:
-        result = _fetch_via_yfinance(t, s, e, itv)
+        result, err = _fetch_via_yfinance(t, s, e, itv)
+        if err:
+            source_errors.append(err)
         if result is None:
-            result = _fetch_via_akshare(t, s, e, itv)
+            result, err = _fetch_via_akshare(t, s, e, itv)
+            if err:
+                source_errors.append(err)
 
     if result is not None:
+        result.setdefault("metadata", {})["source_errors"] = source_errors
         _save_cache(t, s, e, itv, result)
         return result
 
@@ -391,6 +655,9 @@ def fetch_historical_data(
     demo.setdefault("metadata", {})["is_demo"] = True
     demo.setdefault("metadata", {})["source"] = "demo"
     demo.setdefault("metadata", {})["warning"] = "演示数据：真实金融数据源不可用时自动生成，不代表真实行情。"
+    demo.setdefault("metadata", {})["source_errors"] = source_errors
+    if source_errors:
+        demo["error"] = "真实金融数据源不可用: " + " | ".join(source_errors)
     return demo
 
 

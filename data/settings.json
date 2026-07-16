@@ -1,8 +1,8 @@
 {
-  "llm_base_url": "https://api.deepseek.com/v1",
-  "llm_api_key": "sk-**",
-  "llm_model": "deepseek-chat",
+  "llm_base_url": "https://api.modelarts-maas.com/openai/v1",
+  "llm_api_key": "9T5HD-j9VK1Yyv030km0xQy23EB7O4BjkAsfzI0QHKzU0UWb_k37pUP0EOm-6ypkI4jNrNWj1Tx6znbmT0Y_AQ",
+  "llm_model": "deepseek-v3",
   "max_react_steps": 10,
   "temperature": 0.3,
-  "updated_at": "2026-07-16T15:12:08"
+  "updated_at": "2026-07-16T21:41:01"
 }
