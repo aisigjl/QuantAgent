@@ -1,9 +1,10 @@
-from agent.core import TradingAgent, ToolRegistry
+from agent.core import TradingAgent
+from agent.skill_registry import SkillRegistry
 from agent.memory import MemoryStore, WorkingMemory, Message
 
 __all__ = [
     "TradingAgent",
-    "ToolRegistry",
+    "SkillRegistry",
     "MemoryStore",
     "WorkingMemory",
     "Message",

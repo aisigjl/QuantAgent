@@ -1,0 +1,31 @@
+{
+  "module": "skills.indicators",
+  "type": "function",
+  "function": {
+    "name": "calculate_technical_indicators",
+    "description": "计算股票的技术分析指标，包括 MA(移动平均线), MACD(异同移动平均线), RSI(相对强弱指标), 布林带(Bollinger Bands), 成交量均线等。需要先通过 fetch_historical_data 获取数据；如果 Agent 已经获取过数据，可只传 ticker 和 indicators。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "ticker": {
+          "type": "string",
+          "description": "股票代码"
+        },
+        "data_json": {
+          "type": "array",
+          "description": "由 fetch_historical_data 返回的 data 列表",
+          "items": { "type": "object" }
+        },
+        "indicators": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["ma", "ema", "macd", "rsi", "bollinger", "volume_ma", "all"]
+          },
+          "description": "需要计算的指标列表，传 ['all'] 表示全部计算"
+        }
+      },
+      "required": ["ticker"]
+    }
+  }
+}

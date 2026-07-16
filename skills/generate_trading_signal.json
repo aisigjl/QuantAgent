@@ -1,0 +1,32 @@
+{
+  "module": "skills.analyzer",
+  "type": "function",
+  "function": {
+    "name": "generate_trading_signal",
+    "description": "综合技术指标和价格行为分析结果，生成最终交易信号。输出包含: 操作方向(BUY/SELL/HOLD)、置信度(0~1)、决策理由和风险提示。需要先完成 calculate_technical_indicators 和 analyze_price_action；如果 Agent 已经完成上述分析，可只传 ticker。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "ticker": {
+          "type": "string",
+          "description": "股票代码"
+        },
+        "context_data": {
+          "type": "object",
+          "description": "综合数据字典，需包含以下字段: indicators(来自calculate_technical_indicators的结果), price_action(来自analyze_price_action的结果)",
+          "properties": {
+            "indicators": {
+              "type": "object",
+              "description": "calculate_technical_indicators 的返回结果"
+            },
+            "price_action": {
+              "type": "object",
+              "description": "analyze_price_action 的返回结果"
+            }
+          }
+        }
+      },
+      "required": ["ticker"]
+    }
+  }
+}
