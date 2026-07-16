@@ -155,6 +155,96 @@ def load_chat_history() -> list[dict]:
 
 
 # ============================================================
+# 决策信号持久化
+# ============================================================
+
+SIGNALS_FILE = DATA_DIR / "decision_signals.json"
+MAX_SIGNALS = 100
+
+
+def save_decision_signal(signal_dict: dict) -> bool:
+    """
+    保存一条决策信号，追加到 data/decision_signals.json。
+    最多保留 MAX_SIGNALS 条。
+
+    Args:
+        signal_dict: 包含 id, ticker, signal, confidence, reasons,
+                     warnings, current_price, created_at, source 等字段
+
+    Returns:
+        bool: 是否保存成功
+    """
+    try:
+        signals = load_decision_signals()
+        signals.append(signal_dict)
+        # 只保留最近的 N 条
+        if len(signals) > MAX_SIGNALS:
+            signals = signals[-MAX_SIGNALS:]
+        _atomic_write(SIGNALS_FILE, signals)
+        return True
+    except Exception as e:
+        print(f"[Persistence] 保存决策信号失败: {e}")
+        return False
+
+
+def load_decision_signals() -> list[dict]:
+    """
+    加载所有决策信号。
+
+    Returns:
+        list[dict]: 信号列表，文件不存在时返回空列表
+    """
+    try:
+        if SIGNALS_FILE.exists():
+            with open(SIGNALS_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+    except Exception as e:
+        print(f"[Persistence] 加载决策信号失败: {e}")
+    return []
+
+
+def delete_all_signals() -> bool:
+    """
+    清空所有决策信号。
+
+    Returns:
+        bool: 是否成功
+    """
+    try:
+        _atomic_write(SIGNALS_FILE, [])
+        return True
+    except Exception as e:
+        print(f"[Persistence] 清空决策信号失败: {e}")
+        return False
+
+
+def update_signal_outcome(signal_id: str, outcome: str, note: str = "") -> bool:
+    """
+    更新某条信号的事后评估结果。
+
+    Args:
+        signal_id: 信号 ID
+        outcome:   结果 ("correct" / "incorrect" / "partial")
+        note:      备注
+
+    Returns:
+        bool: 是否成功
+    """
+    try:
+        signals = load_decision_signals()
+        for s in signals:
+            if s.get("id") == signal_id:
+                s["outcome"] = outcome
+                s["outcome_note"] = note
+                break
+        _atomic_write(SIGNALS_FILE, signals)
+        return True
+    except Exception as e:
+        print(f"[Persistence] 更新信号结果失败: {e}")
+        return False
+
+
+# ============================================================
 # 工具函数
 # ============================================================
 

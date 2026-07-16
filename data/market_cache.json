@@ -1,0 +1,211 @@
+{
+  "market_data": {
+    "indices": [
+      {
+        "name": "上证指数",
+        "code": "sh000001",
+        "price": 3882.4126,
+        "change_pct": -1.85,
+        "change_amount": -73.17
+      },
+      {
+        "name": "深证成指",
+        "code": "sz399001",
+        "price": 14488.654,
+        "change_pct": -1.97,
+        "change_amount": -290.74
+      },
+      {
+        "name": "创业板指",
+        "code": "sz399006",
+        "price": 3692.457,
+        "change_pct": -2.95,
+        "change_amount": -112.25
+      },
+      {
+        "name": "科创50",
+        "code": "sh000688",
+        "price": 1846.8766,
+        "change_pct": -4.02,
+        "change_amount": -77.4
+      }
+    ],
+    "hot_stocks": [
+      {
+        "code": "000002",
+        "name": "万科A",
+        "sector": "地产",
+        "price": 3.23,
+        "change_pct": 3.19,
+        "volume": 203325863.0,
+        "amount": 645350062.55
+      },
+      {
+        "code": "300760",
+        "name": "迈瑞医疗",
+        "sector": "医疗器械",
+        "price": 150.31,
+        "change_pct": 2.95,
+        "volume": 21209940.0,
+        "amount": 3162466677.71
+      },
+      {
+        "code": "002594",
+        "name": "比亚迪",
+        "sector": "新能源车",
+        "price": 94.14,
+        "change_pct": 2.59,
+        "volume": 60720397.0,
+        "amount": 5673387681.66
+      },
+      {
+        "code": "002475",
+        "name": "立讯精密",
+        "sector": "消费电子",
+        "price": 61.58,
+        "change_pct": 1.84,
+        "volume": 132591776.0,
+        "amount": 8285862510.48
+      },
+      {
+        "code": "002230",
+        "name": "科大讯飞",
+        "sector": "AI",
+        "price": 41.99,
+        "change_pct": 1.55,
+        "volume": 45275277.0,
+        "amount": 1896335585.38
+      },
+      {
+        "code": "601899",
+        "name": "紫金矿业",
+        "sector": "有色",
+        "price": 29.25,
+        "change_pct": 1.46,
+        "volume": 265438976.0,
+        "amount": 7773402449.0
+      },
+      {
+        "code": "000063",
+        "name": "中兴通讯",
+        "sector": "通信",
+        "price": 40.0,
+        "change_pct": 1.39,
+        "volume": 361370011.0,
+        "amount": 14582856707.9
+      },
+      {
+        "code": "600809",
+        "name": "山西汾酒",
+        "sector": "白酒",
+        "price": 119.15,
+        "change_pct": 0.76,
+        "volume": 13362639.0,
+        "amount": 1590732487.0
+      },
+      {
+        "code": "600519",
+        "name": "贵州茅台",
+        "sector": "白酒",
+        "price": 1258.99,
+        "change_pct": 0.63,
+        "volume": 4761114.0,
+        "amount": 5987570858.0
+      },
+      {
+        "code": "000858",
+        "name": "五粮液",
+        "sector": "白酒",
+        "price": 73.9,
+        "change_pct": 0.11,
+        "volume": 48892065.0,
+        "amount": 3599045958.67
+      }
+    ],
+    "news_headlines": [
+      {
+        "title": "A股924行情一周年回顾与展望",
+        "source": "新浪财经",
+        "url": "https://finance.sina.com.cn/zt_d/subject-1758074266/"
+      },
+      {
+        "title": "A股“924行情”一周年回顾与展望",
+        "source": "新浪财经",
+        "url": "https://finance.sina.com.cn/zt_d/subject-1758074266/"
+      },
+      {
+        "title": "长城基金赵凤飞：2026年科技行情大概率延续，市场风格或更趋均衡",
+        "source": "新浪财经",
+        "url": "https://finance.sina.com.cn/stock/enterprise/us/2025-12-17/doc-inhcazqi7487308.shtml"
+      },
+      {
+        "title": "一只猴能抵一辆车？这波CRO行情该如何判断？百亿基金经理先布局",
+        "source": "财联社",
+        "url": "https://www.cls.cn/detail/2428067"
+      },
+      {
+        "title": "板块行情",
+        "source": "新浪财经",
+        "url": "http://finance.sina.com.cn/stock/sl/"
+      },
+      {
+        "title": "商品行情",
+        "source": "新浪财经",
+        "url": "http://finance.sina.com.cn/money/future/hangqing.shtml"
+      },
+      {
+        "title": "2026基金年中大盘点",
+        "source": "新浪财经",
+        "url": "https://finance.sina.com.cn/zt_d/subject-1782810866/"
+      },
+      {
+        "title": "2025基金年中大盘点",
+        "source": "新浪财经",
+        "url": "https://finance.sina.com.cn/zt_d/2025jjnzdpd/"
+      },
+      {
+        "title": "港股大模型“双雄”表现分化！智谱创始人发内部信：不追求短期变现，全力追求“全人类高度”",
+        "source": "新浪财经",
+        "url": "https://finance.sina.com.cn/jjxw/2026-07-12/doc-inihnwym4789273.shtml"
+      },
+      {
+        "title": "大盘评述",
+        "source": "新浪财经",
+        "url": "https://finance.sina.com.cn/roll/c/56589.shtml"
+      }
+    ],
+    "fetched_at": "2026-07-16T19:32:56"
+  },
+  "ai_analysis": {
+    "market_summary": "A股市场全线回调，科技成长板块领跌，地产、医疗等防御性板块相对抗跌。",
+    "index_commentary": "今日A股市场全线下跌，上证指数跌破3900点，创业板指和科创50跌幅均超过2%，显示科技成长板块调整压力较大。从技术面看，上证指数短期支撑位在3850点附近，若跌破可能进一步下探3800点。创业板指跌破3700点整数关口，短期可能考验3650点支撑。科创50指数跌幅最大，显示市场风险偏好下降，资金从高估值科技板块撤离。",
+    "sector_analysis": "从热门个股看，地产板块的万科A领涨，显示资金开始关注低估值防御性板块。医疗器械板块的迈瑞医疗和新能源车板块的比亚迪也表现强势，显示部分资金仍在布局成长确定性较高的板块。白酒板块整体表现平稳，贵州茅台和五粮液小幅上涨，显示资金避险情绪升温。通信板块的中兴通讯成交额居前，显示5G等新基建板块仍受资金关注。",
+    "hot_stock_recommendations": [
+      {
+        "ticker": "000002",
+        "name": "万科A",
+        "reason": "地产板块龙头，今日涨幅居前且成交活跃，显示资金开始关注低估值板块",
+        "risk": "地产行业政策风险，销售数据可能不及预期"
+      },
+      {
+        "ticker": "300760",
+        "name": "迈瑞医疗",
+        "reason": "医疗器械龙头，今日涨幅较大且成交额较高，显示资金持续流入医疗板块",
+        "risk": "集采政策风险，估值相对较高"
+      },
+      {
+        "ticker": "002594",
+        "name": "比亚迪",
+        "reason": "新能源车龙头，今日涨幅较大且成交活跃，显示资金看好新能源车行业前景",
+        "risk": "行业竞争加剧，补贴政策变化风险"
+      }
+    ],
+    "risk_warnings": [
+      "科技成长板块估值较高，可能继续调整",
+      "市场成交量萎缩，显示资金观望情绪浓厚",
+      "海外市场波动可能对A股造成冲击"
+    ]
+  },
+  "cached_at": "2026-07-16T19:33:22",
+  "is_cached": false
+}

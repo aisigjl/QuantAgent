@@ -97,13 +97,14 @@ def build_analysis_page(session_state: gr.State) -> None:
     # 事件处理
     # ================================================================
 
-    def on_run_analysis(ticker: str, start: str, end: str, interval: str) -> tuple:
+    def on_run_analysis(ticker: str, start: str, end: str, interval: str, session) -> tuple:
         """执行完整分析管线"""
         if not ticker or not ticker.strip():
             return (
                 _empty_plot(), _empty_plot(), _empty_plot(), _empty_plot(),
                 '<div style="color:#999;text-align:center;">请输入股票代码</div>',
                 "", "❌ 请输入股票代码", {}, _empty_plot(),
+                session,
             )
 
         ticker = ticker.strip().upper()
@@ -119,6 +120,7 @@ def build_analysis_page(session_state: gr.State) -> None:
                 _empty_plot(), _empty_plot(), _empty_plot(), _empty_plot(),
                 f'<div style="color:red;">❌ {err}</div>',
                 "", f"❌ {err}", {}, _empty_plot(),
+                session,
             )
 
         df = extract_ohlc_data(raw)
@@ -130,6 +132,7 @@ def build_analysis_page(session_state: gr.State) -> None:
                 _empty_plot(), _empty_plot(), _empty_plot(), _empty_plot(),
                 f'<div style="color:red;">❌ 指标计算失败: {ind.get("error")}</div>',
                 "", f"❌ {ind.get('error')}", {}, _empty_plot(),
+                session,
             )
 
         # Step 3: 价格分析
@@ -139,6 +142,7 @@ def build_analysis_page(session_state: gr.State) -> None:
                 _empty_plot(), _empty_plot(), _empty_plot(), _empty_plot(),
                 f'<div style="color:red;">❌ 价格分析失败: {pa.get("error")}</div>',
                 "", f"❌ {pa.get('error')}", {}, _empty_plot(),
+                session,
             )
 
         # Step 4: 交易信号
@@ -230,7 +234,7 @@ def build_analysis_page(session_state: gr.State) -> None:
         pa_text += f"**最近支撑**: ${sr_data.get('nearest_support', 'N/A')} (距离 {sr_data.get('dist_to_support_pct', 'N/A')}%)\n\n"
         pa_text += f"**最近阻力**: ${sr_data.get('nearest_resistance', 'N/A')} (距离 {sr_data.get('dist_to_resistance_pct', 'N/A')}%)\n\n"
 
-        # 缓存分析结果
+        # 缓存分析结果到 session（供仪表盘使用）
         cache = {
             "ticker": ticker,
             "raw_data": raw,
@@ -238,18 +242,22 @@ def build_analysis_page(session_state: gr.State) -> None:
             "price_action": pa,
             "trading_signal": ts,
         }
+        if session is not None:
+            session.current_analysis = cache
 
         return (
             candle_fig, macd_fig, rsi_fig, bb_fig,
             metrics, details, "", cache, gauge,
+            session,
         )
 
     run_btn.click(
         on_run_analysis,
-        inputs=[ticker_input, start_date, end_date, interval_dd],
+        inputs=[ticker_input, start_date, end_date, interval_dd, session_state],
         outputs=[
             candlestick_chart, macd_chart, rsi_chart, bollinger_chart,
             metrics_html, signal_details, error_msg, analysis_cache, signal_gauge,
+            session_state,
         ],
     )
 
