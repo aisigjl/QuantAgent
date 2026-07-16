@@ -28,7 +28,6 @@ import openai
 
 from agent.core import (
     TradingAgent,
-    ToolDefinition,
     _compact_result_for_llm,
     _is_native_tooling_error,
     _safe_json_loads,

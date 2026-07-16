@@ -14,6 +14,7 @@ from web.pages.chat import build_chat_page
 from web.pages.analysis import build_analysis_page
 from web.pages.backtest import build_backtest_page
 from web.pages.settings import build_settings_page
+from web.pages.multi_agent import build_multi_agent_page
 
 
 def create_app() -> gr.Blocks:
@@ -45,6 +46,9 @@ def create_app() -> gr.Blocks:
 
             with gr.TabItem("回测", id="backtest"):
                 build_backtest_page(session_state)
+
+            with gr.TabItem("多Agent", id="multi-agent"):
+                build_multi_agent_page()
 
             with gr.TabItem("配置", id="settings"):
                 build_settings_page(session_state)

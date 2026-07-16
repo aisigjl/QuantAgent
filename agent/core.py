@@ -16,10 +16,9 @@ Agent 决策中枢 (Agent Core)
 import json
 import re
 from datetime import datetime
-from typing import Any, Callable
+from typing import Any
 
 import openai
-from pydantic import BaseModel, Field
 
 from config.settings import settings
 from agent.memory import MemoryStore
@@ -188,98 +187,14 @@ def _is_native_tooling_error(error: Exception | str) -> bool:
 
 
 # ============================================================
-# 工具注册表
-# ============================================================
-
-class ToolDefinition(BaseModel):
-    """
-    单个工具的定义，包含 LLM Function Calling 所需的元数据。
-    """
-    name: str
-    description: str
-    parameters: dict  # JSON Schema 格式的参数定义
-    func: Callable    # 实际执行的 Python 函数
-
-    class Config:
-        arbitrary_types_allowed = True
-
-
-class ToolRegistry:
-    """
-    工具注册表：管理所有 Agent 可调用的 Skills。
-    提供 OpenAI Function Calling 格式的工具列表和实际执行能力。
-    """
-
-    def __init__(self):
-        self._tools: dict[str, ToolDefinition] = {}
-
-    def register(self, tool_def: ToolDefinition) -> None:
-        """注册一个工具"""
-        self._tools[tool_def.name] = tool_def
-
-    def get_openai_tools(self) -> list[dict]:
-        """
-        返回 OpenAI Function Calling 格式的工具列表。
-        """
-        result = []
-        for td in self._tools.values():
-            result.append({
-                "type": "function",
-                "function": {
-                    "name": td.name,
-                    "description": td.description,
-                    "parameters": td.parameters,
-                },
-            })
-        return result
-
-    def get_tools_text_description(self) -> str:
-        """
-        生成工具列表的纯文本描述（用于文本解析模式）。
-        将 JSON Schema 转为人类可读的格式嵌入 System Prompt。
-        """
-        lines = []
-        for i, td in enumerate(self._tools.values(), 1):
-            lines.append(f"{i}. **{td.name}**")
-            lines.append(f"   描述: {td.description}")
-            # 提取参数信息
-            props = td.parameters.get("properties", {})
-            required = td.parameters.get("required", [])
-            if props:
-                lines.append("   参数:")
-                for pname, pinfo in props.items():
-                    req_mark = " [必填]" if pname in required else " [可选]"
-                    ptype = pinfo.get("type", "string")
-                    pdesc = pinfo.get("description", "")
-                    # 处理 enum
-                    if "enum" in pinfo:
-                        pdesc += f" (可选值: {', '.join(repr(e) for e in pinfo['enum'])})"
-                    lines.append(f"     - {pname} ({ptype}){req_mark}: {pdesc}")
-            lines.append("")
-        return "\n".join(lines)
-
-    def execute(self, name: str, arguments: dict) -> dict:
-        """
-        执行指定的工具。
-        """
-        if name not in self._tools:
-            raise ValueError(f"未知工具: {name}。可用工具: {list(self._tools.keys())}")
-        tool = self._tools[name]
-        try:
-            return tool.func(**arguments)
-        except Exception as e:
-            return {
-                "success": False,
-                "error": f"工具 [{name}] 执行失败: {type(e).__name__}: {e}",
-            }
-
-
-# ============================================================
 # Agent 核心
 # ============================================================
 
-# ---- 原生 Function Calling 模式的系统提示词 ----
-SYSTEM_PROMPT_NATIVE = """你是一位专业量化交易分析师 AI 助手。你的任务是帮助用户分析股票市场数据并给出交易建议。
+# ---- 原生 Function Calling 模式的系统提示词（动态生成） ----
+def _build_native_system_prompt(registry) -> str:
+    """根据已注册的工具动态生成原生模式的 System Prompt。"""
+    tools_text = registry.get_tools_text_description()
+    return f"""你是一位专业量化交易分析师 AI 助手。你的任务是帮助用户分析股票市场数据并给出交易建议。
 
 ## 你的能力
 你可以使用以下工具来分析股票：
@@ -315,7 +230,7 @@ SYSTEM_PROMPT_NATIVE = """你是一位专业量化交易分析师 AI 助手。�
 
 
 # ---- 文本解析模式的系统提示词（不含 tools 参数，让 LLM 以文本格式输出工具调用） ----
-def _build_text_mode_system_prompt(tool_registry: ToolRegistry) -> str:
+def _build_text_mode_system_prompt(tool_registry) -> str:
     tools_text = tool_registry.get_tools_text_description()
     return f"""你是一位专业量化交易分析师 AI 助手。你的任务是帮助用户分析股票市场数据并给出交易建议。
 
@@ -400,8 +315,8 @@ class TradingAgent:
         self.verbose = settings.VERBOSE
 
         # ---------- 工具注册 ----------
-        self.registry = ToolRegistry()
-        self._register_all_tools()
+        from agent.skill_registry import SkillRegistry
+        self.registry = SkillRegistry()
 
         # ---------- 记忆 ----------
         self.memory = MemoryStore()
@@ -420,230 +335,7 @@ class TradingAgent:
     # 工具注册
     # ================================================================
 
-    def _register_all_tools(self) -> None:
-        """将所有 Skills 注册为 Agent 可调用的工具。"""
-        from skills.data_fetcher import fetch_historical_data
-        from skills.indicators import calculate_technical_indicators
-        from skills.analyzer import analyze_price_action, generate_trading_signal
-        from skills.book_knowledge import search_finance_books
-        from skills.web_sources import fetch_financial_source_url, search_financial_web
-
-        # ---- Tool 1: 获取历史数据 ----
-        self.registry.register(ToolDefinition(
-            name="fetch_historical_data",
-            description=(
-                "获取指定股票的历史K线数据。"
-                "返回开高低收、成交量等字段的时间序列。"
-                "支持美股(如AAPL)、A股(如600519.SS)、港股(如00700.HK)。"
-                "这是分析流程的第一步，必须先获取数据才能进行后续分析。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "ticker": {
-                        "type": "string",
-                        "description": "股票代码，如 'AAPL', 'TSLA', '600519.SS'",
-                    },
-                    "start_date": {
-                        "type": "string",
-                        "description": "起始日期，格式 YYYY-MM-DD，如 '2024-01-01'",
-                    },
-                    "end_date": {
-                        "type": "string",
-                        "description": "结束日期 YYYY-MM-DD，默认今天",
-                    },
-                    "interval": {
-                        "type": "string",
-                        "enum": ["1m", "2m", "5m", "15m", "30m", "60m", "1h", "1d", "5d", "1wk", "1mo", "3mo"],
-                        "description": "K线周期，日线用'1d'",
-                    },
-                },
-                "required": ["ticker", "start_date"],
-            },
-            func=fetch_historical_data,
-        ))
-
-        # ---- Tool 2: 技术指标计算 ----
-        self.registry.register(ToolDefinition(
-            name="calculate_technical_indicators",
-            description=(
-                "计算股票的技术分析指标，包括 MA/EMA、MACD、RSI、布林带、成交量均线、"
-                "ATR、ADX、KDJ/Stochastic、CCI、OBV、MFI、Williams %R、ROC、历史波动率等。"
-                "需要先通过 fetch_historical_data 获取数据；如果 Agent 已经获取过数据，可只传 ticker 和 indicators。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "ticker": {"type": "string", "description": "股票代码"},
-                    "data_json": {
-                        "type": "array",
-                        "description": "由 fetch_historical_data 返回的 data 列表",
-                        "items": {"type": "object"},
-                    },
-                    "indicators": {
-                        "type": "array",
-                        "items": {
-                            "type": "string",
-                            "enum": [
-                                "ma", "ema", "macd", "rsi", "bollinger", "volume_ma",
-                                "atr", "adx", "stochastic", "kdj", "cci", "obv", "mfi",
-                                "williams_r", "roc", "volatility", "all",
-                            ],
-                        },
-                        "description": "需要计算的指标列表，传 ['all'] 表示全部计算",
-                    },
-                },
-                "required": ["ticker"],
-            },
-            func=calculate_technical_indicators,
-        ))
-
-        # ---- Tool 3: 价格行为分析 ----
-        self.registry.register(ToolDefinition(
-            name="analyze_price_action",
-            description=(
-                "分析股票的价格行为，包括支撑位/阻力位识别、趋势方向判断、"
-                "近期K线形态识别（十字星、大阳线、连阳等）。"
-                "需要先通过 fetch_historical_data 获取数据；如果 Agent 已经获取过数据，可只传 ticker 和 lookback_bars。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "ticker": {"type": "string", "description": "股票代码"},
-                    "data_json": {
-                        "type": "array",
-                        "description": "由 fetch_historical_data 返回的 data 列表",
-                        "items": {"type": "object"},
-                    },
-                    "lookback_bars": {
-                        "type": "integer",
-                        "description": "回溯K线根数，默认20，范围5~200",
-                    },
-                },
-                "required": ["ticker"],
-            },
-            func=analyze_price_action,
-        ))
-
-        # ---- Tool 4: 生成交易信号 ----
-        self.registry.register(ToolDefinition(
-            name="generate_trading_signal",
-            description=(
-                "综合技术指标和价格行为分析结果，生成最终交易信号。"
-                "输出包含: 操作方向(BUY/SELL/HOLD)、置信度(0~1)、决策理由和风险提示。"
-                "需要先完成 calculate_technical_indicators 和 analyze_price_action；如果 Agent 已经完成上述分析，可只传 ticker。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "ticker": {"type": "string", "description": "股票代码"},
-                    "context_data": {
-                        "type": "object",
-                        "description": (
-                            "综合数据字典，需包含以下字段: "
-                            "indicators(来自calculate_technical_indicators的结果), "
-                            "price_action(来自analyze_price_action的结果)"
-                        ),
-                        "properties": {
-                            "indicators": {
-                                "type": "object",
-                                "description": "calculate_technical_indicators 的返回结果",
-                            },
-                            "price_action": {
-                                "type": "object",
-                                "description": "analyze_price_action 的返回结果",
-                            },
-                        },
-                    },
-                },
-                "required": ["ticker"],
-            },
-            func=generate_trading_signal,
-        ))
-
-        # ---- Tool 5: 本地金融书籍知识库检索 ----
-        self.registry.register(ToolDefinition(
-            name="search_finance_books",
-            description=(
-                "检索本地金融书籍知识库，适合查询技术分析理论、趋势线、形态、"
-                "支撑阻力、风险控制、交易心理、纪律和止损等内容。"
-                "返回相关书籍片段摘要和来源页码。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "query": {
-                        "type": "string",
-                        "description": "要检索的主题或问题，如 '趋势线突破怎么确认'、'交易心理 止损纪律'",
-                    },
-                    "top_k": {
-                        "type": "integer",
-                        "description": "返回结果数量，默认5，范围1~8",
-                    },
-                },
-                "required": ["query"],
-            },
-            func=search_finance_books,
-        ))
-
-        # ---- Tool 6: 白名单金融网站检索 ----
-        self.registry.register(ToolDefinition(
-            name="search_financial_web",
-            description=(
-                "检索白名单金融网站公开信息。仅允许访问财联社(cls.cn)、新浪财经"
-                "(finance.sina.com.cn)、Quantpedia、Wind官网、万方数据官网。"
-                "第一阶段中 Wind 和万方会返回需要账号/API 的说明。"
-                "返回标题、摘要、URL、来源和抓取时间。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "query": {
-                        "type": "string",
-                        "description": "检索关键词或问题，如 'A股 半导体 政策'、'momentum strategy'",
-                    },
-                    "sources": {
-                        "type": "array",
-                        "items": {
-                            "type": "string",
-                            "enum": ["all", "cls", "sina", "quantpedia", "wind", "wanfang"],
-                        },
-                        "description": "指定来源，默认 all。可选 cls/sina/quantpedia/wind/wanfang/all",
-                    },
-                    "top_k": {
-                        "type": "integer",
-                        "description": "返回结果数量，默认8，范围1~12",
-                    },
-                },
-                "required": ["query"],
-            },
-            func=search_financial_web,
-        ))
-
-        # ---- Tool 7: 白名单金融网页抓取 ----
-        self.registry.register(ToolDefinition(
-            name="fetch_financial_source_url",
-            description=(
-                "抓取白名单金融网站单个公开 URL 的页面文本。仅允许访问财联社、"
-                "新浪财经、Quantpedia、Wind官网、万方数据官网域名。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "url": {
-                        "type": "string",
-                        "description": "要抓取的白名单 URL",
-                    },
-                    "max_chars": {
-                        "type": "integer",
-                        "description": "返回正文最大字符数，默认1800，范围200~4000",
-                    },
-                },
-                "required": ["url"],
-            },
-            func=fetch_financial_source_url,
-        ))
-
+    # (工具注册已由 SkillRegistry 自动完成 — 扫描 skills/*.json 并动态加载对应模块)
     # ================================================================
     # ReAct 循环
     # ================================================================
@@ -839,7 +531,7 @@ class TradingAgent:
 
     def _build_messages_native(self) -> list[dict]:
         """构建原生模式的消息列表"""
-        messages = [{"role": "system", "content": self._runtime_system_prompt(SYSTEM_PROMPT_NATIVE)}]
+        messages = [{"role": "system", "content": self._runtime_system_prompt(_build_native_system_prompt(self.registry))}]
         messages.extend(self.memory.build_messages())
         return messages
 
