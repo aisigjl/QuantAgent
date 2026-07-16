@@ -216,8 +216,9 @@ def _calc_volume_ma(df: pd.DataFrame, period: int = 20) -> dict:
 
 def calculate_technical_indicators(
     ticker: str,
-    data_json: list,
+    data_json: list = None,
     indicators: Optional[list[str]] = None,
+    **kwargs,
 ) -> dict:
     """
     【Skill: 计算技术指标】
@@ -247,6 +248,10 @@ def calculate_technical_indicators(
             "error": str | None
         }
     """
+    # 兼容 LLM 传参变体: 'data' → 'data_json'
+    if data_json is None and "data" in kwargs:
+        data_json = kwargs["data"]
+
     # 参数默认值处理
     if indicators is None or "all" in indicators:
         indicators = ["ma", "ema", "macd", "rsi", "bollinger", "volume_ma"]

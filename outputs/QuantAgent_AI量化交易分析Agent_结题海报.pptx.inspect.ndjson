@@ -1,0 +1,93 @@
+{"kind":"deck","id":"pr/wsy0sz","name":"Deck"}
+{"kind":"layout","layoutId":"/ppt/slideMasters/slideMaster1.xml","name":"","type":"master","placeholders":[{"name":"title","type":"title","textPreview":"Click to edit Master title style"},{"name":"body","type":"body","textPreview":"Click to edit Master text styles | Second level | Third level | Fourth level | Fifth level"},{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout1.xml","name":"Title Slide","type":"title","placeholders":[{"name":"title","type":"title","textPreview":"Click to edit Master title style"},{"name":"subtitle","type":"subtitle","textPreview":"Click to edit Master subtitle style"},{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout2.xml","name":"Title and Content","type":"obj","placeholders":[{"name":"title","type":"title","textPreview":"Click to edit Master title style"},{"name":"content placeholder 2","textPreview":"Click to edit Master text styles | Second level | Third level | Fourth level | Fifth level"},{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout3.xml","name":"Section Header","type":"secHead","placeholders":[{"name":"title","type":"title","textPreview":"Click to edit Master title style"},{"name":"body","type":"body","textPreview":"Click to edit Master text styles"},{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout4.xml","name":"Two Content","type":"twoObj","placeholders":[{"name":"title","type":"title","textPreview":"Click to edit Master title style"},{"name":"content placeholder 2","textPreview":"Click to edit Master text styles | Second level | Third level | Fourth level | Fifth level"},{"name":"content placeholder 3","textPreview":"Click to edit Master text styles | Second level | Third level | Fourth level | Fifth level"},{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout5.xml","name":"Comparison","type":"twoTxTwoObj","placeholders":[{"name":"title","type":"title","textPreview":"Click to edit Master title style"},{"name":"body","type":"body","textPreview":"Click to edit Master text styles"},{"name":"content placeholder 3","textPreview":"Click to edit Master text styles | Second level | Third level | Fourth level | Fifth level"},{"name":"body","type":"body","textPreview":"Click to edit Master text styles"},{"name":"content placeholder 5","textPreview":"Click to edit Master text styles | Second level | Third level | Fourth level | Fifth level"},{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout6.xml","name":"Title Only","type":"titleOnly","placeholders":[{"name":"title","type":"title","textPreview":"Click to edit Master title style"},{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout7.xml","name":"Blank","type":"blank","placeholders":[{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout8.xml","name":"Content with Caption","type":"objTx","placeholders":[{"name":"title","type":"title","textPreview":"Click to edit Master title style"},{"name":"content placeholder 2","textPreview":"Click to edit Master text styles | Second level | Third level | Fourth level | Fifth level"},{"name":"body","type":"body","textPreview":"Click to edit Master text styles"},{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout9.xml","name":"Picture with Caption","type":"picTx","placeholders":[{"name":"title","type":"title","textPreview":"Click to edit Master title style"},{"name":"picture","type":"picture"},{"name":"body","type":"body","textPreview":"Click to edit Master text styles"},{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout10.xml","name":"Title and Vertical Text","type":"vertTx","placeholders":[{"name":"title","type":"title","textPreview":"Click to edit Master title style"},{"name":"body","type":"body","textPreview":"Click to edit Master text styles | Second level | Third level | Fourth level | Fifth level"},{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout11.xml","name":"Vertical Title and Text","type":"vertTitleAndTx","placeholders":[{"name":"title","type":"title","textPreview":"Click to edit Master title style"},{"name":"body","type":"body","textPreview":"Click to edit Master text styles | Second level | Third level | Fourth level | Fifth level"},{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber"}]}
+{"kind":"slide","id":"sl/y90nupkv","slide":1,"title":"01","textShapes":39}
+{"kind":"shape","id":"sh/k3yl0zql","slide":1,"name":"Freeform 3","bbox":[37.87,2151.86,1511.67,64.59]}
+{"kind":"shape","id":"sh/7qp4be9c","slide":1,"name":"TextBox 4","bbox":[37.87,2096.05,1511.67,120.39]}
+{"kind":"shape","id":"sh/ts7md4r2","slide":1,"name":"Freeform 6","bbox":[37.78,568.84,474.28,601.75]}
+{"kind":"shape","id":"sh/sryl4zqx","slide":1,"name":"TextBox 7","bbox":[37.78,519.05,474.28,651.55]}
+{"kind":"shape","id":"sh/utg3698n","slide":1,"name":"Freeform 9","bbox":[534.05,567.19,493.3,601.75]}
+{"kind":"shape","id":"sh/wn6dc7eh","slide":1,"name":"TextBox 10","bbox":[534.05,517.4,493.3,651.55]}
+{"kind":"shape","id":"sh/ul4vaxgb","slide":1,"name":"Freeform 12","bbox":[-3.33,-261.47,1590.07,494.4]}
+{"kind":"shape","id":"sh/vmdcj2xw","slide":1,"name":"TextBox 13","bbox":[-3.33,-300.53,1590.07,533.47]}
+{"kind":"shape","id":"sh/4r6dg7et","slide":1,"name":"Freeform 14","bbox":[-3.33,-484,1589.93,716.93]}
+{"kind":"shape","id":"sh/ipovexwn","slide":1,"name":"Freeform 16","bbox":[1047.96,1193.95,501.58,933.91]}
+{"kind":"shape","id":"sh/3qxwn2x8","slide":1,"name":"TextBox 17","bbox":[1047.96,1144.15,501.58,983.71]}
+{"kind":"shape","id":"sh/dgzetcfa","slide":1,"name":"Freeform 19","bbox":[1047.96,1193.59,502.39,66.42]}
+{"kind":"shape","id":"sh/1cvuxc7e","slide":1,"name":"TextBox 20","bbox":[1047.96,1143.8,502.39,116.21]}
+{"kind":"shape","id":"sh/zadcv2p8","slide":1,"name":"Freeform 22","bbox":[37.87,289.05,1511.67,255.14]}
+{"kind":"shape","id":"sh/e94v2hon","slide":1,"name":"TextBox 23","bbox":[37.87,239.26,1511.67,304.94]}
+{"kind":"shape","id":"sh/ozmd8r65","slide":1,"name":"Freeform 25","bbox":[37.87,289.05,1511.67,60.53]}
+{"kind":"shape","id":"sh/nydczmpk","slide":1,"name":"TextBox 26","bbox":[37.87,239.26,1511.67,110.32]}
+{"kind":"shape","id":"sh/p4bu5s76","slide":1,"name":"Freeform 28","bbox":[37.99,568.84,473.86,63.34]}
+{"kind":"shape","id":"sh/432dwn6l","slide":1,"name":"TextBox 29","bbox":[37.99,519.05,473.86,113.14]}
+{"kind":"shape","id":"sh/vyp0je1s","slide":1,"name":"Freeform 31","bbox":[37.78,1193.59,993.06,934.27]}
+{"kind":"shape","id":"sh/wzy1szid","slide":1,"name":"TextBox 32","bbox":[37.78,1143.8,993.06,984.06]}
+{"kind":"shape","id":"sh/j2pkne14","slide":1,"name":"Freeform 35","bbox":[534.05,567.19,493.42,64.99]}
+{"kind":"shape","id":"sh/43y1gji9","slide":1,"name":"TextBox 36","bbox":[534.05,517.4,493.42,114.78]}
+{"kind":"shape","id":"sh/y5wjip0z","slide":1,"name":"Freeform 38","bbox":[1047.96,568.84,501.58,600.11]}
+{"kind":"shape","id":"sh/z650ba1k","slide":1,"name":"TextBox 39","bbox":[1047.96,519.05,501.58,649.9]}
+{"kind":"shape","id":"sh/z2xgf6to","slide":1,"name":"Freeform 40","bbox":[1091.59,599.69,401.65,234.06]}
+{"kind":"shape","id":"sh/e1oz61c3","slide":1,"name":"Freeform 41","bbox":[1091.59,892.01,401.65,229.62]}
+{"kind":"shape","id":"sh/036h8but","slide":1,"name":"Freeform 43","bbox":[37.78,1193.59,992.55,66.42]}
+{"kind":"shape","id":"sh/nqxgjqtk","slide":1,"name":"TextBox 44","bbox":[37.78,1143.8,992.55,116.21]}
+{"kind":"shape","id":"sh/or6hcvu5","slide":1,"name":"Freeform 47","bbox":[79.01,1705.24,38.05,38.05]}
+{"kind":"shape","id":"sh/buh0nqtg","slide":1,"name":"TextBox 48","bbox":[82.58,1706.58,30.92,33.15]}
+{"kind":"textbox","id":"sh/at8zelcb","slide":1,"name":"TextBox 49","text":"01","textPreview":"01","textChars":2,"textLines":1,"bbox":[79.01,1708.17,38.05,29.95]}
+{"kind":"shape","id":"sh/6x8f2583","slide":1,"name":"Freeform 52","bbox":[79.01,1812.99,38.05,38.05]}
+{"kind":"shape","id":"sh/7yhgbq9o","slide":1,"name":"TextBox 53","bbox":[82.58,1814.32,30.92,33.15]}
+{"kind":"textbox","id":"sh/kvqx0vqd","slide":1,"name":"TextBox 54","text":"02","textPreview":"02","textChars":2,"textLines":1,"bbox":[79.01,1815.91,38.05,29.95]}
+{"kind":"shape","id":"sh/lwzy90ry","slide":1,"name":"Freeform 55","bbox":[104.29,1299.7,403.98,269.15]}
+{"kind":"shape","id":"sh/wr6xwbq1","slide":1,"name":"Freeform 58","bbox":[79.01,1940.44,38.05,38.05]}
+{"kind":"shape","id":"sh/xsfy5grm","slide":1,"name":"TextBox 59","bbox":[82.58,1941.77,30.92,33.15]}
+{"kind":"textbox","id":"sh/dc7md8fe","slide":1,"name":"TextBox 60","text":"01","textPreview":"01","textChars":2,"textLines":1,"bbox":[79.01,1943.36,38.05,29.95]}
+{"kind":"shape","id":"sh/q9wnidgn","slide":1,"name":"Freeform 63","bbox":[79.01,2032.49,38.05,38.05]}
+{"kind":"shape","id":"sh/5onm98f2","slide":1,"name":"TextBox 64","bbox":[82.58,2033.82,30.92,33.15]}
+{"kind":"textbox","id":"sh/4ne5g3yh","slide":1,"name":"TextBox 65","text":"02","textPreview":"02","textChars":2,"textLines":1,"bbox":[79.01,2035.41,38.05,29.95]}
+{"kind":"textbox","id":"sh/3m547yxw","slide":1,"name":"TextBox 66","text":"QuantAgent：AI 量化 Agent","textPreview":"QuantAgent：AI 量化 Agent","textChars":22,"textLines":1,"bbox":[39.9,99.07,954.85,213.33]}
+{"kind":"textbox","id":"sh/ilw3etgr","slide":1,"name":"TextBox 67","text":"参考文献","textPreview":"参考文献","textChars":4,"textLines":1,"bbox":[1068.25,1828.84,424.99,36.4]}
+{"kind":"textbox","id":"sh/9kr6lsfm","slide":1,"name":"TextBox 68","text":"Murphy《金融市场技术分析》；Douglas《交易心理分析》；yfinance、AkShare、Gradio、Plotly 文档。","textPreview":"Murphy《金融市场技术分析》；Douglas《交易心理分析》；yfinance、AkShare、Gradio、Plotly 文档。","textChars":67,"textLines":1,"bbox":[1068.25,1879.04,453.98,59.73]}
+{"kind":"textbox","id":"sh/oji5sne1","slide":1,"name":"TextBox 69","text":"总结","textPreview":"总结","textChars":2,"textLines":1,"bbox":[1068.25,1268.68,424.99,36.4]}
+{"kind":"textbox","id":"sh/6psjmpwj","slide":1,"name":"TextBox 70","text":"完成 Agent、技能库、记忆、回测与 Web 终端，形成可解释分析—回测闭环。","textPreview":"完成 Agent、技能库、记忆、回测与 Web 终端，形成可解释分析—回测闭环。","textChars":40,"textLines":1,"bbox":[1068.25,1311.08,463.06,59.73]}
+{"kind":"textbox","id":"sh/7q1kfudo","slide":1,"name":"TextBox 71","text":"Github 主页：待填写","textPreview":"Github 主页：待填写","textChars":13,"textLines":1,"bbox":[66.3,2162.95,380.51,38.4]}
+{"kind":"textbox","id":"sh/8ra1oze9","slide":1,"name":"TextBox 72","text":"项目简介 Abstract","textPreview":"项目简介 Abstract","textChars":13,"textLines":1,"bbox":[58.32,292.83,599.5,45.75]}
+{"kind":"textbox","id":"sh/ts32h4vu","slide":1,"name":"TextBox 73","text":"基于 ReAct 的智能量化系统：Agent 自主编排行情、技术指标、价格行为与策略回测，输出可解释交易信号并提供 Web 可视化。","textPreview":"基于 ReAct 的智能量化系统：Agent 自主编排行情、技术指标、价格行为与策略回测，输出可解释交易信号并提供 Web 可视化。","textChars":66,"textLines":1,"bbox":[58.32,365.03,1463.91,29.87]}
+{"kind":"textbox","id":"sh/jm1kbuds","slide":1,"name":"TextBox 75","text":"选题背景及意义","textPreview":"选题背景及意义","textChars":7,"textLines":1,"bbox":[50.87,643.68,445.21,34.4]}
+{"kind":"textbox","id":"sh/kna1kzed","slide":1,"name":"TextBox 76","text":"传统量化工具链割裂、结果难解释；以 LLM 编排金融计算，形成可解释分析闭环。","textPreview":"传统量化工具链割裂、结果难解释；以 LLM 编排金融计算，形成可解释分析闭环。","textChars":39,"textLines":1,"bbox":[50.87,696.33,445.21,59.73]}
+{"kind":"textbox","id":"sh/loj2dkvy","slide":1,"name":"TextBox 77","text":"【权益曲线与最大回撤】","textPreview":"【权益曲线与最大回撤】","textChars":11,"textLines":1,"bbox":[589.41,1579.2,353.39,29.87]}
+{"kind":"textbox","id":"sh/3ilknedw","slide":1,"name":"TextBox 79","text":"应用场景","textPreview":"应用场景","textChars":4,"textLines":1,"bbox":[50.87,870.41,437.86,32.93]}
+{"kind":"textbox","id":"sh/rehk7e50","slide":1,"name":"TextBox 80","text":"面向个人研究与教学：个股研判、多因子分析、策略验证及风险复盘。","textPreview":"面向个人研究与教学：个股研判、多因子分析、策略验证及风险复盘。","textChars":31,"textLines":1,"bbox":[50.87,921.59,437.86,59.73]}
+{"kind":"textbox","id":"sh/qd8jy94v","slide":1,"name":"TextBox 81","text":"复旦大学“未来智造（AI Agent）工程师训练营”结题","textPreview":"复旦大学“未来智造（AI Agent）工程师训练营”结题","textChars":28,"textLines":1,"bbox":[39.9,41.79,1151.82,41.33]}
+{"kind":"textbox","id":"sh/cfa10jml","slide":1,"name":"TextBox 83","text":"数据来源","textPreview":"数据来源","textChars":4,"textLines":1,"bbox":[549.13,643.68,463.27,34.4]}
+{"kind":"textbox","id":"sh/3ahk3u54","slide":1,"name":"TextBox 84","text":"行情：yfinance、AkShare；知识：交易心理与技术分析；处理：pandas、NumPy。","textPreview":"行情：yfinance、AkShare；知识：交易心理与技术分析；处理：pandas、NumPy。","textChars":49,"textLines":1,"bbox":[549.13,696.33,463.27,89.6]}
+{"kind":"textbox","id":"sh/pcz254na","slide":1,"name":"TextBox 86","text":"研究工具","textPreview":"研究工具","textChars":4,"textLines":1,"bbox":[549.13,868.76,463.27,34.4]}
+{"kind":"textbox","id":"sh/4bq1wzmp","slide":1,"name":"TextBox 87","text":"Python、OpenAI 兼容接口、Pydantic、Gradio、Plotly；Skills + Memory + Backtester。","textPreview":"Python、OpenAI 兼容接口、Pydantic、Gradio、Plotly；Skills + Memory + Backtester。","textChars":71,"textLines":1,"bbox":[549.13,921.41,463.27,89.6]}
+{"kind":"textbox","id":"sh/f6x0zu58","slide":1,"name":"TextBox 88","text":"引言 Introduction","textPreview":"引言 Introduction","textChars":15,"textLines":1,"bbox":[50.87,572.64,437.86,45.75]}
+{"kind":"textbox","id":"sh/u5ojqpon","slide":1,"name":"TextBox 89","text":"工具 Tools","textPreview":"工具 Tools","textChars":8,"textLines":1,"bbox":[547.17,571.81,437.86,45.75]}
+{"kind":"textbox","id":"sh/kbmh0v25","slide":1,"name":"TextBox 90","text":"总结 Conclusion","textPreview":"总结 Conclusion","textChars":13,"textLines":1,"bbox":[1068.25,1198.92,463.06,45.75]}
+{"kind":"textbox","id":"sh/5cvy903q","slide":1,"name":"TextBox 91","text":"分析仪表盘：多因子信号","textPreview":"分析仪表盘：多因子信号","textChars":11,"textLines":1,"bbox":[1104.88,834.75,353.39,29.87]}
+{"kind":"textbox","id":"sh/ip4zyl4f","slide":1,"name":"TextBox 92","text":"策略回测：绩效与回撤（演示数据）","textPreview":"策略回测：绩效与回撤（演示数据）","textChars":16,"textLines":1,"bbox":[1108.4,1122.59,353.39,29.87]}
+{"kind":"textbox","id":"sh/jadg7ql0","slide":1,"name":"TextBox 93","text":"研究方法与实验 Methods & Experiments","textPreview":"研究方法与实验 Methods & Experiments","textChars":29,"textLines":1,"bbox":[58.32,1200.26,890.41,45.75]}
+{"kind":"textbox","id":"sh/sf6h4v2h","slide":1,"name":"TextBox 94","text":"Agent 工作流：问题 → ReAct 推理 → Skills 调用 → 记忆更新 → 可解释信号。","textPreview":"Agent 工作流：问题 → ReAct 推理 → Skills 调用 → 记忆更新 → 可解释信号。","textChars":51,"textLines":1,"bbox":[132.6,1703.18,877.84,29.87]}
+{"kind":"textbox","id":"sh/tgfyd032","slide":1,"name":"TextBox 95","text":"双模式工具调用：原生 Function Calling 异常时自动降级为文本解析，保持循环连续。","textPreview":"双模式工具调用：原生 Function Calling 异常时自动降级为文本解析，保持循环连续。","textChars":48,"textLines":1,"bbox":[132.6,1803.48,827.8,29.87]}
+{"kind":"textbox","id":"sh/6d4z25kb","slide":1,"name":"TextBox 96","text":"项目成员：待填写","textPreview":"项目成员：待填写","textChars":8,"textLines":1,"bbox":[1010.44,158.07,578.69,42.67]}
+{"kind":"textbox","id":"sh/7edgbalw","slide":1,"name":"TextBox 97","text":"项目形态：本地 Web 应用 / CLI","textPreview":"项目形态：本地 Web 应用 / CLI","textChars":20,"textLines":1,"bbox":[474.39,2162.95,380.51,38.4]}
+{"kind":"textbox","id":"sh/9kby1g3i","slide":1,"name":"TextBox 99","text":"【K线与多均线分析】","textPreview":"【K线与多均线分析】","textChars":10,"textLines":1,"bbox":[121,1579.2,353.39,29.87]}
+{"kind":"textbox","id":"sh/yhkza1wv","slide":1,"name":"TextBox 100","text":"项目方法","textPreview":"项目方法","textChars":4,"textLines":1,"bbox":[79.01,1648.78,98.02,36.4]}
+{"kind":"textbox","id":"sh/jitg36dg","slide":1,"name":"TextBox 101","text":"实验验证","textPreview":"实验验证","textChars":4,"textLines":1,"bbox":[79.01,1878.04,98.02,36.4]}
+{"kind":"textbox","id":"sh/kj2hcbel","slide":1,"name":"TextBox 102","text":"功能验证：数据、指标、价格分析、信号生成与 MA5/MA20 回测均可执行。","textPreview":"功能验证：数据、指标、价格分析、信号生成与 MA5/MA20 回测均可执行。","textChars":38,"textLines":1,"bbox":[132.6,1938.38,877.84,29.87]}
+{"kind":"textbox","id":"sh/l4by5wv6","slide":1,"name":"TextBox 103","text":"结果验证：输出信号与置信度，并计算收益、回撤、夏普、胜率和交易明细。","textPreview":"结果验证：输出信号与置信度，并计算收益、回撤、夏普、胜率和交易明细。","textChars":34,"textLines":1,"bbox":[132.6,2030.43,879.8,57.53]}
+{"kind":"textbox","id":"sh/654ze1wr","slide":1,"name":"TextBox 104","text":"未来改进","textPreview":"未来改进","textChars":4,"textLines":1,"bbox":[1068.25,1596.84,95.98,36.4]}
+{"kind":"textbox","id":"sh/76dg76dc","slide":1,"name":"TextBox 105","text":"接入稳定实时数据；扩展组合风控、多策略对比、样本外验证与参数搜索，提升回测可靠性。","textPreview":"接入稳定实时数据；扩展组合风控、多策略对比、样本外验证与参数搜索，提升回测可靠性。","textChars":41,"textLines":1,"bbox":[1068.25,1639.78,453.98,59.73]}
+{"kind":"image","id":"im/d4nmtg3m","slide":1,"name":"Picture 33","bbox":[511.93,1251.12,526.72,320]}
+{"kind":"notes","id":"nt/y90nupkv","slide":1,"text":""}

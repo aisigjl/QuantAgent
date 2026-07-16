@@ -1,0 +1,317 @@
+"""
+分析仪表板 (Analysis Dashboard)
+------------------------------
+不走 LLM Agent，直接调用 Skill 管线生成交互式图表和交易信号。
+快速、确定性强的可视化分析。
+"""
+
+from datetime import datetime, timedelta
+
+import gradio as gr
+import plotly.graph_objects as go
+
+from skills.data_fetcher import fetch_historical_data
+from skills.indicators import calculate_technical_indicators
+from skills.analyzer import analyze_price_action, generate_trading_signal
+from web.utils.adapters import extract_ohlc_data
+from web.components.charts import (
+    create_candlestick_chart,
+    create_macd_chart,
+    create_rsi_chart,
+    create_bollinger_chart,
+    create_signal_gauge,
+)
+from web.components.styles import render_metric_cards, render_signal_badge
+
+
+def build_analysis_page(session_state: gr.State) -> None:
+    """构建分析仪表板页面"""
+
+    gr.Markdown("## 📊 分析仪表板")
+
+    # ---- 输入表单 ----
+    with gr.Row():
+        ticker_input = gr.Textbox(
+            label="股票代码",
+            placeholder="AAPL / 600519.SS / 00700.HK",
+            value="AAPL",
+            scale=2,
+        )
+        start_date = gr.DateTime(
+            label="起始日期",
+            value=(datetime.now() - timedelta(days=180)).strftime("%Y-%m-%d"),
+            include_time=False,
+            type="string",
+            scale=1,
+        )
+        end_date = gr.DateTime(
+            label="结束日期",
+            value=datetime.now().strftime("%Y-%m-%d"),
+            include_time=False,
+            type="string",
+            scale=1,
+        )
+        interval_dd = gr.Dropdown(
+            label="K线周期",
+            choices=["1d", "1wk", "1mo", "1h"],
+            value="1d",
+            scale=1,
+        )
+
+    with gr.Row():
+        run_btn = gr.Button("🚀 运行分析", variant="primary", scale=1)
+        send_chat_btn = gr.Button("💬 发送到对话", variant="secondary", scale=1)
+
+    error_msg = gr.Markdown("", visible=True)
+
+    # ---- 指标卡片行 ----
+    gr.Markdown("")
+    metrics_html = gr.HTML(value='<div style="color:#999;text-align:center;padding:20px;">点击"运行分析"开始...</div>')
+
+    # ---- 信号仪表盘 ----
+    with gr.Row():
+        with gr.Column(scale=1):
+            signal_gauge = gr.Plot(label="交易信号")
+        with gr.Column(scale=2):
+            signal_details = gr.Markdown("")
+
+    # ---- 图表区 ----
+    gr.Markdown("### 📉 技术图表")
+
+    candlestick_chart = gr.Plot(label="K线图 + 均线 + 成交量", value=_empty_plot())
+
+    with gr.Row():
+        macd_chart = gr.Plot(label="MACD", value=_empty_plot())
+        rsi_chart = gr.Plot(label="RSI", value=_empty_plot())
+
+    bollinger_chart = gr.Plot(label="布林带", value=_empty_plot())
+
+    # ---- 价格行为摘要 ----
+    with gr.Accordion("📋 价格行为详情", open=False):
+        pa_summary = gr.Markdown("")
+
+    # ---- 缓存最新分析结果（供"发送到对话"使用） ----
+    analysis_cache = gr.State({})
+
+    # ================================================================
+    # 事件处理
+    # ================================================================
+
+    def on_run_analysis(ticker: str, start: str, end: str, interval: str) -> tuple:
+        """执行完整分析管线"""
+        if not ticker or not ticker.strip():
+            return (
+                _empty_plot(), _empty_plot(), _empty_plot(), _empty_plot(),
+                '<div style="color:#999;text-align:center;">请输入股票代码</div>',
+                "", "❌ 请输入股票代码", {}, _empty_plot(),
+            )
+
+        ticker = ticker.strip().upper()
+        # 日期格式化: DateTime 返回 "YYYY-MM-DD" 或 "YYYY-MM-DD HH:MM:SS"，统一取前10位
+        start_d = str(start)[:10] if start else ""
+        end_d = str(end)[:10] if end else ""
+
+        # Step 1: 数据获取
+        raw = fetch_historical_data(ticker, start_d, end_d, interval)
+        if not raw["success"]:
+            err = raw.get("error", "数据获取失败")
+            return (
+                _empty_plot(), _empty_plot(), _empty_plot(), _empty_plot(),
+                f'<div style="color:red;">❌ {err}</div>',
+                "", f"❌ {err}", {}, _empty_plot(),
+            )
+
+        df = extract_ohlc_data(raw)
+
+        # Step 2: 技术指标
+        ind = calculate_technical_indicators(ticker, raw["data"])
+        if not ind["success"]:
+            return (
+                _empty_plot(), _empty_plot(), _empty_plot(), _empty_plot(),
+                f'<div style="color:red;">❌ 指标计算失败: {ind.get("error")}</div>',
+                "", f"❌ {ind.get('error')}", {}, _empty_plot(),
+            )
+
+        # Step 3: 价格分析
+        pa = analyze_price_action(ticker, raw["data"])
+        if not pa["success"]:
+            return (
+                _empty_plot(), _empty_plot(), _empty_plot(), _empty_plot(),
+                f'<div style="color:red;">❌ 价格分析失败: {pa.get("error")}</div>',
+                "", f"❌ {pa.get('error')}", {}, _empty_plot(),
+            )
+
+        # Step 4: 交易信号
+        ts = generate_trading_signal(ticker, {"indicators": ind, "price_action": pa})
+
+        # ---- 生成指标卡片 ----
+        meta = raw.get("metadata", {})
+        rsi_data = ind.get("indicators", {}).get("rsi", {})
+        trend_data = pa.get("trend_analysis", {})
+        sr_data = pa.get("support_resistance", {})
+        macd_data = ind.get("indicators", {}).get("macd", {})
+
+        # 涨跌幅
+        change_pct = meta.get("change_pct", 0)
+        change_class = "positive" if change_pct and change_pct > 0 else "negative" if change_pct and change_pct < 0 else "neutral"
+        change_sign = "+" if change_pct and change_pct > 0 else ""
+
+        # RSI
+        rsi_val = rsi_data.get("rsi", "N/A")
+        rsi_zone = rsi_data.get("zone", "")
+        rsi_class = "negative" if rsi_zone == "overbought" else "positive" if rsi_zone == "oversold" else "neutral"
+
+        # 趋势
+        trend_label = trend_data.get("trend", "N/A")
+        trend_labels = {"uptrend": "上升趋势 📈", "downtrend": "下降趋势 📉", "sideways": "横盘震荡 ↔️"}
+        trend_display = trend_labels.get(trend_label, trend_label)
+        trend_class = "positive" if trend_label == "uptrend" else "negative" if trend_label == "downtrend" else "neutral"
+
+        # MACD
+        cross = macd_data.get("cross_signal", "none")
+        cross_labels = {"golden_cross": "金叉 🟢", "death_cross": "死叉 🔴", "none": "无"}
+        cross_display = cross_labels.get(cross, str(cross))
+        cross_class = "positive" if cross == "golden_cross" else "negative" if cross == "death_cross" else "neutral"
+
+        # 当前价格
+        current_price = sr_data.get("current_price", "N/A")
+        price_display = f"${current_price:.2f}" if isinstance(current_price, (int, float)) else str(current_price)
+
+        cards = [
+            {"label": "区间涨跌幅", "value": f"{change_sign}{change_pct}%", "class": change_class},
+            {"label": "当前价格", "value": price_display, "class": "neutral"},
+            {"label": f"RSI(14)", "value": f"{rsi_val:.1f}" if isinstance(rsi_val, (int, float)) else str(rsi_val), "class": rsi_class},
+            {"label": "趋势", "value": trend_display, "class": trend_class},
+            {"label": "MACD", "value": cross_display, "class": cross_class},
+        ]
+        metrics = render_metric_cards(cards)
+
+        # 演示数据提示
+        demo_banner = ""
+        if raw.get("_demo"):
+            demo_banner = (
+                '<div class="demo-banner">'
+                '⚠️ <b>当前显示的是演示数据</b> — 系统无法连接金融数据 API。<br>'
+                '<small>请关闭系统代理后重试: macOS → 系统设置 → 网络 → 代理 → 关闭 HTTP/HTTPS 代理</small>'
+                '</div>'
+            )
+        metrics = demo_banner + metrics
+
+        # ---- 信号仪表盘 ----
+        signal = ts.get("signal", "HOLD")
+        confidence = ts.get("confidence", 0)
+        gauge = create_signal_gauge(signal, confidence)
+
+        # ---- 信号详情 ----
+        reasons = ts.get("reasons", [])
+        warnings = ts.get("warnings", [])
+        signal_html = render_signal_badge(signal)
+        details = f"### {signal_html} 置信度: {confidence:.0%}\n\n"
+        details += "#### ✅ 决策理由\n"
+        for r in reasons:
+            details += f"- {r}\n"
+        if warnings:
+            details += "\n#### ⚠️ 风险提示\n"
+            for w in warnings:
+                details += f"- {w}\n"
+
+        # ---- 图表 ----
+        candle_fig = create_candlestick_chart(df, ticker=ticker)
+        macd_fig = create_macd_chart(df)
+        rsi_fig = create_rsi_chart(df)
+        bb_fig = create_bollinger_chart(df)
+
+        # ---- 价格行为摘要 ----
+        pa_text = f"**趋势**: {trend_data.get('description', 'N/A')}\n\n"
+        pa_text += f"**支撑位**: {', '.join(f'${s:.2f}' for s in sr_data.get('support_levels', [])[:3])}\n\n"
+        pa_text += f"**阻力位**: {', '.join(f'${r:.2f}' for r in sr_data.get('resistance_levels', [])[:3])}\n\n"
+        patterns = pa.get("pattern_analysis", {}).get("recent_patterns", [])
+        pa_text += f"**近期形态**: {', '.join(patterns) if patterns else '无明显特殊形态'}\n\n"
+        pa_text += f"**最近支撑**: ${sr_data.get('nearest_support', 'N/A')} (距离 {sr_data.get('dist_to_support_pct', 'N/A')}%)\n\n"
+        pa_text += f"**最近阻力**: ${sr_data.get('nearest_resistance', 'N/A')} (距离 {sr_data.get('dist_to_resistance_pct', 'N/A')}%)\n\n"
+
+        # 缓存分析结果
+        cache = {
+            "ticker": ticker,
+            "raw_data": raw,
+            "indicators": ind,
+            "price_action": pa,
+            "trading_signal": ts,
+        }
+
+        return (
+            candle_fig, macd_fig, rsi_fig, bb_fig,
+            metrics, details, "", cache, gauge,
+        )
+
+    run_btn.click(
+        on_run_analysis,
+        inputs=[ticker_input, start_date, end_date, interval_dd],
+        outputs=[
+            candlestick_chart, macd_chart, rsi_chart, bollinger_chart,
+            metrics_html, signal_details, error_msg, analysis_cache, signal_gauge,
+        ],
+    )
+
+    def on_send_to_chat(cache: dict, session) -> tuple:
+        """将分析摘要发送到聊天页"""
+        if not cache or not cache.get("ticker"):
+            return cache, "❌ 请先运行分析"
+
+        ticker = cache.get("ticker", "")
+        ts = cache.get("trading_signal", {})
+        pa = cache.get("price_action", {})
+        ind = cache.get("indicators", {})
+        raw = cache.get("raw_data", {})
+
+        signal = ts.get("signal", "HOLD")
+        confidence = ts.get("confidence", 0)
+        meta = raw.get("metadata", {})
+
+        # 构建给 LLM 的上下文消息
+        context_msg = (
+            f"我刚对 **{ticker}** 进行了技术分析，以下是关键数据摘要：\n\n"
+            f"📊 **数据概览**: {meta.get('row_count', '?')} 根K线，"
+            f"区间 {meta.get('date_start', '?')} ~ {meta.get('date_end', '?')}，"
+            f"涨跌幅 {meta.get('change_pct', 'N/A')}%\n\n"
+            f"📈 **技术指标**: {ind.get('summary', 'N/A')}\n\n"
+            f"📉 **价格行为**: {pa.get('summary', 'N/A')}\n\n"
+            f"🎯 **交易信号**: **{signal}** (置信度: {confidence:.0%})\n\n"
+            f"请基于这些数据，用通俗易懂的中文给我一个全面的分析解读和操作建议，包括风险提示。"
+        )
+
+        # 生成通知消息（用户可复制到聊天页）
+        notification = (
+            f"✅ **分析摘要已生成** — 请切换到 💬 智能对话 标签页，粘贴以下内容：\n\n"
+            f"---\n{context_msg}\n---"
+        )
+
+        return cache, notification
+
+    send_chat_btn.click(
+        on_send_to_chat,
+        inputs=[analysis_cache, session_state],
+        outputs=[analysis_cache, error_msg],
+    )
+
+
+def _empty_plot() -> go.Figure:
+    """空图表占位符"""
+    fig = go.Figure()
+    fig.add_annotation(
+        x=0.5, y=0.5,
+        text="点击「运行分析」加载图表",
+        showarrow=False,
+        font=dict(size=14, color="#484F58"),
+        xref="paper", yref="paper",
+    )
+    fig.update_layout(
+        height=300,
+        template="plotly_dark",
+        paper_bgcolor="#0D1117",
+        plot_bgcolor="#0D1117",
+        xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
+        yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
+        margin=dict(l=10, r=10, t=10, b=10),
+    )
+    return fig
