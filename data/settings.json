@@ -1,6 +1,6 @@
 {
   "llm_base_url": "https://api.deepseek.com/v1",
-  "llm_api_key": "sk-**",
+  "llm_api_key": "sk-2a030d810ea44b27be18c5d9787c6e0a",
   "llm_model": "deepseek-chat",
   "max_react_steps": 10,
   "temperature": 0.3,
