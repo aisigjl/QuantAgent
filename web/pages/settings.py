@@ -141,6 +141,8 @@ def build_settings_page(session_state: gr.State) -> None:
             return "❌ 请输入 Base URL"
         if not api_key_val:
             return "❌ 请输入 API Key"
+        if not model_val:
+            return "❌ 请输入模型名称"
 
         try:
             import openai
@@ -149,10 +151,16 @@ def build_settings_page(session_state: gr.State) -> None:
                 api_key=api_key_val,
                 timeout=10.0,
             )
-            # 尝试列出模型以验证连接
-            models = client.models.list()
-            model_names = [m.id for m in models.data[:5]]
-            return f"✅ 连接成功！可用模型: {', '.join(model_names[:5])}..."
+            response = client.chat.completions.create(
+                model=model_val,
+                messages=[
+                    {"role": "user", "content": "ping"},
+                ],
+                max_tokens=8,
+                temperature=0,
+            )
+            content = response.choices[0].message.content or ""
+            return f"✅ 连接成功！模型响应: {content[:40] or 'OK'}"
         except Exception as e:
             error_str = str(e)
             if len(error_str) > 200:
