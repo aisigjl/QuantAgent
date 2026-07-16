@@ -25,6 +25,7 @@ class Message(BaseModel):
     content: str
     name: str | None = None          # 工具名称（role=tool 时使用）
     tool_call_id: str | None = None  # 工具调用 ID（role=tool 时使用）
+    tool_calls: list[dict] | None = None  # 工具调用列表（role=assistant 时使用）
     timestamp: str = Field(
         default_factory=lambda: datetime.now().isoformat(timespec="seconds")
     )
@@ -36,6 +37,8 @@ class Message(BaseModel):
             msg["name"] = self.name
         if self.tool_call_id:
             msg["tool_call_id"] = self.tool_call_id
+        if self.tool_calls:
+            msg["tool_calls"] = self.tool_calls
         return msg
 
 

@@ -107,7 +107,22 @@ class StreamingTradingAgent(TradingAgent):
                     fallback = f"抱歉，连接 LLM 服务失败：{error_msg}\n请检查 API Key 和 Base URL 配置。"
                     yield {"type": "final", "step": step_count, "content": fallback, "stats": dict(self.stats)}
                     return fallback
-                continue
+                # step_count > 1: 持久性错误，尝试模式切换或返回摘要
+                error_str = str(e)
+                if self._mode == "native" and ("tool_call_id" in error_str.lower() or "tool_calls" in error_str.lower()):
+                    yield {
+                        "type": "mode_switch",
+                        "step": step_count,
+                        "from": "native",
+                        "to": "text",
+                        "reason": "检测到 tool_call 校验失败，自动切换模式",
+                    }
+                    self._mode = "text"
+                    self._cleanup_tool_messages_for_text_mode()
+                    continue
+                summary = self._force_summary()
+                yield {"type": "final", "step": step_count, "content": summary, "stats": dict(self.stats)}
+                return summary
 
             except Exception as e:
                 error_msg = f"Agent 执行异常: {type(e).__name__}: {e}"
@@ -147,7 +162,7 @@ class StreamingTradingAgent(TradingAgent):
             response = self._call_llm_native(messages)
         except openai.BadRequestError as e:
             error_str = str(e)
-            if "tool_call_id" in error_str.lower() or "no matching tool call" in error_str.lower():
+            if "tool_call_id" in error_str.lower() or "tool_calls" in error_str.lower() or "no matching tool call" in error_str.lower():
                 yield {
                     "type": "mode_switch",
                     "step": step_count,
@@ -233,7 +248,11 @@ class StreamingTradingAgent(TradingAgent):
 
         elif finish_reason == "tool_calls":
             tool_calls = assistant_msg.tool_calls
-            self.memory.add_message("assistant", assistant_msg.content or "")
+            self.memory.add_message(
+                "assistant",
+                assistant_msg.content or "",
+                tool_calls=self._serialize_tool_calls(tool_calls),
+            )
 
             for tc in tool_calls:
                 tool_name = tc.function.name

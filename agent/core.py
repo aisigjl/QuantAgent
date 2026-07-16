@@ -658,7 +658,15 @@ class TradingAgent:
                     print(f"  ❌ {error_msg}")
                 if step_count == 1:
                     return f"抱歉，连接 LLM 服务失败：{error_msg}\n请检查 API Key 和 Base URL 配置。"
-                continue
+                # step_count > 1: 持久性错误，尝试切换到文本模式或返回摘要
+                error_str = str(e)
+                if self._mode == "native" and ("tool_call_id" in error_str.lower() or "tool_calls" in error_str.lower()):
+                    if self.verbose:
+                        print("  🔄 自动切换到文本解析模式...")
+                    self._mode = "text"
+                    self._cleanup_tool_messages_for_text_mode()
+                    continue
+                return self._force_summary()
 
             except Exception as e:
                 error_msg = f"Agent 执行异常: {type(e).__name__}: {e}"
@@ -675,6 +683,23 @@ class TradingAgent:
     # 原生 Function Calling 模式
     # ================================================================
 
+    @staticmethod
+    def _serialize_tool_calls(tool_calls) -> list[dict] | None:
+        """将 OpenAI SDK 的 tool_calls 对象序列化为可存储的 dict 列表"""
+        if not tool_calls:
+            return None
+        result = []
+        for tc in tool_calls:
+            result.append({
+                "id": tc.id,
+                "type": "function",
+                "function": {
+                    "name": tc.function.name,
+                    "arguments": tc.function.arguments,
+                },
+            })
+        return result
+
     def _step_native_mode(self, step_count: int) -> str | None:
         """
         执行一步原生 Function Calling 模式的推理。
@@ -688,7 +713,7 @@ class TradingAgent:
         except openai.BadRequestError as e:
             error_str = str(e)
             # 检测 tool_call_id 校验错误（ModelArts / DeepSeek 代理常见问题）
-            if "tool_call_id" in error_str.lower() or "no matching tool call" in error_str.lower():
+            if "tool_call_id" in error_str.lower() or "tool_calls" in error_str.lower() or "no matching tool call" in error_str.lower():
                 if self.verbose:
                     print(f"  ⚠️ 检测到 LLM 代理不支持原生 Function Calling (tool_call_id 校验失败)")
                     print(f"  🔄 自动切换到文本解析模式...")
@@ -745,6 +770,7 @@ class TradingAgent:
             self.memory.add_message(
                 "assistant",
                 assistant_msg.content or "",
+                tool_calls=self._serialize_tool_calls(tool_calls),
             )
 
             for tc in tool_calls:
