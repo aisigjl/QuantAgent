@@ -90,6 +90,9 @@ def build_analysis_page(session_state: gr.State) -> None:
     with gr.Accordion("📋 价格行为详情", open=False):
         pa_summary = gr.Markdown("")
 
+    with gr.Accordion("🧭 扩展指标矩阵", open=False):
+        advanced_summary = gr.Markdown("")
+
     # ---- 缓存最新分析结果（供"发送到对话"使用） ----
     analysis_cache = gr.State({})
 
@@ -103,8 +106,7 @@ def build_analysis_page(session_state: gr.State) -> None:
             return (
                 _empty_plot(), _empty_plot(), _empty_plot(), _empty_plot(),
                 '<div style="color:#999;text-align:center;">请输入股票代码</div>',
-                "", "❌ 请输入股票代码", {}, _empty_plot(),
-                session,
+                "", "❌ 请输入股票代码", {}, _empty_plot(), "", "", session,
             )
 
         ticker = ticker.strip().upper()
@@ -119,8 +121,19 @@ def build_analysis_page(session_state: gr.State) -> None:
             return (
                 _empty_plot(), _empty_plot(), _empty_plot(), _empty_plot(),
                 f'<div style="color:red;">❌ {err}</div>',
-                "", f"❌ {err}", {}, _empty_plot(),
-                session,
+                "", f"❌ {err}", {}, _empty_plot(), "", "", session,
+            )
+        if raw.get("_demo") or raw.get("metadata", {}).get("is_demo"):
+            meta = raw.get("metadata", {})
+            source_errors = meta.get("source_errors") or []
+            err = raw.get("error") or meta.get("warning") or "真实金融数据源不可用"
+            if source_errors:
+                err += "\n\n**数据源失败详情**:\n" + "\n".join(f"- {item}" for item in source_errors)
+            return (
+                _empty_plot(), _empty_plot(), _empty_plot(), _empty_plot(),
+                '<div class="demo-banner">⚠️ <b>未获取到真实行情数据，已停止分析</b><br>'
+                '<small>请检查网络、代理或稍后重试；系统不会基于演示数据生成走势结论。</small></div>',
+                "", f"❌ {err}", {}, _empty_plot(), "", "", session,
             )
 
         df = extract_ohlc_data(raw)
@@ -131,8 +144,7 @@ def build_analysis_page(session_state: gr.State) -> None:
             return (
                 _empty_plot(), _empty_plot(), _empty_plot(), _empty_plot(),
                 f'<div style="color:red;">❌ 指标计算失败: {ind.get("error")}</div>',
-                "", f"❌ {ind.get('error')}", {}, _empty_plot(),
-                session,
+                "", f"❌ {ind.get('error')}", {}, _empty_plot(), "", "", session,
             )
 
         # Step 3: 价格分析
@@ -141,8 +153,7 @@ def build_analysis_page(session_state: gr.State) -> None:
             return (
                 _empty_plot(), _empty_plot(), _empty_plot(), _empty_plot(),
                 f'<div style="color:red;">❌ 价格分析失败: {pa.get("error")}</div>',
-                "", f"❌ {pa.get('error')}", {}, _empty_plot(),
-                session,
+                "", f"❌ {pa.get('error')}", {}, _empty_plot(), "", "", session,
             )
 
         # Step 4: 交易信号
@@ -151,9 +162,17 @@ def build_analysis_page(session_state: gr.State) -> None:
         # ---- 生成指标卡片 ----
         meta = raw.get("metadata", {})
         rsi_data = ind.get("indicators", {}).get("rsi", {})
+        all_indicators = ind.get("indicators", {})
         trend_data = pa.get("trend_analysis", {})
         sr_data = pa.get("support_resistance", {})
         macd_data = ind.get("indicators", {}).get("macd", {})
+        adx_data = all_indicators.get("adx", {})
+        atr_data = all_indicators.get("atr", {})
+        stoch_data = all_indicators.get("stochastic", {})
+        mfi_data = all_indicators.get("mfi", {})
+        obv_data = all_indicators.get("obv", {})
+        roc_data = all_indicators.get("roc", {})
+        hv_data = all_indicators.get("volatility", {})
 
         # 涨跌幅
         change_pct = meta.get("change_pct", 0)
@@ -187,8 +206,22 @@ def build_analysis_page(session_state: gr.State) -> None:
             {"label": f"RSI(14)", "value": f"{rsi_val:.1f}" if isinstance(rsi_val, (int, float)) else str(rsi_val), "class": rsi_class},
             {"label": "趋势", "value": trend_display, "class": trend_class},
             {"label": "MACD", "value": cross_display, "class": cross_class},
+            {"label": "ADX强度", "value": f"{adx_data.get('adx', 0):.1f}" if isinstance(adx_data.get("adx"), (int, float)) else "N/A", "class": "positive" if adx_data.get("direction") == "bullish" else "negative" if adx_data.get("direction") == "bearish" else "neutral"},
+            {"label": "ATR波动", "value": f"{atr_data.get('atr_pct', 0):.2f}%" if isinstance(atr_data.get("atr_pct"), (int, float)) else "N/A", "class": "negative" if atr_data.get("regime") == "high_volatility" else "positive" if atr_data.get("regime") == "low_volatility" else "neutral"},
+            {"label": "MFI资金流", "value": f"{mfi_data.get('mfi', 0):.1f}" if isinstance(mfi_data.get("mfi"), (int, float)) else "N/A", "class": "negative" if mfi_data.get("zone") == "overbought" else "positive" if mfi_data.get("zone") == "oversold" else "neutral"},
+            {"label": "OBV量价", "value": obv_data.get("trend", "N/A"), "class": "positive" if obv_data.get("trend") == "accumulation" else "negative" if obv_data.get("trend") == "distribution" else "neutral"},
         ]
         metrics = render_metric_cards(cards)
+
+        source_name = meta.get("source_name") or meta.get("source") or "未知数据源"
+        source_url = meta.get("source_url")
+        source_note = (
+            '<div class="source-banner">'
+            f'真实行情数据源: <b>{source_name}</b>'
+            f'{f" · <span>{source_url}</span>" if source_url else ""}'
+            '</div>'
+        )
+        metrics = source_note + metrics
 
         # 演示数据提示
         demo_banner = ""
@@ -234,7 +267,20 @@ def build_analysis_page(session_state: gr.State) -> None:
         pa_text += f"**最近支撑**: ${sr_data.get('nearest_support', 'N/A')} (距离 {sr_data.get('dist_to_support_pct', 'N/A')}%)\n\n"
         pa_text += f"**最近阻力**: ${sr_data.get('nearest_resistance', 'N/A')} (距离 {sr_data.get('dist_to_resistance_pct', 'N/A')}%)\n\n"
 
-        # 缓存分析结果到 session（供仪表盘使用）
+        adv_text = "#### 趋势强度与波动\n"
+        adv_text += f"- **ADX**: {adx_data.get('adx', 'N/A')}，方向 `{adx_data.get('direction', 'N/A')}`，强度 `{adx_data.get('strength', 'N/A')}`\n"
+        adv_text += f"- **ATR**: {atr_data.get('atr', 'N/A')}，占价格 `{atr_data.get('atr_pct', 'N/A')}%`，波动状态 `{atr_data.get('regime', 'N/A')}`\n"
+        adv_text += f"- **20日年化波动率**: {hv_data.get('historical_volatility_pct', 'N/A')}%，状态 `{hv_data.get('regime', 'N/A')}`\n\n"
+        adv_text += "#### 动量与摆动\n"
+        adv_text += f"- **KDJ/Stochastic**: K={stoch_data.get('k', 'N/A')}，D={stoch_data.get('d', 'N/A')}，J={stoch_data.get('j', 'N/A')}，区域 `{stoch_data.get('zone', 'N/A')}`，交叉 `{stoch_data.get('cross_signal', 'N/A')}`\n"
+        adv_text += f"- **ROC**: {roc_data.get('roc', 'N/A')}%，动量 `{roc_data.get('momentum', 'N/A')}`\n"
+        adv_text += f"- **CCI**: {all_indicators.get('cci', {}).get('cci', 'N/A')}，区域 `{all_indicators.get('cci', {}).get('zone', 'N/A')}`\n\n"
+        adv_text += "#### 量价与资金流\n"
+        adv_text += f"- **MFI**: {mfi_data.get('mfi', 'N/A')}，区域 `{mfi_data.get('zone', 'N/A')}`\n"
+        adv_text += f"- **OBV**: {obv_data.get('obv', 'N/A')}，MA20={obv_data.get('obv_ma20', 'N/A')}，趋势 `{obv_data.get('trend', 'N/A')}`\n"
+        adv_text += f"- **Williams %R**: {all_indicators.get('williams_r', {}).get('williams_r', 'N/A')}，区域 `{all_indicators.get('williams_r', {}).get('zone', 'N/A')}`\n"
+
+        # 缓存分析结果
         cache = {
             "ticker": ticker,
             "raw_data": raw,
@@ -247,8 +293,7 @@ def build_analysis_page(session_state: gr.State) -> None:
 
         return (
             candle_fig, macd_fig, rsi_fig, bb_fig,
-            metrics, details, "", cache, gauge,
-            session,
+            metrics, details, "", cache, gauge, pa_text, adv_text, session,
         )
 
     run_btn.click(
@@ -256,8 +301,7 @@ def build_analysis_page(session_state: gr.State) -> None:
         inputs=[ticker_input, start_date, end_date, interval_dd, session_state],
         outputs=[
             candlestick_chart, macd_chart, rsi_chart, bollinger_chart,
-            metrics_html, signal_details, error_msg, analysis_cache, signal_gauge,
-            session_state,
+            metrics_html, signal_details, error_msg, analysis_cache, signal_gauge, pa_summary, advanced_summary, session_state,
         ],
     )
 

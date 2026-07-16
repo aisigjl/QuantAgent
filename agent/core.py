@@ -158,6 +158,34 @@ def _compact_result_for_llm(tool_name: str, result: dict) -> dict:
     return result
 
 
+def _is_native_tooling_error(error: Exception | str) -> bool:
+    """
+    Detect OpenAI-compatible gateways that do not fully support native tools.
+
+    Providers use different error wording for the same issue: some complain
+    about tool_call_id continuity, while others reject the tools parameter
+    outright. In all of these cases text mode can still work.
+    """
+    error_str = str(error).lower()
+    markers = (
+        "tool_call_id",
+        "tool_calls",
+        "no matching tool call",
+        "tools is not supported",
+        "tool is not supported",
+        "function calling is not supported",
+        "function call is not supported",
+        "function_call is not supported",
+        "unsupported parameter: 'tools'",
+        'unsupported parameter: "tools"',
+        "unknown parameter: tools",
+        "unrecognized request argument supplied: tools",
+        "extra inputs are not permitted",
+        "extra fields not permitted",
+    )
+    return any(marker in error_str for marker in markers)
+
+
 # ToolRegistry 已迁移到 agent/skill_registry.py (SkillRegistry 类)
 # 提供 get_openai_tools(), execute(), get_tools_text_description() 三个兼容方法
 
@@ -351,8 +379,7 @@ class TradingAgent:
                 if step_count == 1:
                     return f"抱歉，连接 LLM 服务失败：{error_msg}\n请检查 API Key 和 Base URL 配置。"
                 # step_count > 1: 持久性错误，尝试切换到文本模式或返回摘要
-                error_str = str(e)
-                if self._mode == "native" and ("tool_call_id" in error_str.lower() or "tool_calls" in error_str.lower()):
+                if self._mode == "native" and _is_native_tooling_error(e):
                     if self.verbose:
                         print("  🔄 自动切换到文本解析模式...")
                     self._mode = "text"
@@ -403,11 +430,9 @@ class TradingAgent:
         try:
             response = self._call_llm_native(messages)
         except openai.BadRequestError as e:
-            error_str = str(e)
-            # 检测 tool_call_id 校验错误（ModelArts / DeepSeek 代理常见问题）
-            if "tool_call_id" in error_str.lower() or "tool_calls" in error_str.lower() or "no matching tool call" in error_str.lower():
+            if _is_native_tooling_error(e):
                 if self.verbose:
-                    print(f"  ⚠️ 检测到 LLM 代理不支持原生 Function Calling (tool_call_id 校验失败)")
+                    print("  ⚠️ 检测到 LLM 代理不支持原生 Function Calling")
                     print(f"  🔄 自动切换到文本解析模式...")
                 self._mode = "text"
                 # 清理记忆中已有的 tool 消息，避免污染文本模式的消息历史
@@ -438,7 +463,8 @@ class TradingAgent:
                 self._mode = "text"
                 result_parts = []
                 for tc in leaked_tool_calls:
-                    result = self._execute_and_record_tool(tc["name"], tc["arguments"])
+                    tool_name = tc["name"]
+                    result = self._execute_and_record_tool(tool_name, tc["arguments"])
                     result_str = json.dumps(_compact_result_for_llm(tool_name, result), ensure_ascii=False, default=str)
                     if len(result_str) > 3000:
                         result_str = result_str[:3000] + "...[truncated]"

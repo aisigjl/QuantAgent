@@ -3,7 +3,7 @@
   "type": "function",
   "function": {
     "name": "calculate_technical_indicators",
-    "description": "计算股票的技术分析指标，包括 MA(移动平均线), MACD(异同移动平均线), RSI(相对强弱指标), 布林带(Bollinger Bands), 成交量均线等。需要先通过 fetch_historical_data 获取数据；如果 Agent 已经获取过数据，可只传 ticker 和 indicators。",
+    "description": "计算股票的技术分析指标，包括 MA/EMA、MACD、RSI、布林带、成交量均线、ATR、ADX、KDJ/Stochastic、CCI、OBV、MFI、Williams %R、ROC、历史波动率等。需要先通过 fetch_historical_data 获取数据；如果 Agent 已经获取过数据，可只传 ticker 和 indicators。",
     "parameters": {
       "type": "object",
       "properties": {
@@ -20,7 +20,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["ma", "ema", "macd", "rsi", "bollinger", "volume_ma", "all"]
+            "enum": ["ma", "ema", "macd", "rsi", "bollinger", "volume_ma", "atr", "adx", "stochastic", "kdj", "cci", "obv", "mfi", "williams_r", "roc", "volatility", "all"]
           },
           "description": "需要计算的指标列表，传 ['all'] 表示全部计算"
         }
