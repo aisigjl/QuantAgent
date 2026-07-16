@@ -20,6 +20,7 @@ AI 炒股与历史数据分析 Agent — 项目入口
 """
 
 import argparse
+import os
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -27,6 +28,13 @@ from pathlib import Path
 # 确保项目根目录在 Python Path 中
 PROJECT_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROJECT_ROOT))
+
+# Keep plotting/font caches writable in sandboxed or locked-down desktops.
+CACHE_ROOT = PROJECT_ROOT / "data" / "cache"
+os.environ.setdefault("MPLCONFIGDIR", str(CACHE_ROOT / "matplotlib"))
+os.environ.setdefault("XDG_CACHE_HOME", str(CACHE_ROOT / "xdg"))
+Path(os.environ["MPLCONFIGDIR"]).mkdir(parents=True, exist_ok=True)
+Path(os.environ["XDG_CACHE_HOME"]).mkdir(parents=True, exist_ok=True)
 
 from rich.console import Console
 from rich.panel import Panel
@@ -361,6 +369,9 @@ def parse_args():
     parser.add_argument("--interval", type=str, default="1d", help="K线周期（默认 1d）")
     parser.add_argument("--backtest-only", action="store_true", help="仅运行回测，不调用 LLM")
     parser.add_argument("--verbose", "-v", action="store_true", default=True, help="详细输出")
+    parser.add_argument("--web", action="store_true", help="启动 Gradio Web 可视化界面")
+    parser.add_argument("--port", type=int, default=7860, help="Web 服务端口（默认 7860）")
+    parser.add_argument("--share", action="store_true", help="生成 Gradio 公网分享链接")
     return parser.parse_args()
 
 
@@ -370,6 +381,13 @@ def parse_args():
 
 def main():
     args = parse_args()
+
+    # Web 可视化模式
+    if args.web:
+        console.print("[cyan]🌐 启动 Gradio Web 界面...[/cyan]")
+        from web.app import launch
+        launch(port=args.port, share=args.share)
+        return
 
     # 如果没有指定 ticker，进入交互模式
     if not args.ticker:

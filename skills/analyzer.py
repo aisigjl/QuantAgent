@@ -193,8 +193,9 @@ def _recent_price_pattern(df: pd.DataFrame) -> dict:
 
 def analyze_price_action(
     ticker: str,
-    data_json: list,
+    data_json: list = None,
     lookback_bars: int = 20,
+    **kwargs,
 ) -> dict:
     """
     【Skill: 价格行为分析】
@@ -220,6 +221,10 @@ def analyze_price_action(
             "error": str | None
         }
     """
+    # 兼容 LLM 传参变体: 'data' → 'data_json'
+    if data_json is None and "data" in kwargs:
+        data_json = kwargs["data"]
+
     try:
         if not data_json:
             return {
@@ -285,42 +290,53 @@ def analyze_price_action(
 
 def generate_trading_signal(
     ticker: str,
-    context_data: dict,
+    context_data: dict = None,
+    **kwargs,
 ) -> dict:
     """
     【Skill: 生成交易信号】
 
     综合技术指标分析和价格行为分析的结果，生成最终的交易信号。
-    信号包含三个要素：
-    - signal: 操作方向 ("BUY" / "SELL" / "HOLD")
-    - confidence: 置信度 (0.0 ~ 1.0)
-    - reasons / warnings: 决策依据和风险提示
+    兼容 LLM 拍平 context_data 直接传 indicators/price_action 作为独立关键字参数。
 
     信号生成逻辑（基于规则，也可由 LLM 覆写）：
-    1. 趋势向上 + MACD 金叉 + RSI < 70 → BUY（高置信度）
-    2. 趋势向下 + MACD 死叉 + RSI > 30 → SELL（高置信度）
+    1. 趋势向上 + MACD 金叉 + RSI < 70 → BUY
+    2. 趋势向下 + MACD 死叉 + RSI > 30 → SELL
     3. RSI > 80 → 倾向 SELL（超买）
     4. RSI < 20 → 倾向 BUY（超卖）
     5. 其他情况 → HOLD
-
-    Args:
-        ticker:       股票代码
-        context_data: 综合数据字典，通常包含:
-                      - indicators: calculate_technical_indicators 的返回结果
-                      - price_action: analyze_price_action 的返回结果
-
-    Returns:
-        dict: 包含 TradingSignalOutput 所有字段的字典
     """
     reasons: list[str] = []
     warnings: list[str] = []
     buy_score = 0.0
     sell_score = 0.0
 
+    # ---- 智能合并参数: 兼容两种调用方式 ----
+    # 方式1: generate_trading_signal("AAPL", context_data={"indicators":..., "price_action":...})
+    # 方式2: generate_trading_signal("AAPL", indicators={...}, price_action={...})
+    if context_data is None:
+        context_data = {}
+
+    # 如果 LLM 拍平了 context_data，从 **kwargs 中提取
+    if "indicators" in kwargs and "indicators" not in context_data:
+        context_data["indicators"] = kwargs.pop("indicators")
+    if "price_action" in kwargs and "price_action" not in context_data:
+        context_data["price_action"] = kwargs.pop("price_action")
+    # 也兼容 context_data 本身就是 indicators 结果（被误传）
+    if isinstance(context_data, dict) and "indicators" in context_data and "price_action" not in context_data:
+        # 可能整个 indicators 结果被当作 context_data 传入了
+        pass
+
     try:
         # ---------- 提取数据 ----------
         indicators = context_data.get("indicators", {})
         price_action = context_data.get("price_action", {})
+
+        # 兼容 calculate_technical_indicators / analyze_price_action 的完整返回结构
+        if isinstance(indicators, dict) and "indicators" in indicators:
+            indicators = indicators.get("indicators", {})
+        if isinstance(price_action, dict) and "trend_analysis" not in price_action and "price_action" in price_action:
+            price_action = price_action.get("price_action", {})
 
         # 技术指标
         rsi_data = indicators.get("rsi", {})
@@ -328,6 +344,15 @@ def generate_trading_signal(
         ma_data = indicators.get("ma", {})
         bb_data = indicators.get("bollinger", {})
         vol_data = indicators.get("volume_ma", {})
+        adx_data = indicators.get("adx", {})
+        atr_data = indicators.get("atr", {})
+        stoch_data = indicators.get("stochastic", {})
+        cci_data = indicators.get("cci", {})
+        obv_data = indicators.get("obv", {})
+        mfi_data = indicators.get("mfi", {})
+        wr_data = indicators.get("williams_r", {})
+        roc_data = indicators.get("roc", {})
+        hv_data = indicators.get("volatility", {})
 
         # 价格分析
         trend_data = price_action.get("trend_analysis", {})
@@ -352,6 +377,20 @@ def generate_trading_signal(
                 reasons.append("偏空趋势")
         else:
             reasons.append("横盘/震荡趋势")
+
+        # ---------- ADX 趋势强度确认 ----------
+        adx_strength = adx_data.get("strength")
+        adx_direction = adx_data.get("direction")
+        adx_value = adx_data.get("adx")
+        if adx_strength == "strong":
+            if adx_direction == "bullish":
+                buy_score += 0.15
+                reasons.append(f"ADX={adx_value:.1f} 显示多头趋势强")
+            elif adx_direction == "bearish":
+                sell_score += 0.15
+                reasons.append(f"ADX={adx_value:.1f} 显示空头趋势强")
+        elif adx_strength == "weak":
+            warnings.append("ADX 偏弱，趋势延续性不足，容易震荡")
 
         # ---------- MACD 评分 ----------
         cross = macd_data.get("cross_signal", "none")
@@ -403,6 +442,53 @@ def generate_trading_signal(
             sell_score += 0.05
             reasons.append("价格接近布林带上轨")
 
+        # ---------- 摆动/动量指标 ----------
+        if stoch_data.get("cross_signal") == "golden_cross":
+            buy_score += 0.08
+            reasons.append("KDJ 金叉，短线动能改善")
+        elif stoch_data.get("cross_signal") == "death_cross":
+            sell_score += 0.08
+            reasons.append("KDJ 死叉，短线动能转弱")
+        if stoch_data.get("zone") == "overbought":
+            sell_score += 0.05
+            warnings.append("KDJ 处于超买区，注意短线回落")
+        elif stoch_data.get("zone") == "oversold":
+            buy_score += 0.05
+            reasons.append("KDJ 处于超卖区，存在修复可能")
+
+        cci_zone = cci_data.get("zone")
+        cci_value = cci_data.get("cci")
+        if cci_zone == "strong_bullish":
+            buy_score += 0.08
+            reasons.append(f"CCI={cci_value:.1f}，趋势动能偏强")
+        elif cci_zone == "strong_bearish":
+            sell_score += 0.08
+            reasons.append(f"CCI={cci_value:.1f}，趋势动能偏弱")
+
+        mfi_zone = mfi_data.get("zone")
+        mfi_value = mfi_data.get("mfi")
+        if mfi_zone == "overbought":
+            sell_score += 0.08
+            warnings.append(f"MFI={mfi_value:.1f} 资金流过热")
+        elif mfi_zone == "oversold":
+            buy_score += 0.08
+            reasons.append(f"MFI={mfi_value:.1f} 资金流超卖")
+
+        wr_zone = wr_data.get("zone")
+        if wr_zone == "overbought":
+            sell_score += 0.04
+        elif wr_zone == "oversold":
+            buy_score += 0.04
+
+        roc_val = roc_data.get("roc")
+        if isinstance(roc_val, (int, float)):
+            if roc_val > 5:
+                buy_score += 0.06
+                reasons.append(f"ROC={roc_val:.1f}%，中短期动量为正")
+            elif roc_val < -5:
+                sell_score += 0.06
+                reasons.append(f"ROC={roc_val:.1f}%，中短期动量为负")
+
         # ---------- 成交量评分 ----------
         vol_ratio = vol_data.get("vol_ratio", 1.0)
         if isinstance(vol_ratio, (int, float)):
@@ -410,6 +496,14 @@ def generate_trading_signal(
                 warnings.append(f"成交量异常放大 ({vol_ratio:.1f}x 均量)，注意异动")
             elif vol_ratio > 1.5:
                 reasons.append(f"成交量放大 ({vol_ratio:.1f}x 均量)，市场活跃")
+
+        obv_trend = obv_data.get("trend")
+        if obv_trend == "accumulation":
+            buy_score += 0.06
+            reasons.append("OBV 高于均线，量价资金呈累积状态")
+        elif obv_trend == "distribution":
+            sell_score += 0.06
+            reasons.append("OBV 低于均线，量价资金呈派发状态")
 
         # ---------- 支撑/阻力 ----------
         dist_to_support = sr_data.get("dist_to_support_pct")
@@ -428,6 +522,13 @@ def generate_trading_signal(
                 warnings.append(f"5日涨幅 {momentum}%，短期涨幅较大，追高风险")
             elif momentum < -5:
                 warnings.append(f"5日跌幅 {momentum}%，短期跌幅较大")
+
+        atr_pct = atr_data.get("atr_pct")
+        if isinstance(atr_pct, (int, float)) and atr_pct > 4:
+            warnings.append(f"ATR 占价格 {atr_pct:.2f}%，波动偏高，仓位和止损需更谨慎")
+        hv_pct = hv_data.get("historical_volatility_pct")
+        if isinstance(hv_pct, (int, float)) and hv_pct > 45:
+            warnings.append(f"20日年化波动率约 {hv_pct:.1f}%，短期风险较高")
 
         # ---------- 决策 ----------
         net_score = buy_score - sell_score
