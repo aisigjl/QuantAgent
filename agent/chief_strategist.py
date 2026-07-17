@@ -264,20 +264,34 @@ class ChiefStrategist(BaseAgent):
 
         def run_pipeline() -> None:
             """后台线程：运行完整的 Agent 流水线。"""
+            # 工具名 → 中文描述映射
+            _TOOL_LABELS = {
+                "fetch_historical_data": "正在获取行情数据...",
+                "calculate_technical_indicators": "正在计算技术指标...",
+                "analyze_price_action": "正在分析价格形态...",
+                "search_financial_web": "正在搜索财经资讯...",
+                "search_finance_books": "正在检索知识库...",
+                "fetch_financial_source_url": "正在读取来源页面...",
+            }
+
             def agent_step(event: dict) -> None:
-                agent_name = event.get("agent", "")
                 etype = event.get("type", "")
+                tool = event.get("tool_name", "")
+
                 if etype == "start":
                     pass
                 elif etype == "thinking":
-                    emit("thinking", f"  💭 [{agent_name}] 正在推理... (Step {event.get('step','?')})\n")
+                    pass  # 静默，不输出
                 elif etype == "tool_call":
-                    emit("thinking", f"  🔧 [{agent_name}] 调用: {event.get('tool_name','?')}\n")
+                    label = _TOOL_LABELS.get(tool, f"正在调用 {tool}...")
+                    emit("thinking", f"  ⏳ {label}\n")
                 elif etype == "tool_result":
-                    ok = "✅" if event.get("success") else "❌"
-                    emit("thinking", f"  {ok} [{agent_name}] {event.get('summary','')}\n")
+                    ok = "✅" if event.get("success") else "⚠️"
+                    summary = event.get("summary", "")
+                    if summary:
+                        emit("thinking", f"  {ok} {summary}\n")
                 elif etype == "done":
-                    emit("thinking", f"  ✅ [{agent_name}] 完成 ({event.get('step','?')} 步, {event.get('tokens',0)} tokens)\n")
+                    pass  # 静默，阶段完成有统一的 "✅ XX分析完成"
 
             self.news_analyst._on_step = agent_step
             self.tech_analyst._on_step = agent_step
