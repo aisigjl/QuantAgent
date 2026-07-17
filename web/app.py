@@ -9,6 +9,7 @@ import gradio as gr
 
 from web.components.state import AgentSession
 from web.components.styles import CUSTOM_CSS, QuantTerminalTheme
+from web.pages.home import build_home_page
 from web.pages.dashboard import build_dashboard_page
 from web.pages.chat import build_chat_page
 from web.pages.analysis import build_analysis_page
@@ -35,6 +36,9 @@ def create_app() -> gr.Blocks:
 
         # ---- Tab 页面 ----
         with gr.Tabs() as tabs:
+            with gr.TabItem("首页", id="home"):
+                build_home_page(session_state)
+
             with gr.TabItem("仪表盘", id="dashboard"):
                 dashboard_load_fn, dashboard_outputs = build_dashboard_page(session_state)
 

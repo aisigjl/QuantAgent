@@ -33,8 +33,8 @@ def build_analysis_page(session_state: gr.State) -> None:
     with gr.Row():
         ticker_input = gr.Textbox(
             label="股票代码",
-            placeholder="AAPL / 600519.SS / 00700.HK",
-            value="AAPL",
+            placeholder="000008 / 600519.SS / 00700.HK",
+            value="000008",
             scale=2,
         )
         start_date = gr.DateTime(

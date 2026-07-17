@@ -52,7 +52,7 @@ def build_chat_page(session_state: gr.State) -> None:
             )
             with gr.Row():
                 msg_input = gr.Textbox(
-                    placeholder="分析 AAPL 过去三个月的走势并给出交易建议...",
+                    placeholder="分析 000008 股票过去三个月的走势并给出交易建议...",
                     scale=5,
                     show_label=False,
                 )
@@ -61,7 +61,7 @@ def build_chat_page(session_state: gr.State) -> None:
             with gr.Row():
                 clear_btn = gr.Button("清除", variant="secondary", size="sm")
                 gr.Markdown(
-                    "`AAPL 近3个月` · `TSLA 近半年` · `对比 MSFT 和 GOOGL`",
+                    "`000008 近3个月` · `000021 近半年` · `对比 000008 和 000021`",
                 )
 
         # 右侧：推理步骤
