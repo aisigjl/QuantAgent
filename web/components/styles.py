@@ -438,12 +438,18 @@ tbody tr:nth-child(even) td {{
     grid-template-columns: repeat(3, minmax(0, 1fr));
     border: 1px solid {T["bg_surface"]};
 }}
-.terminal-hero-metrics div {{
+.terminal-hero-metrics div,
+.terminal-hero-metrics a {{
     padding: 12px;
     border-right: 1px solid {T["bg_surface"]};
     background: rgba(13,17,23,0.45);
+    text-decoration: none !important;
 }}
-.terminal-hero-metrics div:last-child {{ border-right: 0; }}
+.terminal-hero-metrics div:last-child,
+.terminal-hero-metrics a:last-child {{ border-right: 0; }}
+.terminal-metric-link:hover {{
+    background: rgba(57,211,83,0.08);
+}}
 .terminal-hero-metrics b {{
     display: block;
     font-family: {T["font_display"]};
@@ -456,6 +462,44 @@ tbody tr:nth-child(even) td {{
     color: {T["text_secondary"]};
     font-family: {T["font_display"]};
     font-size: 10px;
+}}
+.skill-count-bar {{
+    border: 1px solid {T["bg_surface"]};
+    border-bottom: 0;
+    padding: 8px 10px;
+    color: {T["text_secondary"]};
+    background: {T["bg_primary"]};
+    font-family: {T["font_display"]};
+    font-size: 11px;
+    margin-top: 8px;
+}}
+.skill-count-bar b {{
+    color: {T["accent"]};
+    font-size: 14px;
+}}
+.skill-upload-rules {{
+    border: 1px solid rgba(88,166,255,0.25);
+    background: rgba(88,166,255,0.06);
+    padding: 10px 12px;
+    margin: 10px 0;
+    color: {T["text_secondary"]};
+    font-size: 12px;
+    line-height: 1.45;
+}}
+.skill-upload-rules b {{
+    display: block;
+    color: {T["info"]};
+    font-family: {T["font_display"]};
+    font-size: 11px;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    margin-bottom: 5px;
+}}
+.skill-upload-rules code {{
+    color: {T["accent"]};
+    background: {T["bg_surface"]};
+    padding: 1px 4px;
+    border-radius: 3px;
 }}
 .terminal-section-title {{
     color: {T["text_secondary"]};
@@ -477,7 +521,7 @@ tbody tr:nth-child(even) td {{
     gap: 1px;
     background: {T["bg_surface"]};
     border: 1px solid {T["bg_surface"]};
-    margin-top: 8px;
+    margin-top: 0;
 }}
 .skill-chip {{
     background: {T["bg_elevated"]};

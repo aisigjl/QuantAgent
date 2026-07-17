@@ -5,9 +5,11 @@ Live News Flash + Event Agent + Skill Manager.
 面向演示场景，突出实时事件流、按需挂载技能和可审计分析过程。
 """
 
+import shutil
 import time
 from datetime import datetime
 from html import escape
+from pathlib import Path
 from typing import Any
 
 import gradio as gr
@@ -15,6 +17,9 @@ import gradio as gr
 from skills.book_knowledge import search_finance_books
 from skills.web_sources import search_financial_web
 
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+UPLOADED_SKILLS_DIR = PROJECT_ROOT / "data" / "uploaded_skills"
 
 FALLBACK_NEWS = [
     {
@@ -51,6 +56,15 @@ FALLBACK_NEWS = [
     },
 ]
 
+BASE_SKILLS = [
+    {"name": "RAG 知识库", "tool": "search_finance_books", "desc": "本地金融书籍片段检索"},
+    {"name": "财经网页检索", "tool": "search_financial_web", "desc": "白名单财经网站检索"},
+    {"name": "技术指标工具", "tool": "calculate_technical_indicators", "desc": "MA/MACD/RSI/ATR/ADX"},
+    {"name": "风险框架", "tool": "risk_controls", "desc": "情景、触发、失效条件"},
+    {"name": "行情获取", "tool": "fetch_historical_data", "desc": "历史 K 线与元数据"},
+    {"name": "价格行为", "tool": "analyze_price_action", "desc": "支撑阻力与趋势结构"},
+]
+
 
 def build_home_page(session_state: gr.State) -> None:
     """构建金融终端首页。"""
@@ -58,7 +72,9 @@ def build_home_page(session_state: gr.State) -> None:
     initial_news = _load_live_news()
     initial_rows = _news_rows(initial_news)
 
-    gr.HTML(_hero_html())
+    custom_skills: list[dict[str, Any]] = []
+
+    gr.HTML(_hero_html(6))
 
     with gr.Row(equal_height=False):
         with gr.Column(scale=5):
@@ -75,17 +91,28 @@ def build_home_page(session_state: gr.State) -> None:
                 elem_classes=["news-flash-table"],
             )
 
-            gr.HTML('<div class="terminal-section-title">Skill Manager · 按需挂载工具包</div>')
-            with gr.Row():
-                rag_enabled = gr.Checkbox(label="RAG 知识库", value=True, elem_classes=["skill-toggle"])
-                web_enabled = gr.Checkbox(label="财经网页检索", value=True, elem_classes=["skill-toggle"])
-                tech_enabled = gr.Checkbox(label="技术指标工具", value=True, elem_classes=["skill-toggle"])
-                risk_enabled = gr.Checkbox(label="风险框架", value=True, elem_classes=["skill-toggle"])
+            gr.HTML('<div id="skill-manager" class="terminal-section-title">Skill Manager · 按需挂载工具包</div>')
+            skill_switchboard = gr.CheckboxGroup(
+                label="Skill Switchboard",
+                info="勾选表示启用；取消勾选表示禁用。上传的 SKILL.md 会自动加入此列表。",
+                choices=_skill_choices(custom_skills),
+                value=_skill_choices(custom_skills),
+                elem_classes=["skill-switchboard"],
+            )
 
             skill_panel = gr.HTML(
-                _skill_panel_html(True, True, True, True),
+                _skill_panel_html(_skill_choices(custom_skills), custom_skills),
                 elem_classes=["skill-manager-panel"],
             )
+            gr.HTML(_skill_upload_rules_html())
+            skill_md_file = gr.File(
+                label="上传 SKILL.md",
+                file_count="single",
+                type="filepath",
+            )
+            with gr.Row():
+                mount_skill_btn = gr.Button("挂载 Skill", variant="primary", size="sm")
+                skill_upload_status = gr.Markdown("", scale=3)
 
         with gr.Column(scale=7):
             event_header = gr.HTML(_event_header_html(None))
@@ -96,27 +123,37 @@ def build_home_page(session_state: gr.State) -> None:
             )
 
     news_state = gr.State(initial_news)
+    custom_skills_state = gr.State(custom_skills)
 
     refresh_btn.click(
         _on_refresh_news,
         outputs=[news_table, news_state, news_status],
     )
 
-    for toggle in [rag_enabled, web_enabled, tech_enabled, risk_enabled]:
-        toggle.change(
-            _skill_panel_html,
-            inputs=[rag_enabled, web_enabled, tech_enabled, risk_enabled],
-            outputs=[skill_panel],
-        )
+    skill_switchboard.change(
+        _skill_panel_html,
+        inputs=[skill_switchboard, custom_skills_state],
+        outputs=[skill_panel],
+    )
+
+    mount_skill_btn.click(
+        _on_mount_custom_skill,
+        inputs=[
+            skill_md_file,
+            custom_skills_state,
+            skill_switchboard,
+        ],
+        outputs=[custom_skills_state, skill_panel, skill_upload_status, skill_md_file, skill_switchboard],
+    )
 
     news_table.select(
         _on_select_news,
-        inputs=[news_state, rag_enabled, web_enabled, tech_enabled, risk_enabled],
+        inputs=[news_state, skill_switchboard],
         outputs=[event_header, trace_panel, report_panel],
     )
 
 
-def _hero_html() -> str:
+def _hero_html(mounted_count: int = 6) -> str:
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     return f"""
 <div class="terminal-hero">
@@ -131,7 +168,7 @@ def _hero_html() -> str:
       <p>实时事件流、按需挂载技能、可审计分析过程，将市场快讯直接转化为交易影响判断。</p>
     </div>
     <div class="terminal-hero-metrics">
-      <div><b>7</b><span>Mounted Skills</span></div>
+      <a href="#skill-manager" class="terminal-metric-link"><b>{mounted_count}</b><span>Mounted Skills</span></a>
       <div><b>2</b><span>Tool Modes</span></div>
       <div><b>RAG</b><span>On Demand</span></div>
     </div>
@@ -200,12 +237,17 @@ def _on_refresh_news() -> tuple:
 
 def _on_select_news(
     news: list[dict[str, Any]],
-    rag_enabled: bool,
-    web_enabled: bool,
-    tech_enabled: bool,
-    risk_enabled: bool,
+    enabled_skills: list[str],
     evt: gr.SelectData,
 ):
+    enabled = set(enabled_skills or [])
+    rag_enabled = "RAG 知识库" in enabled
+    web_enabled = "财经网页检索" in enabled
+    tech_enabled = "技术指标工具" in enabled
+    risk_enabled = "风险框架" in enabled
+    market_enabled = "行情获取" in enabled
+    price_action_enabled = "价格行为" in enabled
+
     idx = 0
     if evt and evt.index is not None:
         idx = evt.index[0] if isinstance(evt.index, (tuple, list)) else int(evt.index)
@@ -220,6 +262,13 @@ def _on_select_news(
 
     tags = _extract_tags(item)
     steps.append(_trace_step("ENTITY_ROUTING", f"识别主题: {', '.join(tags) or '市场事件'}。", "tool_call"))
+    yield header, _trace_html(steps), _brief_report(item, tags, rag_enabled, [], False)
+    time.sleep(0.25)
+
+    if market_enabled:
+        steps.append(_trace_step("MARKET_DATA_READY", "行情获取技能开启：可在后续联动标的历史 K 线与行情元数据。", "tool_result success"))
+    else:
+        steps.append(_trace_step("MARKET_DATA_DISABLED", "行情获取技能关闭：本次事件研判不会拉取历史 K 线。", "tool_result failure"))
     yield header, _trace_html(steps), _brief_report(item, tags, rag_enabled, [], False)
     time.sleep(0.25)
 
@@ -257,13 +306,30 @@ def _on_select_news(
     yield header, _trace_html(steps), _brief_report(item, tags, rag_enabled, rag_results, False)
     time.sleep(0.25)
 
+    if price_action_enabled:
+        steps.append(_trace_step("PRICE_ACTION", "价格行为技能开启：报告会提示支撑阻力、趋势结构和成交确认。", "thinking"))
+    else:
+        steps.append(_trace_step("PRICE_ACTION_DISABLED", "价格行为技能关闭：不会生成支撑阻力和趋势结构约束。", "tool_result failure"))
+    yield header, _trace_html(steps), _brief_report(item, tags, rag_enabled, rag_results, False)
+    time.sleep(0.25)
+
     if risk_enabled:
         steps.append(_trace_step("RISK_FRAME", "已启用风险框架：输出情景、触发条件、失效条件和观察清单。", "thinking"))
     else:
         steps.append(_trace_step("RISK_DISABLED", "风险框架关闭：仅输出方向性判断，不生成风控约束。", "tool_result failure"))
 
     steps.append(_trace_step("FINAL_SYNTHESIS", "完成事件影响研判，生成可演示分析报告。", "tool_result success"))
-    yield header, _trace_html(steps), _final_report(item, tags, rag_enabled, rag_results, web_enabled, tech_enabled, risk_enabled)
+    yield header, _trace_html(steps), _final_report(
+        item,
+        tags,
+        rag_enabled,
+        rag_results,
+        web_enabled,
+        tech_enabled,
+        risk_enabled,
+        market_enabled,
+        price_action_enabled,
+    )
 
 
 def _extract_tags(item: dict[str, Any]) -> list[str]:
@@ -346,6 +412,8 @@ def _final_report(
     web_enabled: bool,
     tech_enabled: bool,
     risk_enabled: bool,
+    market_enabled: bool = True,
+    price_action_enabled: bool = True,
 ) -> str:
     title = item.get("title", "")
     impact = item.get("impact", "LOW")
@@ -377,10 +445,20 @@ def _final_report(
         f"- 触发条件：后续价格突破关键均线、成交量放大、同主题新闻连续出现",
     ])
 
+    if market_enabled:
+        lines.append("- 行情数据：行情获取技能开启，可进一步联动历史 K 线验证事件是否已经被价格反映。")
+    else:
+        lines.append("- 行情数据：行情获取技能关闭，当前报告仅基于事件文本和已启用技能。")
+
     if tech_enabled:
         lines.append("- 技术确认：需要联动 K 线趋势、MACD 动能、RSI 位置和支撑阻力，不建议只凭快讯追单。")
     else:
         lines.append("- 技术确认：技术指标工具关闭，无法判断该事件是否已经被价格提前消化。")
+
+    if price_action_enabled:
+        lines.append("- 价格行为：价格行为技能开启，后续应重点观察支撑阻力、突破有效性和回踩确认。")
+    else:
+        lines.append("- 价格行为：价格行为技能关闭，当前报告不生成支撑阻力约束。")
 
     lines.extend(["", "### 3. RAG 证据"])
     if rag_enabled and rag_results:
@@ -404,12 +482,6 @@ def _final_report(
     else:
         lines.append("- 风险框架关闭，当前报告未生成完整风控约束。")
 
-    lines.extend([
-        "",
-        "### 5. 演示提示",
-        "你可以先关闭“RAG 知识库”点击快讯，展示弱分析；再开启 RAG 重新点击同一快讯，展示证据增强后的分析。",
-    ])
-
     if not web_enabled:
         lines.append("\n> 财经网页检索关闭：当前报告未补充外部网页上下文。")
 
@@ -429,19 +501,18 @@ def _impact_direction(tags: list[str]) -> str:
 
 
 def _skill_panel_html(
-    rag_enabled: bool,
-    web_enabled: bool,
-    tech_enabled: bool,
-    risk_enabled: bool,
+    enabled_skills: list[str] | None,
+    custom_skills: list[dict[str, Any]] | None = None,
 ) -> str:
-    skills = [
-        ("RAG 知识库", "search_finance_books", rag_enabled, "本地金融书籍片段检索"),
-        ("财经网页检索", "search_financial_web", web_enabled, "白名单财经网站检索"),
-        ("技术指标工具", "calculate_technical_indicators", tech_enabled, "MA/MACD/RSI/ATR/ADX"),
-        ("风险框架", "risk_controls", risk_enabled, "情景、触发、失效条件"),
-        ("行情获取", "fetch_historical_data", True, "历史 K 线与元数据"),
-        ("价格行为", "analyze_price_action", True, "支撑阻力与趋势结构"),
-    ]
+    enabled_set = set(enabled_skills or [])
+    skills = [(item["name"], item["tool"], item["name"] in enabled_set, item["desc"]) for item in BASE_SKILLS]
+    for item in custom_skills or []:
+        skills.append((
+            item.get("name", "custom_skill"),
+            item.get("tool", "uploaded_skill"),
+            item.get("name", "custom_skill") in enabled_set,
+            item.get("desc", "用户上传的自定义 Skill"),
+        ))
     items = []
     for name, tool, enabled, desc in skills:
         status = "ENABLED" if enabled else "DISABLED"
@@ -455,4 +526,126 @@ def _skill_panel_html(
 </div>
 """
         )
-    return '<div class="skill-grid">' + "\n".join(items) + "</div>"
+    count = len(skills)
+    return (
+        f'<div class="skill-count-bar"><b>{count}</b> Mounted Skills · '
+        '上传 SKILL.md 后会挂载到当前首页演示会话</div>'
+        '<div class="skill-grid">' + "\n".join(items) + "</div>"
+    )
+
+
+def _skill_choices(custom_skills: list[dict[str, Any]] | None = None) -> list[str]:
+    choices = [item["name"] for item in BASE_SKILLS]
+    for item in custom_skills or []:
+        name = item.get("name")
+        if name and name not in choices:
+            choices.append(name)
+    return choices
+
+
+def _skill_upload_rules_html() -> str:
+    return """
+<div class="skill-upload-rules">
+  <b>上传规则</b>
+  <span>请上传单个 <code>SKILL.md</code> 文件。建议包含：技能名称、适用场景、输入要求、输出格式、限制条件。上传后会保存到 <code>data/uploaded_skills/</code> 并立即显示在 Mounted Skills 中；如需让 Agent 后端真实执行该技能，可后续再把说明转成 Python 工具实现。</span>
+</div>
+"""
+
+
+def _on_mount_custom_skill(
+    skill_md_file: str | None,
+    custom_skills: list[dict[str, Any]] | None,
+    enabled_skills: list[str] | None,
+) -> tuple:
+    custom_skills = list(custom_skills or [])
+    enabled_skills = list(enabled_skills or [])
+    if not skill_md_file:
+        return (
+            custom_skills,
+            _skill_panel_html(enabled_skills, custom_skills),
+            "❌ 请上传一个 SKILL.md 文件",
+            None,
+            gr.update(choices=_skill_choices(custom_skills), value=enabled_skills),
+        )
+
+    ok, message, record = _validate_and_install_skill_md(skill_md_file)
+    if not ok:
+        return (
+            custom_skills,
+            _skill_panel_html(enabled_skills, custom_skills),
+            f"❌ {message}",
+            None,
+            gr.update(choices=_skill_choices(custom_skills), value=enabled_skills),
+        )
+
+    existing_tools = {item.get("tool") for item in custom_skills}
+    if record["tool"] in existing_tools:
+        status = f"ℹ️ `{record['name']}` 已挂载，已刷新当前显示"
+        custom_skills = [item for item in custom_skills if item.get("tool") != record["tool"]]
+    else:
+        status = f"✅ 已挂载 SKILL.md：`{record['name']}`"
+    custom_skills.append(record)
+    choices = _skill_choices(custom_skills)
+    if record["name"] not in enabled_skills:
+        enabled_skills.append(record["name"])
+
+    return (
+        custom_skills,
+        _skill_panel_html(enabled_skills, custom_skills),
+        status,
+        None,
+        gr.update(choices=choices, value=enabled_skills),
+    )
+
+
+def _validate_and_install_skill_md(skill_md_file: str) -> tuple[bool, str, dict[str, Any]]:
+    src = Path(str(skill_md_file))
+    if src.name.lower() != "skill.md":
+        return False, "文件名必须是 SKILL.md", {}
+
+    try:
+        content = src.read_text(encoding="utf-8")
+    except Exception as exc:
+        return False, f"读取 SKILL.md 失败: {type(exc).__name__}: {exc}", {}
+
+    if len(content.strip()) < 20:
+        return False, "SKILL.md 内容过短，请至少写明技能名称、适用场景和输出格式", {}
+
+    skill_name = _extract_skill_md_name(content)
+    slug = _slugify(skill_name)
+    target_dir = UPLOADED_SKILLS_DIR / slug
+    target_dir.mkdir(parents=True, exist_ok=True)
+    dest = target_dir / "SKILL.md"
+    try:
+        shutil.copyfile(src, dest)
+    except Exception as exc:
+        return False, f"保存 SKILL.md 失败: {type(exc).__name__}: {exc}", {}
+
+    size = dest.stat().st_size
+    record = {
+        "name": skill_name,
+        "tool": f"skill_md::{slug}",
+        "desc": f"SKILL.md · {size / 1024:.1f} KB · 当前首页演示会话",
+    }
+    return True, "ok", record
+
+
+def _extract_skill_md_name(content: str) -> str:
+    for line in content.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("# "):
+            name = stripped[2:].strip()
+            if name:
+                return name[:40]
+    for line in content.splitlines():
+        stripped = line.strip()
+        if stripped:
+            return stripped.lstrip("#").strip()[:40] or "Uploaded Skill"
+    return "Uploaded Skill"
+
+
+def _slugify(text: str) -> str:
+    raw = text.lower()
+    slug = "".join(ch if ch.isalnum() else "_" for ch in raw)
+    slug = "_".join(part for part in slug.split("_") if part)
+    return slug[:48] or "uploaded_skill"
