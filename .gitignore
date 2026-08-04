@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 /data/cache/
 /data/ocr_tmp/
+/data/market_cache.json
 .venv/
 交易心理分析(马克道格拉斯).pdf
 金融市场技术分析(（美）约翰·墨菲).pdf
