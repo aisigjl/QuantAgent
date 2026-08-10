@@ -81,10 +81,22 @@ def build_strategy_page(session_state: gr.State) -> None:
             info="缩量阳线的成交量不得超过三倍量日成交量的百分比",
             scale=1,
         )
+        surge_mult = gr.Slider(
+            minimum=1.0, maximum=5.0, value=2.0, step=0.1,
+            label="📈 突发量比 (M)",
+            info="三倍量日成交量须≥M×前一日成交量（默认2）",
+            scale=1,
+        )
+
+    with gr.Row():
+        min_price = gr.Number(0, label="最低股价 (0=不限)", precision=2, scale=1)
+        max_price = gr.Number(0, label="最高股价 (0=不限)", precision=2, scale=1)
+        min_change_pct = gr.Number(-20, label="最低涨跌幅%", precision=1, scale=1)
+        max_change_pct = gr.Number(20, label="最高涨跌幅%", precision=1, scale=1)
 
     with gr.Row():
         scan_mode = gr.Radio(
-            choices=["全市场 (所有A股)", "精选池 (50只代表性个股)"],
+            choices=["全市场 (所有A股)", "精选池 (50只代表性个股)", "剔除创业板、科创板、ST (全市场)"],
             value="全市场 (所有A股)",
             label="📋 扫描范围",
             info="全市场扫描约5000只A股，首次运行较慢（使用缓存+预过滤加速）；精选池仅扫描50只",
@@ -154,19 +166,27 @@ def build_strategy_page(session_state: gr.State) -> None:
     # ---- 缓存最新结果 ----
     screener_cache = gr.State({})
 
+    # ============================================================
+
     # ================================================================
     # 事件处理
     # ================================================================
 
     def on_run_screener(
-        multiplier: float, days: int, threshold: float,
+        multiplier: float, days: int, threshold: float, surge: float,
+        min_p: float, max_p: float, min_chg: float, max_chg: float,
         mode: str, cache: dict,
     ):
         """执行选股筛选（generator：实时推送进度）"""
         if not cache:
             cache = {}
 
-        use_full_market = mode.startswith("全市场")
+        if mode.startswith("全市场"):
+            use_full_market, exclude_gem = True, False
+        elif mode.startswith("剔除"):
+            use_full_market, exclude_gem = True, True
+        else:
+            use_full_market, exclude_gem = False, False
 
         # ---- 获取股票列表 ----
         if use_full_market:
@@ -207,6 +227,10 @@ def build_strategy_page(session_state: gr.State) -> None:
                     volume_multiplier=float(multiplier),
                     avg_days=int(days),
                     volume_threshold_pct=float(threshold),
+                    volume_surge_mult=float(surge),
+                    min_price=float(min_p or 0), max_price=float(max_p or 0),
+                    min_change_pct=float(min_chg), max_change_pct=float(max_chg),
+                    exclude_gem_star_st=exclude_gem,
                     use_full_market=use_full_market,
                     watchlist=stocks if not use_full_market else None,
                     progress_callback=progress_callback,
@@ -374,7 +398,9 @@ def build_strategy_page(session_state: gr.State) -> None:
 
     run_btn.click(
         fn=on_run_screener,
-        inputs=[volume_multiplier, avg_days, volume_threshold_pct, scan_mode, screener_cache],
+        inputs=[volume_multiplier, avg_days, volume_threshold_pct, surge_mult,
+                min_price, max_price, min_change_pct, max_change_pct,
+                scan_mode, screener_cache],
         outputs=[
             panel1_table, panel1_count, progress_html, status_msg, screener_cache,
             panel2_table, panel2_count,
@@ -411,8 +437,10 @@ def build_strategy_page(session_state: gr.State) -> None:
         outputs=[panel2_csv_file, status_msg],
     )
 
+    # ---- 回测已移至 backtest.py 均线回测 ----
 
-# ============================================================
+    # ============================================================
+
 # 进度渲染
 # ============================================================
 

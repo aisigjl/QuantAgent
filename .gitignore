@@ -3,6 +3,16 @@ __pycache__/
 /data/cache/
 /data/ocr_tmp/
 /data/market_cache.json
+/data/a_share_list.json
+/data/industry_names.txt
+/data/sina_indices_3998xx.txt
+/data/panel1_triple_volume.csv
+/data/panel2_shrinking_breakout.csv
+/data/test_panel1.csv
+/data/test_panel2.csv
 .venv/
+fix_path.ps1
+*.log
+/tmp/
 交易心理分析(马克道格拉斯).pdf
 金融市场技术分析(（美）约翰·墨菲).pdf

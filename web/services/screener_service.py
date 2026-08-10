@@ -116,6 +116,68 @@ def _sina_to_eastmoney_ticker(sina_code: str) -> str:
     return code
 
 
+def _dedupe_stocks(stocks: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    """按代码去重，保留首次出现顺序。兼容 sh600519 和 600519 双格式。"""
+    seen: set[str] = set()
+    out = []
+    for code, name, sector in stocks:
+        key = _code_to_ticker(code)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append((code, name, sector))
+    return out
+
+
+def _fetch_names_via_sina(stocks: list[tuple[str, str, str]]) -> dict[str, str]:
+    """通过 Sina 实时行情批量获取股票名称。返回 {code: name}。"""
+    import urllib.request as _urllib
+    import time as _time
+
+    name_map: dict[str, str] = {}
+    batch_size = 80
+
+    for b in range(0, len(stocks), batch_size):
+        batch = stocks[b:b + batch_size]
+        sina_codes = []
+        code_map = {}
+        for code, name, sector in batch:
+            c = _code_to_ticker(code)
+            if c.startswith(("600", "601", "603", "605", "688", "689")):
+                sc = f"sh{c}"
+            else:
+                sc = f"sz{c}"
+            sina_codes.append(sc)
+            code_map[sc] = c
+
+        try:
+            url = f'https://hq.sinajs.cn/list={",".join(sina_codes)}'
+            req = _urllib.Request(url, headers={"Referer": "https://finance.sina.com.cn"})
+            resp = _urllib.urlopen(req, timeout=10)
+            text = resp.read().decode("gbk", errors="replace")
+
+            for line in text.strip().split("\n"):
+                if "hq_str_" not in line:
+                    continue
+                parts = line.split('="')
+                if len(parts) < 2:
+                    continue
+                sc = parts[0].replace("var hq_str_", "").strip()
+                data = parts[1].rstrip(";").strip('"')
+                if not data or len(data) < 10:
+                    continue
+                fields = data.split(",")
+                name = fields[0].strip() if len(fields) > 0 else ""
+                code = code_map.get(sc, "")
+                if code and name:
+                    name_map[code] = name
+        except Exception:
+            pass
+        _time.sleep(0.15)
+
+    return name_map
+
+
 # ============================================================
 # 全 A 股列表（动态获取 + 本地缓存）
 # ============================================================
@@ -125,16 +187,37 @@ _A_SHARE_LIST_CACHE_TIME: datetime | None = None
 _A_SHARE_LIST_CACHE_TTL = 24 * 3600  # 24 小时
 
 
-def get_a_share_list(force_refresh: bool = False) -> list[tuple[str, str, str]]:
+def get_a_share_list(force_refresh: bool = False,
+                     exclude_gem_star_st: bool = False) -> list[tuple[str, str, str]]:
     """
     获取全 A 股列表（代码, 名称, 行业）。
-    优先使用 24 小时本地缓存，过期后通过 akshare 动态获取。
-    akshare 不可用时回退到内置精选池。
+    优先使用 24 小时本地缓存，过期后动态获取。
+    动态获取失败时回退到内置精选池。
+
+    Args:
+        force_refresh: 强制刷新缓存
+        exclude_gem_star_st: 排除创业板(300/301)、科创板(688/689)、ST 股票
 
     Returns:
         [(code, name, sector), ...]  code 为 6 位数字字符串
     """
     global _A_SHARE_LIST_CACHE, _A_SHARE_LIST_CACHE_TIME
+
+    def _apply_exclusion(stocks: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+        """应用创业板/科创板/ST 过滤"""
+        stocks = _dedupe_stocks(stocks)
+        if not exclude_gem_star_st:
+            return stocks
+        # 排除创业板和科创板
+        filtered = [(c, n, s) for c, n, s in stocks
+                    if not _code_to_ticker(c).startswith(("300", "301", "688", "689"))]
+        # 对空白名称的股票补全名称（stockdb 模式）
+        if any(not n for _, n, _ in filtered):
+            name_map = _fetch_names_via_sina(filtered)
+            filtered = [(c, name_map.get(_code_to_ticker(c), n), s) for c, n, s in filtered]
+        # 排除 ST
+        filtered = [(c, n, s) for c, n, s in filtered if "ST" not in n]
+        return filtered
 
     now = datetime.now()
     if (
@@ -143,7 +226,7 @@ def get_a_share_list(force_refresh: bool = False) -> list[tuple[str, str, str]]:
         and _A_SHARE_LIST_CACHE_TIME is not None
         and (now - _A_SHARE_LIST_CACHE_TIME).total_seconds() < _A_SHARE_LIST_CACHE_TTL
     ):
-        return _A_SHARE_LIST_CACHE
+        return _apply_exclusion(_A_SHARE_LIST_CACHE)
 
     # 尝试从本地 JSON 缓存加载
     from pathlib import Path
@@ -157,19 +240,22 @@ def get_a_share_list(force_refresh: bool = False) -> list[tuple[str, str, str]]:
             if cached_at:
                 cache_time = datetime.fromisoformat(cached_at)
                 if (now - cache_time).total_seconds() < _A_SHARE_LIST_CACHE_TTL:
-                    stocks = [(s[0], s[1], s[2]) for s in data.get("stocks", [])]
-                    if stocks:
-                        _A_SHARE_LIST_CACHE = stocks
+                    raw = [(s[0], s[1], s[2]) for s in data.get("stocks", [])]
+                    if raw:
+                        _A_SHARE_LIST_CACHE = _dedupe_stocks(raw)
                         _A_SHARE_LIST_CACHE_TIME = cache_time
-                        return stocks
+                        return _apply_exclusion(_A_SHARE_LIST_CACHE)
         except Exception:
             pass
 
-    # 动态获取：优先直连东方财富 HTTP（绕过代理问题），失败再试 akshare
-    stocks = _fetch_a_share_list_direct()
+    # 动态获取：优先 stockdb 本地 → 东方财富 HTTP → akshare → 缓存回退
+    stocks = _fetch_a_share_list_stockdb()
+    if stocks is None:
+        stocks = _fetch_a_share_list_direct()
     if stocks is None:
         stocks = _fetch_a_share_list_from_akshare()
     if stocks:
+        stocks = _dedupe_stocks(stocks)
         _A_SHARE_LIST_CACHE = stocks
         _A_SHARE_LIST_CACHE_TIME = now
         # 持久化到本地
@@ -184,10 +270,10 @@ def get_a_share_list(force_refresh: bool = False) -> list[tuple[str, str, str]]:
             cache_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         except Exception:
             pass
-        return stocks
+        return _apply_exclusion(stocks)
 
     # 回退到内置精选池
-    return list(SCREENER_WATCHLIST)
+    return _apply_exclusion(_dedupe_stocks(list(SCREENER_WATCHLIST)))
 
 
 def _requests_get(url: str, *, use_env_proxy: bool, **kwargs):
@@ -199,6 +285,52 @@ def _requests_get(url: str, *, use_env_proxy: bool, **kwargs):
         return session.get(url, **kwargs)
     finally:
         session.close()
+
+
+def _fetch_a_share_list_stockdb() -> list[tuple[str, str, str]] | None:
+    """
+    从本地 stockdb 数据库获取全 A 股代码列表（最快，零网络依赖）。
+    需要 stockdb.exe 在本地运行（端口 7899）。
+    返回 [(code, name, sector), ...] 或 None。
+    """
+    try:
+        import sys
+        for candidate in (
+            "E:/Desktop/stockdb/stockdb/pybao",
+            "E:/Desktop/free-stockdb-windows-v0.2.1-more-power/stockdb/pybao",
+        ):
+            if candidate not in sys.path and __import__("os").path.isdir(candidate):
+                sys.path.insert(0, candidate)
+
+        from stockdb import rd
+
+        # Board mapping: 0=深市主板, 3=创业板, 6=沪市主板+科创板
+        data = rd.get("股票代码")
+        all_codes = []
+        for board in ("0", "3", "6"):
+            try:
+                all_codes.extend(data[board])
+            except (KeyError, TypeError):
+                pass
+
+        if not all_codes:
+            return None
+
+        # Return codes only (names loaded on-demand during screening)
+        stocks = [(code, "", "") for code in all_codes
+                  if not any(kw in code for kw in ("ST", "退"))]
+        # Basic ST filter by code pattern (ST stocks have unusual codes)
+        # Full name-based ST filter happens during screening
+
+        stocks = _dedupe_stocks(stocks)
+        print(f"[ScreenerService] ✅ stockdb 获取到 {len(stocks)} 只 A 股 (本地)")
+        return stocks
+    except ImportError:
+        pass
+    except Exception as e:
+        print(f"[ScreenerService] stockdb 查询失败: {e}")
+
+    return None
 
 
 def _fetch_a_share_list_direct() -> list[tuple[str, str, str]] | None:
@@ -359,6 +491,110 @@ def _fetch_a_share_list_from_akshare() -> list[tuple[str, str, str]] | None:
         print(f"[ScreenerService] akshare 获取股票列表失败: {e}")
 
     return None
+
+
+# ============================================================
+# stockdb 本地数据获取（可选，需要 stockdb.exe 运行中）
+# ============================================================
+
+_stockdb_available: bool | None = None  # None=未检测, True/False
+_stockdb_rd = None
+
+
+def _is_stockdb_available() -> bool:
+    """检测 stockdb 是否可用"""
+    global _stockdb_available, _stockdb_rd
+    if _stockdb_available is not None:
+        return _stockdb_available
+
+    try:
+        import sys
+        for candidate in (
+            "E:/Desktop/stockdb/stockdb/pybao",
+            "E:/Desktop/free-stockdb-windows-v0.2.1-more-power/stockdb/pybao",
+        ):
+            if candidate not in sys.path:
+                sys.path.insert(0, candidate)
+
+        from stockdb import rd
+        # Quick test
+        _ = rd.get("股票代码")
+        _stockdb_rd = rd
+        _stockdb_available = True
+        return True
+    except Exception:
+        _stockdb_available = False
+        return False
+
+
+def _fetch_data_stockdb(code: str, lookback_days: int = 80) -> dict | None:
+    """
+    从 stockdb 本地数据库获取个股日K数据。
+    返回与 fetch_historical_data 兼容的格式，失败返回 None。
+    """
+    if not _is_stockdb_available() or _stockdb_rd is None:
+        return None
+
+    from datetime import datetime, timedelta
+    today = datetime.now()
+    start = today - timedelta(days=lookback_days + 10)  # extra buffer for non-trading days
+
+    start_str = start.strftime("%Y%m%d")
+    end_str = today.strftime("%Y%m%d")
+
+    try:
+        raw = _stockdb_rd.get("日k", code, f"{start_str}>{end_str}")
+        if not raw:
+            return None
+
+        records = []
+        for item in raw:
+            # Each item is [key_str, record_dict]
+            if isinstance(item, (list, tuple)) and len(item) >= 2:
+                rec = item[1] if isinstance(item[1], dict) else {}
+            elif isinstance(item, dict):
+                rec = item
+            else:
+                continue
+
+            # Convert date from int (20260701) to str ("2026-07-01")
+            date_int = rec.get("date", 0)
+            try:
+                date_str = str(date_int)
+                date_formatted = f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}"
+            except (ValueError, IndexError):
+                continue
+
+            records.append({
+                "date": date_formatted,
+                "open": float(rec.get("open", 0)),
+                "high": float(rec.get("high", 0)),
+                "low": float(rec.get("low", 0)),
+                "close": float(rec.get("close", 0)),
+                "volume": float(rec.get("volume", 0)),
+            })
+
+        if not records:
+            return None
+
+        # Add metadata compatible with fetch_historical_data format
+        return {
+            "success": True,
+            "ticker": code,
+            "data": records,
+            "metadata": {
+                "row_count": len(records),
+                "date_start": records[0]["date"],
+                "date_end": records[-1]["date"],
+                "interval": "1d",
+                "source": "stockdb_local",
+                "source_name": "stockdb 本地数据库",
+            },
+            "error": None,
+        }
+    except Exception as e:
+        print(f"[ScreenerService] stockdb 获取 {code} 数据失败: {e}")
+        return None
 
 
 def _prefilter_by_volume(
@@ -527,48 +763,82 @@ def _check_triple_volume(
     return None
 
 
+def _dedup_overlapping_events(events: list[dict]) -> list[dict]:
+    """事件区间 [n_idx, ni_idx] 有重叠时保留 n_idx 更大的（更新的）事件。"""
+    if len(events) <= 1:
+        return events
+    kept: list[dict] = []
+    for ev in sorted(events, key=lambda e: e["n_idx"], reverse=True):
+        a0, a1 = ev["n_idx"], ev["ni_idx"]
+        if any(not (a1 < b0 or b1 < a0) for k in kept for (b0, b1) in [(k["n_idx"], k["ni_idx"])]):
+            continue
+        kept.append(ev)
+    kept.sort(key=lambda s: s["breakout_date"], reverse=True)
+    return kept
+
+
 def _check_shrinking_volume_breakout(
     data: list[dict],
     volume_multiplier: float,
     avg_days: int,
     volume_threshold_pct: float,
     lookback_days: int = 20,
+    volume_surge_mult: float = 2.0,
+    anchor_idx: int | None = None,
+    breakout_window: int = 2,
+    dedup_overlapping: bool = True,
 ) -> list[dict]:
     """
-    扫描过去 lookback_days 个交易日，寻找"缩量阳线突破"信号。
+    扫描缩量阳线突破信号。
 
-    对于每个三倍量日 N (在过去 lookback_days 天内)，
-    检查后续每一天 N+i 是否满足:
-      - close[N+i] > close[N]
-      - volume[N+i] < volume[N] * volume_threshold_pct / 100
+    规则：
+      1. 在过去 lookback_days 天内找到三倍量日 N
+      2. N 日必须是阳线（close > open）
+      3. N 日成交量 ≥ volume_surge_mult × (N-1)日成交量
+      4. 突破窗口 [max(N+1, T-breakout_window), T] 内取首次突破
+      5. 每事件只有一个突破信号；重叠事件保留更新的
 
-    Returns:
-        所有满足条件的信号列表，按日期倒序排列
+    Args:
+        anchor_idx: T（锚点索引），None=最后一天
+        breakout_window: 突破窗口大小（默认2=T-2..T）
+        volume_surge_mult: N日成交量须≥M×前一日成交量
+        dedup_overlapping: 是否去重重叠事件
     """
     if len(data) < avg_days + 2:
         return []
+    if anchor_idx is None:
+        anchor_idx = len(data) - 1
+    if anchor_idx < avg_days:
+        return []
 
-    signals = []
-    last_idx = len(data) - 1
-    scan_start = max(avg_days, last_idx - lookback_days)
+    scan_start = max(avg_days, anchor_idx - lookback_days)
+    events: list[dict] = []
 
-    for n in range(scan_start, last_idx):  # N 不能是最后一天（当天）
+    for n in range(scan_start, anchor_idx):
         triple_info = _check_triple_volume(data, volume_multiplier, avg_days, check_idx=n)
         if triple_info is None:
+            continue
+        # 需求⑤：三倍量日必须是阳线
+        if not (data[n].get("close", 0) > data[n].get("open", 0)):
+            continue
+        # 需求⑥：量能突增（对比前一日）
+        prev_vol = data[n - 1].get("volume", 0)
+        if prev_vol <= 0 or data[n].get("volume", 0) < volume_surge_mult * prev_vol:
             continue
 
         n_close = triple_info["close"]
         n_volume = triple_info["volume"]
         vol_threshold = n_volume * volume_threshold_pct / 100.0
 
-        for i_offset in range(1, last_idx - n + 1):
-            ni = n + i_offset
+        # 需求②：突破窗口限制为 [max(N+1, T-2), T]，取第一个满足的交易日
+        window_start = max(n + 1, anchor_idx - breakout_window)
+        if window_start > anchor_idx:
+            continue
+        for ni in range(window_start, anchor_idx + 1):
             ni_close = data[ni].get("close", 0)
             ni_volume = data[ni].get("volume", 0)
-
             if ni_close > n_close and ni_volume < vol_threshold:
-                price_change_pct = round((ni_close - n_close) / n_close * 100, 2)
-                signals.append({
+                events.append({
                     "triple_vol_date": triple_info["date"],
                     "triple_vol_close": n_close,
                     "triple_vol_volume": n_volume,
@@ -577,14 +847,17 @@ def _check_shrinking_volume_breakout(
                     "breakout_close": ni_close,
                     "breakout_volume": ni_volume,
                     "volume_pct_of_n": round(ni_volume / n_volume * 100, 1) if n_volume > 0 else 0,
-                    "price_change_from_n_pct": price_change_pct,
+                    "price_change_from_n_pct": round((ni_close - n_close) / n_close * 100, 2),
                     "n_idx": n,
                     "ni_idx": ni,
                 })
+                break  # 首次突破后停止扫描
 
-    # 按 breakout_date 倒序排列
-    signals.sort(key=lambda s: s["breakout_date"], reverse=True)
-    return signals
+    if dedup_overlapping:
+        events = _dedup_overlapping_events(events)
+    else:
+        events.sort(key=lambda s: s["breakout_date"], reverse=True)
+    return events
 
 
 # ============================================================
@@ -595,6 +868,12 @@ def run_screener(
     volume_multiplier: float = 3.0,
     avg_days: int = 20,
     volume_threshold_pct: float = 50.0,
+    volume_surge_mult: float = 2.0,
+    min_price: float = 0.0,
+    max_price: float = 0.0,
+    min_change_pct: float = -20.0,
+    max_change_pct: float = 20.0,
+    exclude_gem_star_st: bool = False,
     watchlist: list[tuple[str, str, str]] | None = None,
     use_full_market: bool = True,
     prefilter: bool = True,
@@ -608,9 +887,13 @@ def run_screener(
         volume_multiplier: 成交量倍数阈值（默认 3.0）
         avg_days: 均量计算天数 X（默认 20）
         volume_threshold_pct: 缩量阈值百分比（默认 50%）
+        volume_surge_mult: 三倍量日成交量须≥M×前一日（默认 2.0）
+        min_price/max_price: 当日股价范围过滤（0=不限）
+        min_change_pct/max_change_pct: 当日涨跌幅范围过滤
+        exclude_gem_star_st: 是否排除创业板/科创板/ST
         watchlist: 指定股票列表（为 None 时自动获取全市场或精选池）
         use_full_market: watchlist 为 None 时，是否使用全 A 股市场（默认 True）
-        prefilter: 全市场模式下是否预过滤低成交量股票（默认 True，大幅减少 API 调用）
+        prefilter: 全市场模式下是否预过滤低成交量股票
         max_workers: 并行获取数据的线程数
         progress_callback: 可选进度回调 fn(current, total, stock_name)
 
@@ -627,13 +910,16 @@ def run_screener(
         stocks = watchlist
         was_prefiltered = False
     elif use_full_market:
-        all_stocks = get_a_share_list()
-        if prefilter and len(all_stocks) > 100:
+        all_stocks = get_a_share_list(exclude_gem_star_st=exclude_gem_star_st)
+        # stockdb 可用时跳过预过滤（本地查询极快），否则用 Sina 预过滤
+        if not _is_stockdb_available() and prefilter and len(all_stocks) > 100:
             stocks = _prefilter_by_volume(all_stocks, avg_days, volume_multiplier)
             was_prefiltered = len(stocks) < len(all_stocks)
         else:
             stocks = all_stocks
             was_prefiltered = False
+        if _is_stockdb_available() and len(stocks) > 100:
+            print(f"[ScreenerService] stockdb 模式: 直接扫描 {len(stocks)} 只（跳过预过滤）")
     else:
         stocks = list(SCREENER_WATCHLIST)
         was_prefiltered = False
@@ -652,10 +938,15 @@ def run_screener(
         code, name, sector = stock_info
         ticker = _code_to_ticker(code)
 
-        try:
-            raw = fetch_historical_data(ticker, lookback_start, today_str)
-        except Exception as exc:
-            return {"code": code, "name": name, "sector": sector, "error": str(exc)}
+        # 优先使用 stockdb 本地数据（极快），回退到远程 API
+        raw = None
+        if _is_stockdb_available():
+            raw = _fetch_data_stockdb(ticker, lookback_days=avg_days + 40)
+        if raw is None:
+            try:
+                raw = fetch_historical_data(ticker, lookback_start, today_str)
+            except Exception as exc:
+                return {"code": code, "name": name, "sector": sector, "error": str(exc)}
 
         if not raw.get("success"):
             return {
@@ -707,7 +998,8 @@ def run_screener(
 
         # ---- Panel 2: 缩量阳线突破 ----
         p2_signals = _check_shrinking_volume_breakout(
-            data, volume_multiplier, avg_days, volume_threshold_pct
+            data, volume_multiplier, avg_days, volume_threshold_pct,
+            volume_surge_mult=volume_surge_mult,
         )
         p2_list = []
         for sig in p2_signals:
@@ -759,10 +1051,58 @@ def run_screener(
             if progress_callback:
                 progress_callback(completed, total, stock_name)
 
+    # Panel 1 去重 + 价格/涨跌幅过滤
+    seen_p1: set[str] = set()
+    panel1_results = [
+        r for r in panel1_results
+        if (min_price <= 0 or r["close"] >= min_price)
+        and (max_price <= 0 or r["close"] <= max_price)
+        and r["change_pct"] >= min_change_pct
+        and r["change_pct"] <= max_change_pct
+        and not (r["code"] in seen_p1 or seen_p1.add(r["code"]))
+    ]
     # Panel 1 按量比降序排列
     panel1_results.sort(key=lambda r: r["volume_ratio"], reverse=True)
     # Panel 2 按突破日期倒序排列
     panel2_results.sort(key=lambda r: r["breakout_date"], reverse=True)
+
+    # ---- 批量查询申万行业（给 CSV 导出用） ----
+    all_results = panel1_results + panel2_results
+    if all_results and _is_stockdb_available():
+        try:
+            import sys as _sys
+            for p in ("E:/Desktop/stockdb/stockdb/pybao",
+                       "E:/Desktop/free-stockdb-windows-v0.2.1-more-power/stockdb/pybao"):
+                if p not in _sys.path:
+                    _sys.path.insert(0, p)
+            from stock_sdk import bk
+            unique_codes = list(set(r["code"] for r in all_results))
+            sw1_map: dict[str, str] = {}
+            sw2_map: dict[str, str] = {}
+            for code in unique_codes:
+                try:
+                    bk_data = bk.get(code)
+                    for item in bk_data:
+                        if not isinstance(item, dict) or item.get("source") != "sw":
+                            continue
+                        t = item.get("type", "")
+                        name = item.get("name", "")
+                        if t == "sw_1" and code not in sw1_map:
+                            sw1_map[code] = name
+                        elif t == "sw_2" and code not in sw2_map:
+                            sw2_map[code] = name
+                except Exception:
+                    pass
+            for r in panel1_results:
+                code = r["code"]
+                r["industry_sw1"] = sw1_map.get(code, "")
+                r["industry_sw2"] = sw2_map.get(code, "")
+            for r in panel2_results:
+                code = r["code"]
+                r["industry_sw1"] = sw1_map.get(code, "")
+                r["industry_sw2"] = sw2_map.get(code, "")
+        except Exception:
+            pass
 
     return {
         "panel1": panel1_results,
@@ -782,6 +1122,680 @@ def run_screener(
 
 
 # ============================================================
+# 策略回测
+# ============================================================
+
+def backtest_signals(
+    target_date: str,
+    volume_multiplier: float = 3.0,
+    avg_days: int = 20,
+    volume_threshold_pct: float = 50.0,
+    watchlist: list[tuple[str, str, str]] | None = None,
+    use_full_market: bool = True,
+    max_workers: int = 12,
+    progress_callback=None,
+) -> dict:
+    """
+    对指定日期的缩量阳线突破信号进行模拟回测。
+
+    模拟逻辑：
+      1. 找出 target_date 当天出现缩量阳线突破的所有股票
+      2. 以 target_date 的「下一个交易日开盘价」模拟买入
+      3. 计算持有 1 日、2 日、3 日、5 日的收益率
+      4. 汇总胜率和平均收益
+
+    Args:
+        target_date: 目标日期 "YYYY-MM-DD"（如 "2026-07-15"）
+        其他参数同 run_screener
+
+    Returns:
+        {
+            "target_date": "2026-07-15",
+            "signal_count": 12,
+            "signals": [{code, name, entry_date, entry_open, ...}, ...],
+            "summary": {
+                "day1": {"win_rate": 0.58, "avg_return": 1.23, "win_count": 7, "total": 12},
+                "day2": {...},
+                "day3": {...},
+                "day5": {...},
+            },
+            "errors": [...],
+        }
+    """
+    from datetime import datetime, timedelta
+
+    target_dt = datetime.strptime(target_date, "%Y-%m-%d")
+    # 需要拉取 target_date 之前 avg_days+20 的数据用于信号检测，
+    # 以及 target_date 之后 10 天的数据用于收益计算
+    data_start = (target_dt - timedelta(days=avg_days + 40)).strftime("%Y-%m-%d")
+    data_end = (target_dt + timedelta(days=15)).strftime("%Y-%m-%d")
+    lookback_total = (target_dt - datetime.strptime(data_start, "%Y-%m-%d")).days + 15
+
+    if watchlist is not None:
+        stocks = watchlist
+    elif use_full_market:
+        stocks = get_a_share_list()
+    else:
+        stocks = list(SCREENER_WATCHLIST)
+
+    total = len(stocks)
+    signals: list[dict] = []
+    errors: list[dict] = []
+
+    def _process_one(stock_info: tuple[str, str, str]) -> dict | None:
+        code, name, sector = stock_info
+        ticker = _code_to_ticker(code)
+
+        # 用 stockdb 获取数据（含 target_date 之后的日期）
+        raw = None
+        if _is_stockdb_available():
+            raw = _fetch_data_stockdb(ticker, lookback_days=lookback_total)
+        if raw is None:
+            try:
+                raw = fetch_historical_data(ticker, data_start, data_end)
+            except Exception:
+                return None
+
+        if not raw.get("success") or raw.get("_demo"):
+            return None
+
+        data = raw.get("data", [])
+        if len(data) < avg_days + 3:
+            return None
+
+        # 在数据中找到 target_date 附近的信号
+        # 先找 target_date 在数据中的索引
+        target_idx = None
+        for i, d in enumerate(data):
+            if d.get("date", "") == target_date:
+                target_idx = i
+                break
+
+        if target_idx is None:
+            return None  # target_date 不在数据中（可能是非交易日）
+
+        # 只检查 target_date 这一天的缩量阳线
+        p2_signals = _check_shrinking_volume_breakout(
+            data, volume_multiplier, avg_days, volume_threshold_pct, lookback_days=20
+        )
+
+        # 过滤：只要 breakthrough_date == target_date 的信号
+        matched = [s for s in p2_signals if s["breakout_date"] == target_date]
+        if not matched:
+            return None
+
+        # 对每个匹配的信号，找下一个交易日的开盘价
+        results = []
+        for sig in matched:
+            ni_idx = sig["ni_idx"]
+
+            # 找下一个交易日（ni_idx + 1）
+            next_idx = ni_idx + 1
+            if next_idx >= len(data):
+                continue
+
+            entry_row = data[next_idx]
+            entry_date = entry_row.get("date", "")
+            entry_open = entry_row.get("open", 0)
+            if not entry_open or entry_open <= 0:
+                continue
+
+            # 计算各持有期的收益
+            returns = {}
+            for hold_days, label in [(1, "day1"), (2, "day2"), (3, "day3"), (5, "day5")]:
+                exit_idx = next_idx + hold_days
+                if exit_idx >= len(data):
+                    exit_idx = len(data) - 1
+                exit_close = data[exit_idx].get("close", 0)
+                if exit_close and entry_open:
+                    ret = round((exit_close / entry_open - 1) * 100, 2)
+                else:
+                    ret = None
+                returns[label] = {
+                    "return_pct": ret,
+                    "exit_date": data[exit_idx].get("date", ""),
+                    "exit_close": exit_close,
+                }
+
+            results.append({
+                "code": code,
+                "name": name if name else code,
+                "sector": sector,
+                "triple_vol_date": sig["triple_vol_date"],
+                "triple_vol_close": sig["triple_vol_close"],
+                "breakout_date": sig["breakout_date"],
+                "breakout_close": sig["breakout_close"],
+                "entry_date": entry_date,
+                "entry_open": round(entry_open, 2),
+                **returns,
+            })
+
+        return {"signals": results} if results else None
+
+    # 并行扫描
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+        future_map = {
+            executor.submit(_process_one, stock): stock for stock in stocks
+        }
+        completed = 0
+        for future in concurrent.futures.as_completed(future_map):
+            completed += 1
+            stock = future_map[future]
+            try:
+                result = future.result()
+            except Exception:
+                continue
+
+            if result and result.get("signals"):
+                signals.extend(result["signals"])
+
+            if progress_callback:
+                progress_callback(completed, total, stock[1])
+
+    # ---- 汇总统计 ----
+    def _calc_summary(sig_list: list[dict], hold_key: str) -> dict:
+        returns = [s[hold_key]["return_pct"] for s in sig_list
+                   if s.get(hold_key, {}).get("return_pct") is not None]
+        if not returns:
+            return {"win_rate": 0, "avg_return": 0, "win_count": 0, "total": 0}
+        wins = [r for r in returns if r > 0]
+        return {
+            "win_rate": round(len(wins) / len(returns), 4),
+            "avg_return": round(sum(returns) / len(returns), 2),
+            "max_return": round(max(returns), 2),
+            "min_return": round(min(returns), 2),
+            "median_return": round(sorted(returns)[len(returns)//2], 2),
+            "win_count": len(wins),
+            "total": len(returns),
+        }
+
+    summary = {
+        "day1": _calc_summary(signals, "day1"),
+        "day2": _calc_summary(signals, "day2"),
+        "day3": _calc_summary(signals, "day3"),
+        "day5": _calc_summary(signals, "day5"),
+    }
+
+    return {
+        "target_date": target_date,
+        "signal_count": len(signals),
+        "signals": signals,
+        "summary": summary,
+        "params": {
+            "volume_multiplier": volume_multiplier,
+            "avg_days": avg_days,
+            "volume_threshold_pct": volume_threshold_pct,
+        },
+        "scanned_count": total,
+    }
+
+
+def _calc_summary(sig_list: list[dict], hold_key: str) -> dict:
+    """计算胜率/平均收益等汇总指标"""
+    returns = [s[hold_key]["return_pct"] for s in sig_list
+               if s.get(hold_key, {}).get("return_pct") is not None]
+    if not returns:
+        return {"win_rate": 0, "avg_return": 0, "win_count": 0, "total": 0,
+                "max_return": 0, "min_return": 0, "median_return": 0}
+    wins = [r for r in returns if r > 0]
+    return {
+        "win_rate": round(len(wins) / len(returns), 4),
+        "avg_return": round(sum(returns) / len(returns), 2),
+        "max_return": round(max(returns), 2),
+        "min_return": round(min(returns), 2),
+        "median_return": round(sorted(returns)[len(returns)//2], 2),
+        "win_count": len(wins),
+        "total": len(returns),
+    }
+
+
+def backtest_range(
+    start_date: str,
+    end_date: str,
+    volume_multiplier: float = 3.0,
+    avg_days: int = 20,
+    volume_threshold_pct: float = 50.0,
+    volume_surge_mult: float = 2.0,
+    watchlist: list[tuple[str, str, str]] | None = None,
+    use_full_market: bool = True,
+    max_workers: int = 12,
+    progress_callback=None,
+) -> dict:
+    """
+    对自定义日期区间内的缩量阳线突破信号进行批量回测（最长 31 天）。
+
+    模拟逻辑：
+      1. 找出区间内每个交易日出现的缩量阳线突破信号
+      2. 以突破日次日开盘价模拟买入，持有 1~5 个交易日
+      3. 汇总全区间所有信号的胜率和平均收益
+
+    Args:
+        start_date: 起始日期 "YYYY-MM-DD"
+        end_date:   结束日期 "YYYY-MM-DD"（最大跨度 31 天）
+        其他参数同 backtest_signals
+
+    Returns:
+        { "start_date", "end_date", "total_signals", "signals": [...],
+          "daily_summary": {...}, "summary": {...} }
+    """
+    from datetime import datetime, timedelta
+
+    start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+    end_dt = datetime.strptime(end_date, "%Y-%m-%d")
+
+    # 限制最大跨度
+    span = (end_dt - start_dt).days
+    if span > 31:
+        end_dt = start_dt + timedelta(days=31)
+        end_date = end_dt.strftime("%Y-%m-%d")
+    if span < 0:
+        start_dt, end_dt = end_dt, start_dt
+        start_date, end_date = end_date, start_date
+
+    # 数据范围
+    data_start = (start_dt - timedelta(days=avg_days + 40)).strftime("%Y-%m-%d")
+    data_end = (min(end_dt, datetime.now()) + timedelta(days=10)).strftime("%Y-%m-%d")
+    lookback_total = (end_dt - datetime.strptime(data_start, "%Y-%m-%d")).days + 15
+
+    if watchlist is not None:
+        stocks = watchlist
+    elif use_full_market:
+        stocks = get_a_share_list()
+    else:
+        stocks = list(SCREENER_WATCHLIST)
+
+    total = len(stocks)
+    all_signals: list[dict] = []
+    daily_signals: dict[str, list[dict]] = {}
+
+    print(f"[BacktestRange] {start_date} ~ {end_date}: {total} 只股票")
+
+    def _process_one_range(stock_info: tuple[str, str, str]) -> dict | None:
+        code, name, sector = stock_info
+        ticker = _code_to_ticker(code)
+
+        raw = None
+        if _is_stockdb_available():
+            raw = _fetch_data_stockdb(ticker, lookback_days=lookback_total)
+        if raw is None:
+            try:
+                raw = fetch_historical_data(ticker, data_start, data_end)
+            except Exception:
+                return None
+
+        if not raw.get("success") or raw.get("_demo"):
+            return None
+
+        data = raw.get("data", [])
+        if len(data) < avg_days + 3:
+            return None
+
+        # 计算 anchor：数据中最后一个 <= end_date 的交易日索引
+        anchor_idx = None
+        for i in range(len(data) - 1, -1, -1):
+            if data[i].get("date", "") <= end_date:
+                anchor_idx = i
+                break
+        if anchor_idx is None:
+            return None
+
+        all_p2 = _check_shrinking_volume_breakout(
+            data, volume_multiplier, avg_days, volume_threshold_pct,
+            lookback_days=60, volume_surge_mult=volume_surge_mult,
+            anchor_idx=anchor_idx,
+        )
+        range_signals = [s for s in all_p2
+                         if start_date <= s["breakout_date"] <= end_date]
+        if not range_signals:
+            return None
+
+        results = []
+        for sig in range_signals:
+            ni_idx = sig["ni_idx"]
+            next_idx = ni_idx + 1
+            if next_idx >= len(data):
+                continue
+
+            entry_row = data[next_idx]
+            entry_open = entry_row.get("open", 0)
+            if not entry_open or entry_open <= 0:
+                continue
+
+            returns = {}
+            for hold_days, label in [(1, "day1"), (2, "day2"), (3, "day3"), (5, "day5")]:
+                exit_idx = next_idx + hold_days
+                if exit_idx >= len(data):
+                    returns[label] = {"return_pct": None, "exit_date": "", "exit_close": 0}
+                    continue
+                exit_close = data[exit_idx].get("close", 0)
+                ret = round((exit_close / entry_open - 1) * 100, 2) if (exit_close and entry_open) else None
+                returns[label] = {
+                    "return_pct": ret,
+                    "exit_date": data[exit_idx].get("date", ""),
+                    "exit_close": exit_close,
+                }
+
+            results.append({
+                "code": code,
+                "name": name if name else code,
+                "sector": sector,
+                "industry": "",
+                "triple_vol_date": sig["triple_vol_date"],
+                "breakout_date": sig["breakout_date"],
+                "breakout_close": sig["breakout_close"],
+                "entry_date": entry_row.get("date", ""),
+                "entry_open": round(entry_open, 2),
+                **returns,
+            })
+
+        return {"signals": results} if results else None
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+        future_map = {
+            executor.submit(_process_one_range, stock): stock for stock in stocks
+        }
+        completed = 0
+        for future in concurrent.futures.as_completed(future_map):
+            completed += 1
+            stock = future_map[future]
+            try:
+                result = future.result()
+            except Exception:
+                if progress_callback:
+                    progress_callback(completed, total, stock[1])
+                continue
+            if result and result.get("signals"):
+                for s in result["signals"]:
+                    bdate = s["breakout_date"]
+                    all_signals.append(s)
+                    daily_signals.setdefault(bdate, []).append(s)
+            if progress_callback:
+                progress_callback(completed, total, stock[1])
+
+    all_signals.sort(key=lambda s: s["breakout_date"])
+
+    # ---- 批量查询申万行业（一级+二级） ----
+    if all_signals and _is_stockdb_available():
+        try:
+            import sys as _sys
+            for p in ("E:/Desktop/stockdb/stockdb/pybao",
+                       "E:/Desktop/free-stockdb-windows-v0.2.1-more-power/stockdb/pybao"):
+                if p not in _sys.path:
+                    _sys.path.insert(0, p)
+            from stock_sdk import bk
+            unique_codes = list(set(s["code"] for s in all_signals))
+            sw1_map: dict[str, str] = {}
+            sw2_map: dict[str, str] = {}
+            for code in unique_codes:
+                try:
+                    bk_data = bk.get(code)
+                    for item in bk_data:
+                        if not isinstance(item, dict) or item.get("source") != "sw":
+                            continue
+                        t = item.get("type", "")
+                        name = item.get("name", "")
+                        if t == "sw_1" and code not in sw1_map:
+                            sw1_map[code] = name
+                        elif t == "sw_2" and code not in sw2_map:
+                            sw2_map[code] = name
+                except Exception:
+                    pass
+            for s in all_signals:
+                code = s["code"]
+                s["industry"] = sw1_map.get(code, "未知")
+                s["industry_sw2"] = sw2_map.get(code, sw1_map.get(code, "未知"))
+            print(f"[BacktestRange] 行业分类完成: sw_1={len(sw1_map)}, sw_2={len(sw2_map)} / {len(unique_codes)} 只")
+        except Exception as e:
+            print(f"[BacktestRange] 行业分类失败: {e}")
+        except Exception as e:
+            print(f"[BacktestRange] 行业分类失败: {e}")
+
+    daily_summary = {}
+    for bdate, sigs in sorted(daily_signals.items()):
+        daily_summary[bdate] = {
+            "signal_count": len(sigs),
+            "day1": _calc_summary(sigs, "day1"),
+            "day5": _calc_summary(sigs, "day5"),
+        }
+
+    summary = {
+        "day1": _calc_summary(all_signals, "day1"),
+        "day2": _calc_summary(all_signals, "day2"),
+        "day3": _calc_summary(all_signals, "day3"),
+        "day5": _calc_summary(all_signals, "day5"),
+    }
+
+    trading_days = sorted(set(s["breakout_date"] for s in all_signals))
+
+    return {
+        "start_date": start_date,
+        "end_date": end_date,
+        "trading_days": trading_days,
+        "total_signals": len(all_signals),
+        "signals": all_signals,
+        "daily_summary": daily_summary,
+        "summary": summary,
+        "params": {
+            "volume_multiplier": volume_multiplier,
+            "avg_days": avg_days,
+            "volume_threshold_pct": volume_threshold_pct,
+        },
+        "scanned_count": total,
+    }
+
+
+def backtest_month(
+    year: int,
+    month: int,
+    volume_multiplier: float = 3.0,
+    avg_days: int = 20,
+    volume_threshold_pct: float = 50.0,
+    watchlist: list[tuple[str, str, str]] | None = None,
+    use_full_market: bool = True,
+    max_workers: int = 12,
+    progress_callback=None,
+) -> dict:
+    """
+    对指定月份的所有交易日进行缩量阳线突破回测。
+
+    模拟逻辑：
+      1. 找出当月每个交易日出现的缩量阳线突破信号
+      2. 以突破日次日开盘价模拟买入，持有 5 个交易日
+      3. 汇总全月所有信号的胜率和平均收益
+
+    Args:
+        year: 年份（如 2026）
+        month: 月份 1-12（如 3）
+        其他参数同 backtest_signals
+
+    Returns:
+        {
+            "year": 2026, "month": 3,
+            "trading_days": [...],
+            "total_signals": 45,
+            "signals": [...],
+            "daily_summary": { "2026-03-05": {...}, ... },
+            "summary": { "day1": {...}, "day5": {...} },
+        }
+    """
+    from datetime import datetime, timedelta
+
+    # 确定月份的日期范围
+    first_day = datetime(year, month, 1)
+    if month == 12:
+        last_day = datetime(year + 1, 1, 1) - timedelta(days=1)
+    else:
+        last_day = datetime(year, month + 1, 1) - timedelta(days=1)
+
+    first_str = first_day.strftime("%Y-%m-%d")
+    last_str = last_day.strftime("%Y-%m-%d")
+
+    # 数据范围：当月前 avg_days+40 天 到 当月后 10 天
+    data_start = (first_day - timedelta(days=avg_days + 40)).strftime("%Y-%m-%d")
+    data_end = (min(last_day, datetime.now()) + timedelta(days=10)).strftime("%Y-%m-%d")
+    lookback_total = (last_day - datetime.strptime(data_start, "%Y-%m-%d")).days + 15
+
+    if watchlist is not None:
+        stocks = watchlist
+    elif use_full_market:
+        stocks = get_a_share_list()
+    else:
+        stocks = list(SCREENER_WATCHLIST)
+
+    total = len(stocks)
+    all_signals: list[dict] = []
+    daily_signals: dict[str, list[dict]] = {}
+
+    print(f"[BacktestMonth] {year}-{month:02d}: 扫描 {total} 只股票, "
+          f"数据范围 {data_start} ~ {data_end}")
+
+    def _process_one_month(stock_info: tuple[str, str, str]) -> dict | None:
+        code, name, sector = stock_info
+        ticker = _code_to_ticker(code)
+
+        raw = None
+        if _is_stockdb_available():
+            raw = _fetch_data_stockdb(ticker, lookback_days=lookback_total)
+        if raw is None:
+            try:
+                raw = fetch_historical_data(ticker, data_start, data_end)
+            except Exception:
+                return None
+
+        if not raw.get("success") or raw.get("_demo"):
+            return None
+
+        data = raw.get("data", [])
+        if len(data) < avg_days + 3:
+            return None
+
+        # 一次性找出数据中所有缩量阳线信号
+        all_p2 = _check_shrinking_volume_breakout(
+            data, volume_multiplier, avg_days, volume_threshold_pct, lookback_days=60
+        )
+
+        # 只保留 breakthrough_date 在当月的信号
+        month_signals = [s for s in all_p2
+                         if first_str <= s["breakout_date"] <= last_str]
+        if not month_signals:
+            return None
+
+        results = []
+        for sig in month_signals:
+            ni_idx = sig["ni_idx"]
+            next_idx = ni_idx + 1
+            if next_idx >= len(data):
+                continue
+
+            entry_row = data[next_idx]
+            entry_date = entry_row.get("date", "")
+            entry_open = entry_row.get("open", 0)
+            if not entry_open or entry_open <= 0:
+                continue
+
+            returns = {}
+            for hold_days, label in [(1, "day1"), (2, "day2"), (3, "day3"), (5, "day5")]:
+                exit_idx = next_idx + hold_days
+                if exit_idx >= len(data):
+                    exit_idx = len(data) - 1
+                exit_close = data[exit_idx].get("close", 0)
+                ret = round((exit_close / entry_open - 1) * 100, 2) if (exit_close and entry_open) else None
+                returns[label] = {
+                    "return_pct": ret,
+                    "exit_date": data[exit_idx].get("date", ""),
+                    "exit_close": exit_close,
+                }
+
+            results.append({
+                "code": code,
+                "name": name if name else code,
+                "sector": sector,
+                "triple_vol_date": sig["triple_vol_date"],
+                "triple_vol_close": sig["triple_vol_close"],
+                "breakout_date": sig["breakout_date"],
+                "breakout_close": sig["breakout_close"],
+                "entry_date": entry_date,
+                "entry_open": round(entry_open, 2),
+                **returns,
+            })
+
+        return {"signals": results} if results else None
+
+    # 并行扫描
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+        future_map = {
+            executor.submit(_process_one_month, stock): stock for stock in stocks
+        }
+        completed = 0
+        for future in concurrent.futures.as_completed(future_map):
+            completed += 1
+            stock = future_map[future]
+            try:
+                result = future.result()
+            except Exception:
+                if progress_callback:
+                    progress_callback(completed, total, stock[1])
+                continue
+
+            if result and result.get("signals"):
+                for s in result["signals"]:
+                    bdate = s["breakout_date"]
+                    all_signals.append(s)
+                    daily_signals.setdefault(bdate, []).append(s)
+
+            if progress_callback:
+                progress_callback(completed, total, stock[1])
+
+    # 按日期排序
+    all_signals.sort(key=lambda s: s["breakout_date"])
+
+    # 每日汇总
+    daily_summary = {}
+    for bdate, sigs in sorted(daily_signals.items()):
+        daily_summary[bdate] = {
+            "signal_count": len(sigs),
+            "day1": _calc_summary(sigs, "day1"),
+            "day5": _calc_summary(sigs, "day5"),
+        }
+
+    # 确定当月实际交易日（从 stockdb 数据中推断）
+    trading_days = sorted(set(
+        s["breakout_date"] for s in all_signals
+    ))
+    # 补充无信号的交易日
+    current = first_day
+    while current <= last_day:
+        ds = current.strftime("%Y-%m-%d")
+        if ds not in daily_summary and current.weekday() < 5:
+            daily_summary[ds] = {"signal_count": 0, "day1": {}, "day5": {}}
+        current += timedelta(days=1)
+
+    # 全月汇总
+    summary = {
+        "day1": _calc_summary(all_signals, "day1"),
+        "day2": _calc_summary(all_signals, "day2"),
+        "day3": _calc_summary(all_signals, "day3"),
+        "day5": _calc_summary(all_signals, "day5"),
+    }
+
+    return {
+        "year": year,
+        "month": month,
+        "trading_days": trading_days,
+        "total_signals": len(all_signals),
+        "signals": all_signals,
+        "daily_summary": daily_summary,
+        "summary": summary,
+        "params": {
+            "volume_multiplier": volume_multiplier,
+            "avg_days": avg_days,
+            "volume_threshold_pct": volume_threshold_pct,
+        },
+        "scanned_count": total,
+    }
+
+
+# ============================================================
 # CSV 导出
 # ============================================================
 
@@ -790,14 +1804,15 @@ def export_panel1_csv(results: list[dict]) -> str:
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow([
-        "股票代码", "股票名称", "行业", "日期",
+        "股票代码", "股票名称", "申万一级", "申万二级", "日期",
         "收盘价", "当日成交量", "均量(X日)", "量比", "涨跌幅(%)",
     ])
     for r in results:
         writer.writerow([
             r.get("code", ""),
             r.get("name", ""),
-            r.get("sector", ""),
+            r.get("industry_sw1", ""),
+            r.get("industry_sw2", ""),
             r.get("date", ""),
             r.get("close", ""),
             r.get("volume", ""),
@@ -813,7 +1828,7 @@ def export_panel2_csv(results: list[dict]) -> str:
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow([
-        "股票代码", "股票名称", "行业",
+        "股票代码", "股票名称", "申万一级", "申万二级",
         "三倍量日期", "三倍量日收盘价", "三倍量日成交量", "三倍量日量比",
         "突破日期", "突破日收盘价", "突破日成交量",
         "缩量比例(%N)", "突破涨幅(%vs N)",
@@ -822,7 +1837,8 @@ def export_panel2_csv(results: list[dict]) -> str:
         writer.writerow([
             r.get("code", ""),
             r.get("name", ""),
-            r.get("sector", ""),
+            r.get("industry_sw1", ""),
+            r.get("industry_sw2", ""),
             r.get("triple_vol_date", ""),
             r.get("triple_vol_close", ""),
             r.get("triple_vol_volume", ""),
