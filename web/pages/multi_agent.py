@@ -15,17 +15,9 @@ import gradio as gr
 from agent.skill_registry import SkillRegistry
 from agent.chief_strategist import ChiefStrategist
 
-# 全局单例
-_registry: SkillRegistry | None = None
-_chief: ChiefStrategist | None = None
-
-
 def _get_chief() -> ChiefStrategist:
-    global _registry, _chief
-    if _chief is None:
-        _registry = SkillRegistry()
-        _chief = ChiefStrategist(_registry)
-    return _chief
+    """每个任务独立专家实例，避免工作记忆及进度回调跨请求共享。"""
+    return ChiefStrategist(SkillRegistry())
 
 
 def run_multi_agent_analysis(

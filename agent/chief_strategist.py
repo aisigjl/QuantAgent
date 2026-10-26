@@ -174,12 +174,22 @@ class ChiefStrategist(BaseAgent):
         tech_report = self.tech_analyst.run(tech_query)
         print(f"\n📈 <<< TechAnalyst 报告完成")
 
+        if self.tech_analyst.used_demo_data:
+            return "真实行情不可用，已停止交易研判；演示数据不能用于交易结论。"
+
+        risk_report = self.risk_manager.run(
+            f"评估 {ticker} 的交易风险。技术报告：{tech_report}\n基本面报告：{news_report}"
+        )
+
+        if self.risk_manager.used_demo_data:
+            return "大盘真实行情不可用，已停止交易研判。"
+
         # Phase 3: 综合决策
         synthesis_query = self._build_synthesis_query(
             ticker=ticker,
             news_report=news_report,
             tech_report=tech_report,
-            risk_report=None,
+            risk_report=risk_report,
             position=None,
             entry_price=None,
             event=event,
@@ -331,6 +341,10 @@ class ChiefStrategist(BaseAgent):
                 )
 
                 tech_report = self.tech_analyst.run(tech_query)
+                if self.tech_analyst.used_demo_data:
+                    emit("error", "\n真实行情不可用，检测到演示数据，已停止交易研判。")
+                    emit("done", "")
+                    return
 
                 emit("result", f"✅ 技术分析完成\n\n```text\n[TechAnalyst 报告]\n{tech_report[:2000]}\n```\n\n---\n")
 
@@ -366,18 +380,16 @@ class ChiefStrategist(BaseAgent):
 【重要】获取大盘数据时 ticker 请使用 '{market_index}'，只调用一次。"""
 
                 risk_report = self.risk_manager.run(risk_query)
+                if self.risk_manager.used_demo_data:
+                    emit("error", "\n大盘真实行情不可用，已停止交易研判。")
+                    emit("done", "")
+                    return
 
                 emit("result", f"✅ 风控评估完成\n\n```text\n[RiskManager 报告]\n{risk_report[:2000]}\n```\n\n---\n")
 
                 # ═══ Phase 4: ChiefStrategist ═══
                 emit("phase", "\n### 🧠 首席策略师 (ChiefStrategist)\n")
                 emit("progress", "> ⏳ 正在进行逻辑交叉验证，生成最终交易计划...\n\n")
-
-                synthesis_query = self._build_synthesis_query(
-                    ticker=ticker, news_report=news_report,
-                    tech_report=tech_report, risk_report=risk_report,
-                    position=position, entry_price=entry_price, event=event,
-                )
 
                 synthesis_query = self._build_synthesis_query(
                     ticker=full_ticker, news_report=news_report,

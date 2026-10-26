@@ -22,7 +22,7 @@ class Settings:
     # OpenAI 兼容的 API Base URL（可替换为任何兼容服务，如 vLLM, Ollama, DeepSeek 等）
     LLM_BASE_URL: str = os.getenv("LLM_BASE_URL", "https://api.modelarts-maas.com/openai/v1")
     # API Key
-    LLM_API_KEY: str = os.getenv("LLM_API_KEY", "9T5HD-j9VK1Yyv030km0xQy23EB7O4BjkAsfzI0QHKzU0UWb_k37pUP0EOm-6ypkI4jNrNWj1Tx6znbmT0Y_AQ")
+    LLM_API_KEY: str = os.getenv("LLM_API_KEY", "not-configured")
     # 模型名称
     LLM_MODEL: str = os.getenv("LLM_MODEL", "deepseek-v3")
     # LLM 请求超时时间（秒）

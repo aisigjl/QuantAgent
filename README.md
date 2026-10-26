@@ -243,3 +243,8 @@ python main.py --web    # Web
 | **Analysis** | 确定性分析（无 LLM）：K 线图 + 指标图表 + 信号仪表盘 |
 | **Backtest** | MA Crossover 策略回测 + 权益曲线 + 回撤图 |
 | **Settings** | LLM 配置、Provider 预设、连接测试 |
+
+
+## 更新记录
+
+- [2026-10-26 可靠性优化：修改内容、原因与验证](更新说明_2026-10-26.md)

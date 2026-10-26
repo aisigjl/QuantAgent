@@ -123,6 +123,10 @@ def build_backtest_page(session_state: gr.State) -> None:
                 _empty_plot(), "", None, err,
             )
 
+        if raw.get("_demo") or raw.get("metadata", {}).get("is_demo"):
+            err = "❌ 真实行情不可用：演示数据不能用于策略绩效评估"
+            return f'<div style="color:red;">{err}</div>', _empty_plot(), "", None, err
+
         df = pd.DataFrame(raw["data"])
 
         # 生成信号

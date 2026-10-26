@@ -18,6 +18,7 @@ from typing import Any
 import openai
 
 from agent.skill_registry import SkillRegistry
+from agent.core import _compact_result_for_llm
 from config.settings import settings
 
 
@@ -122,6 +123,8 @@ class BaseAgent:
 
         # ---- 轻量工作记忆（自动填充 data_json，避免 LLM 漏传） ----
         self._raw_data: list | None = None
+        self._raw_ticker: str | None = None
+        self.used_demo_data = False
 
         # ---- 统计 ----
         self.stats: dict[str, int] = {"tool_calls": 0, "total_tokens": 0}
@@ -156,6 +159,10 @@ class BaseAgent:
         print(f"🤖 [{self.name}] 启动 | 模型: {self.model} | 工具: {self.allowed_skills}")
         print(f"{'='*50}")
 
+        self._raw_data = None
+        self._raw_ticker = None
+        self.used_demo_data = False
+        self.stats = {"tool_calls": 0, "total_tokens": 0}
         step_count = 0
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": self._build_runtime_prompt()},
@@ -245,13 +252,20 @@ class BaseAgent:
                                summary=self._summarize_for_ui(tool_name, result),
                                step=step_count)
 
+                    if result.get("_demo") or result.get("metadata", {}).get("is_demo"):
+                        self.used_demo_data = True
+                        self._raw_data = None
+                        self._raw_ticker = None
+                        return f"[{self.name}] 真实行情不可用，检测到演示数据，已停止交易研判。"
+
                     # 自动缓存数据，供后续工具自动填充
                     self._update_working_memory(tool_name, result)
 
                     # 截断长结果
-                    result_str = json.dumps(result, ensure_ascii=False, default=str)
-                    if len(result_str) > 4000:
-                        result_str = result_str[:4000] + "...[truncated]"
+                    result_str = json.dumps(
+                        _compact_result_for_llm(tool_name, result),
+                        ensure_ascii=False, default=str,
+                    )
 
                     messages.append({
                         "role": "tool",
@@ -302,17 +316,19 @@ class BaseAgent:
 
         needs_data = tool_name in {"calculate_technical_indicators", "analyze_price_action"}
         if needs_data and not tool_args.get("data_json") and self._raw_data:
-            tool_args["data_json"] = self._raw_data
+            if str(tool_args.get("ticker", "")).upper() == self._raw_ticker:
+                tool_args["data_json"] = self._raw_data
 
         return tool_args
 
     def _update_working_memory(self, tool_name: str, result: dict) -> None:
         """从工具返回结果中自动缓存关键数据。"""
-        if not result.get("success"):
-            return
-
-        if tool_name == "fetch_historical_data" and result.get("data"):
-            self._raw_data = result["data"]
+        if tool_name == "fetch_historical_data":
+            self._raw_data = None
+            self._raw_ticker = None
+            if result.get("success") and result.get("data"):
+                self._raw_data = result["data"]
+                self._raw_ticker = str(result.get("ticker", "")).upper()
 
     @staticmethod
     def _summarize_for_ui(tool_name: str, result: dict) -> str:
