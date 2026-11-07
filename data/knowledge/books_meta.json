@@ -1,0 +1,23 @@
+{
+  "built_at": "2026-07-15T20:29:37",
+  "records": 873,
+  "books": [
+    {
+      "file": "金融市场技术分析(（美）约翰·墨菲).pdf",
+      "status": "ok",
+      "pages": 487,
+      "chunks": 604
+    },
+    {
+      "file": "交易心理分析(马克道格拉斯).pdf",
+      "status": "ok",
+      "pages": 268,
+      "chunks": 269
+    }
+  ],
+  "format": "jsonl",
+  "chunking": {
+    "max_chars": 900,
+    "overlap": 120
+  }
+}

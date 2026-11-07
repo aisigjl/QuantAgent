@@ -1,0 +1,30 @@
+{
+  "module": "skills.historical_analogs",
+  "type": "function",
+  "function": {
+    "name": "analyze_historical_analogs",
+    "description": "检索美联储加息/降息的最近三次历史事件，并计算标普500在事件后1、3、5个交易日的真实收益和最大回撤。其他事件返回近期行情上下文，不伪造类比。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "event_type": {
+          "type": "string",
+          "enum": ["fed_rate_hike", "fed_rate_cut", "corporate_restructuring", "regulatory", "earnings", "geopolitical", "other"]
+        },
+        "event_time": {
+          "type": "string",
+          "description": "当前事件时间，ISO-8601 或 YYYY-MM-DD"
+        },
+        "benchmark": {
+          "type": "string",
+          "description": "复盘基准，利率事件默认 ^GSPC"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "历史事件数量，默认3"
+        }
+      },
+      "required": ["event_type", "event_time"]
+    }
+  }
+}

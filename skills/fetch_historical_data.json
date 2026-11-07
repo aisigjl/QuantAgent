@@ -1,0 +1,31 @@
+{
+  "module": "skills.data_fetcher",
+  "type": "function",
+  "function": {
+    "name": "fetch_historical_data",
+    "description": "获取指定股票的历史K线数据。返回开高低收、成交量等字段的时间序列。支持美股(如AAPL)、A股(如600519.SS)、港股(如00700.HK)。这是分析流程的第一步，必须先获取数据才能进行后续分析。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "ticker": {
+          "type": "string",
+          "description": "股票代码，如 'AAPL', 'TSLA', '600519.SS'"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "起始日期，格式 YYYY-MM-DD，如 '2024-01-01'"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "结束日期 YYYY-MM-DD，默认今天"
+        },
+        "interval": {
+          "type": "string",
+          "enum": ["1m", "2m", "5m", "15m", "30m", "60m", "1h", "1d", "5d", "1wk", "1mo", "3mo"],
+          "description": "K线周期，日线用'1d'"
+        }
+      },
+      "required": ["ticker", "start_date"]
+    }
+  }
+}

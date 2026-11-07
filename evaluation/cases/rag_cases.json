@@ -1,0 +1,32 @@
+[
+  {
+    "id": "rate-impact",
+    "query": "美联储加息 利率 债券收益率 股票估值",
+    "book_contains": "金融市场技术分析",
+    "relevant_pages": [379, 382, 388]
+  },
+  {
+    "id": "trend-breakout",
+    "query": "趋势线突破 成交量确认",
+    "book_contains": "金融市场技术分析",
+    "relevant_pages": [86, 90, 418]
+  },
+  {
+    "id": "stop-loss",
+    "query": "止损 风险控制 亏损",
+    "book_contains": "金融市场技术分析",
+    "relevant_pages": [363, 369]
+  },
+  {
+    "id": "trading-psychology",
+    "query": "交易心理 恐惧 贪婪",
+    "book_contains": "交易心理分析",
+    "relevant_pages": [76, 105, 262]
+  },
+  {
+    "id": "moving-average",
+    "query": "移动平均线 趋势",
+    "book_contains": "金融市场技术分析",
+    "relevant_pages": [199, 201, 215]
+  }
+]

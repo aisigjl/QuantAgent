@@ -1,0 +1,27 @@
+{
+  "module": "skills.book_knowledge",
+  "type": "function",
+  "function": {
+    "name": "search_finance_books",
+    "description": "检索本地金融书籍知识库，适合查询技术分析理论、趋势线、形态、支撑阻力、风险控制、交易心理、纪律和止损等内容。返回相关书籍片段摘要和来源页码。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "要检索的主题或问题，如 '趋势线突破怎么确认'、'交易心理 止损纪律'"
+        },
+        "top_k": {
+          "type": "integer",
+          "description": "返回结果数量，默认5，范围1~8"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["hybrid", "bm25", "vector"],
+          "description": "检索模式，默认 hybrid（BM25 与向量融合）"
+        }
+      },
+      "required": ["query"]
+    }
+  }
+}

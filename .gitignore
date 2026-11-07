@@ -1,0 +1,50 @@
+# Python environments and generated files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+node_modules/
+.DS_Store
+Thumbs.db
+
+# Local credentials; keep the setup example
+.env
+.env.*
+!.env.example
+
+# Machine settings and personal activity
+/data/settings.json
+/data/chat_history.json
+/data/chat_sessions.json
+/data/decision_signals.json
+/data/market_cache.json
+
+# Regenerable runtime data
+/data/cache/
+/data/news/
+/data/ocr_tmp/
+/data/context_artifacts/
+
+# Optional local OCR language data; books and retrieval corpus are versioned
+/data/tessdata/
+
+# Personal assistant configuration and notes
+/.agents/
+/.claude/
+/.codex/
+/docs/my-notes/
+/docs/resume-context.md
+
+# Local presentation material and generated results (keep for future competitions)
+/docs/demo-guide.md
+/outputs/
+
+# Keep evaluation code and cases; regenerate results locally
+/evaluation/traces/
+/evaluation/reports/
+
+# Interview preparation stays local (files and directories at any depth)
+*interview*
+*Interview*

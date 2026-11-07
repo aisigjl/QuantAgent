@@ -1,0 +1,27 @@
+{
+  "module": "skills.report_reader",
+  "internal": true,
+  "type": "function",
+  "function": {
+    "name": "read_analysis_artifact",
+    "description": "读取本次多智能体任务中由上游专家生成的临时报告。仅能通过系统提供的 artifact_id 读取，不能访问任意本地文件。报告较长时可使用 next_offset 分段读取。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "description": "任务提示中提供的临时报告 artifact_id"
+        },
+        "offset": {
+          "type": "integer",
+          "description": "从第几个字符开始读取，默认0"
+        },
+        "max_chars": {
+          "type": "integer",
+          "description": "本次最多读取的字符数，默认3000，范围200~3000"
+        }
+      },
+      "required": ["artifact_id"]
+    }
+  }
+}

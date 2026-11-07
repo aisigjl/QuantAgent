@@ -1,0 +1,30 @@
+{
+  "module": "skills.web_sources",
+  "type": "function",
+  "function": {
+    "name": "search_financial_web",
+    "description": "检索白名单金融网站公开信息。仅允许访问财联社(cls.cn)、新浪财经(finance.sina.com.cn)、Quantpedia、Wind官网、万方数据官网。第一阶段中 Wind 和万方会返回需要账号/API 的说明。返回标题、摘要、URL、来源和抓取时间。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "检索关键词或问题，如 'A股 半导体 政策'、'momentum strategy'"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["all", "cls", "sina", "quantpedia", "wind", "wanfang"]
+          },
+          "description": "指定来源，默认 all。可选 cls/sina/quantpedia/wind/wanfang/all"
+        },
+        "top_k": {
+          "type": "integer",
+          "description": "返回结果数量，默认8，范围1~12"
+        }
+      },
+      "required": ["query"]
+    }
+  }
+}

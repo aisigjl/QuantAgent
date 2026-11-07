@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "source": "Board of Governors of the Federal Reserve System",
+  "events": [
+    {
+      "event_type": "fed_rate_hike",
+      "decision_date": "2022-12-14",
+      "basis_points": 50,
+      "description": "FOMC 将联邦基金利率目标区间上调 50 个基点",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20221214a.htm"
+    },
+    {
+      "event_type": "fed_rate_hike",
+      "decision_date": "2023-02-01",
+      "basis_points": 25,
+      "description": "FOMC 将联邦基金利率目标区间上调 25 个基点",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20230201a.htm"
+    },
+    {
+      "event_type": "fed_rate_hike",
+      "decision_date": "2023-03-22",
+      "basis_points": 25,
+      "description": "FOMC 将联邦基金利率目标区间上调 25 个基点",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20230322a.htm"
+    },
+    {
+      "event_type": "fed_rate_hike",
+      "decision_date": "2023-05-03",
+      "basis_points": 25,
+      "description": "FOMC 将联邦基金利率目标区间上调 25 个基点",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20230503a.htm"
+    },
+    {
+      "event_type": "fed_rate_hike",
+      "decision_date": "2023-07-26",
+      "basis_points": 25,
+      "description": "FOMC 将联邦基金利率目标区间上调 25 个基点",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20230726a.htm"
+    },
+    {
+      "event_type": "fed_rate_cut",
+      "decision_date": "2024-09-18",
+      "basis_points": -50,
+      "description": "FOMC 将联邦基金利率目标区间下调 50 个基点",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a.htm"
+    },
+    {
+      "event_type": "fed_rate_cut",
+      "decision_date": "2024-11-07",
+      "basis_points": -25,
+      "description": "FOMC 将联邦基金利率目标区间下调 25 个基点",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241107a.htm"
+    },
+    {
+      "event_type": "fed_rate_cut",
+      "decision_date": "2024-12-18",
+      "basis_points": -25,
+      "description": "FOMC 将联邦基金利率目标区间下调 25 个基点",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241218a.htm"
+    },
+    {
+      "event_type": "fed_rate_cut",
+      "decision_date": "2025-09-17",
+      "basis_points": -25,
+      "description": "FOMC 将联邦基金利率目标区间下调 25 个基点",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250917a.htm"
+    },
+    {
+      "event_type": "fed_rate_cut",
+      "decision_date": "2025-10-29",
+      "basis_points": -25,
+      "description": "FOMC 将联邦基金利率目标区间下调 25 个基点",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20251029a.htm"
+    },
+    {
+      "event_type": "fed_rate_cut",
+      "decision_date": "2025-12-10",
+      "basis_points": -25,
+      "description": "FOMC 将联邦基金利率目标区间下调 25 个基点",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20251210a.htm"
+    }
+  ]
+}

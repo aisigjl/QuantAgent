@@ -1,0 +1,22 @@
+{
+  "module": "skills.web_sources",
+  "type": "function",
+  "function": {
+    "name": "fetch_financial_source_url",
+    "description": "抓取白名单金融网站单个公开 URL 的页面文本。仅允许访问财联社、新浪财经、Quantpedia、Wind官网、万方数据官网域名。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "要抓取的白名单 URL"
+        },
+        "max_chars": {
+          "type": "integer",
+          "description": "返回正文最大字符数，默认1800，范围200~4000"
+        }
+      },
+      "required": ["url"]
+    }
+  }
+}
