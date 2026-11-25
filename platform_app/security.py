@@ -1,0 +1,40 @@
+import re
+from urllib.parse import urlsplit
+import keyring
+
+SERVICE = 'TradeAI'
+
+
+def set_secret(ref, value):
+    if not re.fullmatch(r'[a-zA-Z0-9_.-]{1,100}', ref):
+        raise ValueError('凭据引用只允许字母、数字、点、横线和下划线')
+    keyring.set_password(SERVICE, ref, value)
+
+
+def get_secret(ref):
+    if not ref:
+        return None
+    value = keyring.get_password(SERVICE, ref)
+    if not value:
+        raise ValueError('凭据尚未在系统凭据库配置')
+    return value
+
+
+def validate_url(value):
+    url = urlsplit(value)
+    if url.scheme not in ('http', 'https') or not url.hostname or url.username or url.password or url.query or url.fragment:
+        raise ValueError('连接需要不含凭据、查询或片段的 HTTP(S) 地址')
+    return value.rstrip('/')
+
+
+def redact(value, secrets=()):
+    if isinstance(value, dict):
+        return {k: ('[REDACTED]' if re.search(r'api.?key|authorization|password|secret|token', k, re.I) and not k.endswith('_ref') else redact(v, secrets)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact(v, secrets) for v in value]
+    if isinstance(value, str):
+        for secret in secrets:
+            if secret:
+                value = value.replace(secret, '[REDACTED]')
+        return value
+    return value

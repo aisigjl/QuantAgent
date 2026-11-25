@@ -1,0 +1,151 @@
+import asyncio
+import json
+from contextlib import asynccontextmanager
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse, FileResponse
+from pydantic import BaseModel, Field
+from .security import set_secret, validate_url
+from .store import Store
+from .tools import seed
+from .runtime import snapshot
+
+
+class RunInput(BaseModel):
+    title: str = Field(default='新任务', max_length=200)
+    tool_id: str = 'builtin.echo'
+    input: dict = Field(default_factory=dict)
+    request_key: str | None = Field(default=None, max_length=100)
+
+
+class SecretInput(BaseModel):
+    value: str = Field(min_length=1, max_length=8192)
+
+
+def create_app(db_path=None):
+    store = Store(db_path)
+    seed(store)
+    app = FastAPI(title='TradeAI 本地 Agent 平台', version='0.1.0')
+    app.state.store = store
+
+    @app.exception_handler(KeyError)
+    async def missing(request, exc):
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=404, content={'detail': str(exc)})
+
+    @app.exception_handler(ValueError)
+    async def invalid(request, exc):
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=422, content={'detail': str(exc)})
+
+    @app.middleware('http')
+    async def local_only(request: Request, call_next):
+        # Localhost binding alone does not prevent browser cross-site writes.
+        from fastapi.responses import JSONResponse
+        host = request.headers.get('host', '').split(':')[0]
+        origin = request.headers.get('origin')
+        allowed = {'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:8000', 'http://127.0.0.1:8000'}
+        if host not in {'localhost', '127.0.0.1', 'testserver'} or (origin and origin not in allowed):
+            return JSONResponse(status_code=403, content={'detail': '只允许本机工作台访问'})
+        return await call_next(request)
+
+    @app.get('/api/v1/health')
+    def health():
+        return {'status': 'ok', 'version': '0.1.0'}
+
+    @app.get('/api/v1/tools')
+    def tools():
+        return store.list('tools')
+
+    @app.get('/api/v1/connections')
+    def connections():
+        return store.list('connections')
+
+    @app.post('/api/v1/connections')
+    def connection(body: dict):
+        value = {k: body[k] for k in ('name', 'kind', 'base_url', 'credential_ref', 'model', 'timeout') if k in body}
+        value['base_url'] = validate_url(value.get('base_url', ''))
+        if value.get('kind') not in ('model', 'http', 'mcp'):
+            raise ValueError('不支持的连接类型')
+        value['timeout'] = min(120, max(1, float(value.get('timeout', 30))))
+        return store.save('connections', value, body.get('id'))
+
+    @app.post('/api/v1/connections/{connection_id}/test')
+    def connection_test(connection_id: str):
+        from .tools import test_model
+        connection = store.get('connections', connection_id)
+        if connection['kind'] != 'model':
+            raise ValueError('该连接尚不支持测试')
+        return test_model(connection)
+
+    @app.put('/api/v1/credentials/{ref}')
+    def credential(ref: str, body: SecretInput):
+        try:
+            set_secret(ref, body.value)
+        except ValueError:
+            raise
+        except Exception:
+            raise HTTPException(503, '系统凭据库不可用；请解锁系统钥匙串')
+        return {'configured': True, 'ref': ref}
+
+    @app.post('/api/v1/runs', status_code=201)
+    def start(body: RunInput):
+        return store.new_run({**body.model_dump(exclude={'request_key'}), 'snapshot': snapshot(store, body.tool_id)}, body.request_key)
+
+    @app.get('/api/v1/runs')
+    def runs():
+        return store.runs()
+
+    @app.get('/api/v1/runs/{run_id}')
+    def run(run_id: str):
+        return store.run(run_id)
+
+    @app.post('/api/v1/runs/{run_id}/cancel')
+    def cancel(run_id: str):
+        run = store.run(run_id)
+        if run['status'] in ('queued', 'running', 'waiting_approval', 'paused_budget'):
+            run['status'] = 'cancelled'
+            store.update_run(run)
+            store.event(run_id, 'cancelled')
+        return run
+
+    @app.get('/api/v1/runs/{run_id}/events')
+    async def events(run_id: str, request: Request, after: int = 0):
+        store.run(run_id)
+        cursor = max(after, int(request.headers.get('last-event-id', '0')))
+        async def stream():
+            nonlocal cursor
+            while not await request.is_disconnected():
+                for event in store.events(run_id, cursor):
+                    cursor = event['seq']
+                    yield f"id: {cursor}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+                if store.run(run_id)['status'] in ('succeeded', 'failed', 'cancelled', 'interrupted'):
+                    break
+                yield ': heartbeat\n\n'
+                await asyncio.sleep(.7)
+        return StreamingResponse(stream(), media_type='text/event-stream')
+
+    @app.get('/api/v1/artifacts')
+    def artifacts(run_id: str | None = None):
+        return store.artifacts(run_id)
+
+    @app.get('/api/v1/runs/{run_id}/trace')
+    def trace(run_id: str):
+        store.run(run_id)
+        with store.db() as db:
+            rows = db.execute('SELECT id,node_id,status,body FROM calls WHERE run_id=?', (run_id,)).fetchall()
+        return {'events': store.events(run_id), 'calls': [{'id': r[0], 'node_id': r[1], 'status': r[2], 'result': json.loads(r[3])} for r in rows]}
+
+    frontend = Path(__file__).resolve().parent.parent / 'frontend' / 'dist'
+    @app.get('/{path:path}')
+    def ui(path: str):
+        candidate = (frontend / path).resolve()
+        if candidate.is_relative_to(frontend) and candidate.is_file():
+            return FileResponse(candidate)
+        if path.startswith('api/') or not (frontend / 'index.html').exists():
+            raise HTTPException(404)
+        return FileResponse(frontend / 'index.html')
+    return app
+
+
+app = create_app()

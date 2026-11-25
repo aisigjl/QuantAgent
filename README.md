@@ -248,3 +248,7 @@ python main.py --web    # Web
 ## 更新记录
 
 - [2026-10-26 可靠性优化：修改内容、原因与验证](更新说明_2026-10-26.md)
+
+## 新平台（plan2 重构）
+
+React 工作台与 FastAPI 服务正在分阶段交付。安装、启动与验证见 [平台指南](docs/PLATFORM.md)，阶段状态见 [交付记录](docs/DELIVERY.md)。新平台与旧 Gradio 入口独立运行。
