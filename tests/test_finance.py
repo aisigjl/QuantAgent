@@ -196,7 +196,10 @@ def test_public_article_adapter_preserves_time_and_groups_copies(tmp_path,monkey
     second=evidence.collect_news(store,'公告',['600000'])
     assert first['articles'][0]['excerpt']=='600000 发布公告'
     assert first['articles'][0]['published_at'].startswith('2026-11-25')
-    assert first['articles'][0]['event_id']==second['articles'][0]['event_id']
+    from platform_app.finance.events import extract_materials
+    extracted_first=extract_materials(store,first['articles'])
+    extracted_second=extract_materials(store,second['articles'])
+    assert extracted_first['events'][0]['id']==extracted_second['events'][0]['id']
     assert len(store.list('financial_events'))==1
     assert len(store.list('financial_events')[0]['evidence_ids'])==2
     assert store.get('evidence',first['articles'][0]['evidence_id'])['raw']==raw

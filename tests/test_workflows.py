@@ -220,3 +220,20 @@ def test_published_workflow_uses_agent_permissions_and_original_version(tmp_path
     assert len(seen[0][1]) == 1
     assert 'new instructions' not in str(seen)
     assert '根据证据回答' in str(store.artifacts(run['id']))
+
+
+def test_agent_receives_reference_for_large_whole_result(tmp_path,monkeypatch):
+    app=create_app(tmp_path/'db');c=TestClient(app);store=app.state.store
+    agent=make_agent(c,tool_ids=[])
+    graph=parallel_graph(1,kind='agent',agent_id=agent['id'],arguments={'source':{'$ref':'nodes.input'}})
+    _,version=publish(c,graph)
+    run=start(c,version,text='大量来源资料'*20000)
+    seen=[]
+    def complete(connection,messages,tools):
+        seen.append(messages[-1]['content'])
+        return {'content':'只看到有限预览，全文尚未读取。'},{}
+    monkeypatch.setattr('platform_app.model.complete',complete)
+    process(store,store.claim())
+    assert store.run(run['id'])['status']=='succeeded'
+    assert 'artifact_ref' in seen[0]
+    assert len(seen[0])<10000

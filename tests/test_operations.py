@@ -229,6 +229,25 @@ def test_launcher_starts_and_stops_both_processes(tmp_path):
     store=Store(db)
     with worker_lock(store):pass
     with worker_lock(store,owner='api'):pass
+    # Recently closed HTTP connections must not prevent immediate reuse of the same port.
+    restarted=subprocess.Popen([sys.executable,'main.py','--web','--db',str(db),'--port',str(port)],
+        env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'},stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    try:
+        deadline=time.monotonic()+12
+        with httpx.Client(base_url=f'http://127.0.0.1:{port}',timeout=1) as retry_client:
+            while True:
+                assert restarted.poll() is None
+                try:
+                    response=retry_client.get('/api/v1/system/status')
+                    if response.status_code==200 and response.json()['worker_active']:break
+                except httpx.HTTPError:pass
+                assert time.monotonic()<deadline
+                time.sleep(.05)
+    finally:
+        restarted.terminate()
+        try:restarted.communicate(timeout=12)
+        except subprocess.TimeoutExpired:restarted.kill();restarted.communicate()
+    assert restarted.returncode==0
 
 
 def test_large_results_are_referenced_and_resolved_with_run_scope(tmp_path):
@@ -296,3 +315,27 @@ def test_workflow_large_node_outputs_stay_references(tmp_path):
     ref=current['outputs']['output']['artifact_ref']
     assert store.read_artifact(ref,run['id'])['data']=='大结果'*30000
     assert len(json.dumps(current['outputs'],ensure_ascii=False))<15000
+
+
+def test_builtin_schema_upgrade_preserves_old_versions(tmp_path):
+    from platform_app.tools import seed
+    store=Store(tmp_path/'db')
+    old=store.save('tools',{'id':'finance.report','name':'old','kind':'financial','enabled':True,
+        'input_schema':{'type':'object','properties':{'articles':{'type':'array'}},'additionalProperties':False}},'finance.report')
+    seed(store)
+    current=store.get('tools','finance.report')
+    assert current['version']==old['version']+1
+    assert 'extraction' in current['input_schema']['properties']
+    assert store.get('tools','finance.report',old['version'])==old
+    seed(store)
+    assert store.get('tools','finance.report')['version']==current['version']
+
+
+def test_schema_errors_do_not_persist_the_entire_input(tmp_path):
+    app=create_app(tmp_path/'db');c=TestClient(app);store=app.state.store
+    run=c.post('/api/v1/runs',json={'tool_id':'finance.history','input':{'secret_material':'private-value'}}).json()
+    process(store,store.claim())
+    failed=store.run(run['id'])
+    assert failed['status']=='failed'
+    assert 'private-value' not in failed['error']
+    assert len(failed['error'])<150

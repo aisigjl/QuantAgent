@@ -1,6 +1,6 @@
 # TradeAI 本地金融 Agent 平台
 
-当前开发分支采用 React 工作台、FastAPI、SQLite 与独立任务进程。支持配置 Agent、导入 Skill/HTTP/OpenAPI/MCP、可视化流程、金融证据与风险校验、历史策略研究。计划与逐阶段验收见 [交付记录](docs/DELIVERY.md)，完整使用说明见 [平台说明](docs/PLATFORM.md)。
+当前开发分支采用 React 工作台、FastAPI、SQLite 与独立任务进程。支持配置 Agent、导入 Skill/HTTP/OpenAPI/MCP、可视化流程、金融证据与风险校验、历史策略研究。计划与逐阶段验收见 [交付记录](docs/DELIVERY.md)，完整使用说明见 [平台说明](docs/PLATFORM.md)，逐项完成度见 [计划核查](docs/PLAN2_AUDIT.md)。
 
 ## 安装与启动（macOS / Linux，Python 3.12+，Node 20.19+）
 
@@ -24,7 +24,7 @@ npm run build --prefix frontend
 ## 平台测试
 
 ```sh
-.venv/bin/python -m pytest tests/test_platform.py tests/test_platform_model.py tests/test_capabilities.py tests/test_agents.py tests/test_workflows.py tests/test_finance.py tests/test_operations.py -q
+.venv/bin/python -m pytest tests/test_platform.py tests/test_platform_model.py tests/test_capabilities.py tests/test_agents.py tests/test_workflows.py tests/test_finance.py tests/test_operations.py tests/test_http_drafts.py tests/test_news_events.py -q
 ```
 
 测试使用隔离数据库和本地模拟服务，包含真实独立进程中断/恢复与统一启动，不调用付费模型。

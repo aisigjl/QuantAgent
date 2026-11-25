@@ -37,6 +37,7 @@ def main(argv=None):
         if not 1024<=args.port<=65535:
             raise ValueError('端口需在 1024—65535 之间')
         with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             probe.bind(('127.0.0.1',args.port))
         env={**os.environ,'TRADEAI_DB':str(Path(args.db).resolve()),'TRADEAI_PORT':str(args.port),'PYTHONDONTWRITEBYTECODE':'1'}
         children=[]

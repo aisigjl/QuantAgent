@@ -168,39 +168,29 @@ def collect_news(store, query, tickers=()):
             seen.add(canonical)
             raw = _fetch_text(url, timeout=8)
             # Keep original material, not a model-created summary masquerading as a source.
-            excerpt = _clean_text(raw)[:18000]
+            excerpt = _clean_text(raw)
             title = hit.get('title', '')
             published = None
+            text_complete = False
             structured = re.search(r'<script[^>]*id="__NEXT_DATA__"[^>]*>(.*?)</script>', raw, re.S)
             if structured and parts.netloc in ('cls.cn', 'www.cls.cn'):
                 try:
                     article = json.loads(structured.group(1))['props']['pageProps']['articleDetail']
-                    excerpt = _clean_text(article['content'])[:18000]
+                    excerpt = _clean_text(article['content'])
                     title = article['title']
                     published = datetime.fromtimestamp(article['ctime'], SHANGHAI).isoformat()
+                    text_complete = True
                 except (ValueError, TypeError, KeyError, OverflowError):
                     pass
             if not excerpt.strip():
                 continue
-            normalized = {'title': title, 'text': excerpt, 'tickers': [t for t in tickers if t in excerpt]}
+            normalized = {'title': title, 'text': excerpt, 'text_complete':text_complete, 'tickers': [t for t in tickers if t in excerpt]}
             stamp = re.search(r'(?:publishdate|pubdate|article:published_time)["\s][^>]*?content=["\']([^"\']+)', raw, re.I)
             published = published or (stamp.group(1) if stamp else None)
             evidence = save_evidence(store, 'news', hit.get('source', parts.netloc), canonical, raw, normalized, 'collected', published_at=published)
-            # Exact-copy grouping; different articles about the same event remain separately cited.
-            fingerprint = hashlib.sha256(re.sub(r'\s+', '', title + excerpt[:500]).encode()).hexdigest()
-            event_id = 'event_' + fingerprint[:24]
-            existing = None
-            try:
-                existing = store.get('financial_events', event_id)
-            except KeyError:
-                pass
-            sources = list(dict.fromkeys((existing or {}).get('evidence_ids', []) + [evidence['id']]))
-            event = store.save('financial_events', {'title': title, 'excerpt': excerpt[:2500], 'tickers': normalized['tickers'],
-                'evidence_ids': sources, 'published_at': published, 'dedup_method': 'exact_title_excerpt',
-                'status': 'source_material', 'fetched_at': evidence['fetched_at']}, event_id)
-            articles.append({'event_id': event['id'], 'evidence_id': evidence['id'], 'title': title,
+            articles.append({'evidence_id': evidence['id'], 'title': title,
                              'excerpt': excerpt[:2500], 'url': canonical, 'published_at': published, 'tickers': normalized['tickers']})
         except Exception:
             errors.append('一条公开资料获取失败，未用于报告')
     return {'articles': articles, 'errors': errors, 'query': query, 'fetched_at': now(),
-            'limitations': ['缺少发布时间的资料不能被认定为今日新事件。', '标题/文本去重不等同于对事实独立核实。']}
+            'limitations': ['缺少发布时间的资料不能被认定为今日新事件。', '采集仅保存来源，事实摘录与归并由下一阶段处理。']}

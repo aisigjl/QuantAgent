@@ -14,7 +14,10 @@ def seed(store):
     from .finance.service import BUILTINS as FINANCIAL_BUILTINS
     for tool in BUILTINS + FINANCIAL_BUILTINS:
         try:
-            store.get('tools', tool['id'])
+            existing = store.get('tools', tool['id'])
+            if any(existing.get(key) != value for key, value in tool.items()):
+                # Built-in definitions are versioned on upgrade, preserving old run snapshots.
+                store.save('tools', tool, tool['id'])
         except KeyError:
             store.save('tools', tool, tool['id'])
 
@@ -26,7 +29,13 @@ def execute(store, run, node_id, tool_id, arguments, reserve=None):
     if not tool.get('enabled'):
         raise ValueError('工具尚未启用')
     from jsonschema import validate
-    validate(arguments, tool.get('input_schema', {'type': 'object'}))
+    from jsonschema.exceptions import ValidationError, SchemaError
+    try:
+        validate(arguments, tool.get('input_schema', {'type': 'object'}))
+    except ValidationError:
+        raise ValueError('工具输入校验失败，请检查必填字段、类型及参数名') from None
+    except SchemaError:
+        raise ValueError('工具输入定义非法，请重新核对工具配置') from None
     from .execution import request_hash, lookup, begin, finish
     connection = run['snapshot']['connections'].get(tool.get('connection_id'), {})
     key = request_hash('tool', {'tool': tool, 'connection': {k:v for k,v in connection.items() if k != 'timeout'}}, arguments)

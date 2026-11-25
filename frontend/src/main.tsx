@@ -19,7 +19,17 @@ function App(){
  async function refresh(){try{const [r,a]=await Promise.all([api('/runs'),api('/artifacts')]);setRuns(r);setArtifacts(a)}catch(e){setError(String(e))}}
  useEffect(()=>{void refresh();const id=setInterval(refresh,2500);return()=>clearInterval(id)},[]);
  useEffect(()=>{if(page==='工作台')Promise.all([api('/agents'),api('/workflow-versions')]).then(([a,w])=>setTargets([...a.map((x:Item)=>({value:'agent:'+x.id,label:'Agent · '+x.name})),...w.map((x:Item)=>({value:'workflow:'+x.id,label:'流程 · '+x.name+' / 草案 '+x.draft_version}))])).catch(e=>setError(String(e)))},[page]);
- useEffect(()=>{if(!selected)return;const id=setInterval(()=>inspect(selected).catch(e=>setError(String(e))),2500);return()=>clearInterval(id)},[selected?.id]);
+ const terminalSelection=selected&&['succeeded','failed','cancelled','interrupted','paused_budget'].includes(selected.status);
+ useEffect(()=>{
+  if(!selected||terminalSelection)return;
+  const id=selected.id, cursorKey='tradeai.events.'+id;let live=true,timer:ReturnType<typeof setTimeout>|undefined;
+  const sync=()=>{Promise.all([api('/runs/'+id),api('/runs/'+id+'/trace')]).then(([r,t])=>{if(live){setSelected(r);setTrace(t)}}).catch(e=>{if(live)setError(String(e))})};
+  const events=new EventSource('/api/v1/runs/'+id+'/events?after='+encodeURIComponent(sessionStorage.getItem(cursorKey)??'0'));
+  events.onmessage=event=>{if(event.lastEventId)sessionStorage.setItem(cursorKey,event.lastEventId);if(timer)clearTimeout(timer);timer=setTimeout(sync,150)};
+  // EventSource reconnects with Last-Event-ID; a slow fallback also covers missed terminal events.
+  const fallback=setInterval(sync,10000);
+  return()=>{live=false;events.close();clearInterval(fallback);if(timer)clearTimeout(timer)};
+ },[selected?.id,terminalSelection]);
  async function inspect(r:Item){const [current,t]=await Promise.all([api('/runs/'+r.id),api('/runs/'+r.id+'/trace')]);setSelected(current);setTrace(t)}
  async function act(fn:()=>Promise<void>){setBusy(true);setError('');try{await fn()}catch(e){setError(String(e))}finally{setBusy(false)}}
  async function launch(){await act(async()=>{const [kind,id]=target.split(':');const input=kind==='workflow'&&text.trim().startsWith('{')?JSON.parse(text):{text,question:text};const path=kind==='agent'?'/agents/'+id+'/runs':kind==='workflow'?'/workflow-versions/'+id+'/runs':'/runs';const r=await api(path,{title:text.slice(0,60),input,tool_id:id,request_key:crypto.randomUUID()});await inspect(r);await refresh()})}

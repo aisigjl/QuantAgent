@@ -41,11 +41,13 @@ def create_app(db_path=None):
         return JSONResponse(status_code=404, content={'detail': str(exc)})
 
     from pydantic import ValidationError
+    from fastapi.exceptions import RequestValidationError
 
     @app.exception_handler(ValidationError)
+    @app.exception_handler(RequestValidationError)
     async def domain_invalid(request, exc):
         from fastapi.responses import JSONResponse
-        return JSONResponse(status_code=422, content={'detail': str(exc)})
+        return JSONResponse(status_code=422, content={'detail': [{k:v for k,v in error.items() if k in ('loc','msg','type')} for error in exc.errors()]})
 
     @app.exception_handler(ValueError)
     async def invalid(request, exc):
@@ -184,6 +186,8 @@ def create_app(db_path=None):
     app.include_router(recovery_router(store))
     from .migration import router as migration_router
     app.include_router(migration_router(store))
+    from .http_drafts import router as http_draft_router
+    app.include_router(http_draft_router(store))
 
     frontend = Path(__file__).resolve().parent.parent / 'frontend' / 'dist'
     @app.get('/{path:path}')

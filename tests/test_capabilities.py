@@ -96,3 +96,35 @@ def test_skill_permissions_and_zip_escape(tmp_path):
         archive.writestr('../SKILL.md','unsafe')
     with pytest.raises(ValueError, match='路径'):
         import_skill(app.state.store,'bad',base64.b64encode(raw.getvalue()).decode(),'base64zip')
+
+
+def test_mcp_stream_returns_matching_multiline_event_without_waiting_for_close():
+    from platform_app.capabilities import MCPClient
+    release=threading.Event()
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version='HTTP/1.1'
+        def log_message(self,*args):pass
+        def do_POST(self):
+            payload=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            method=payload['method']
+            if method=='notifications/initialized':
+                self.send_response(204);self.end_headers();return
+            if method=='initialize':
+                data=json.dumps({'jsonrpc':'2.0','id':payload['id'],'result':{'protocolVersion':'2025-03-26','capabilities':{'tools':{}}}}).encode()
+                self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
+            result={'tools':[{'name':'streamed','inputSchema':{'type':'object'}}]} if method=='tools/list' else {'content':[{'type':'text','text':'流式结果'}]}
+            event=json.dumps({'jsonrpc':'2.0','id':payload['id'],'result':result},ensure_ascii=False,indent=2)
+            data=(': heartbeat\n\n'+'\n'.join('data: '+line for line in event.splitlines())+'\n\n').encode()
+            self.send_response(200);self.send_header('Content-Type','text/event-stream');self.send_header('Transfer-Encoding','chunked');self.end_headers()
+            self.wfile.write(f'{len(data):x}\r\n'.encode()+data+b'\r\n');self.wfile.flush()
+            release.wait(3) # Caller must finish without this connection closing.
+            try:self.wfile.write(b'0\r\n\r\n')
+            except (BrokenPipeError,ConnectionResetError):pass
+    server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+    thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+    try:
+        with MCPClient({'base_url':f'http://127.0.0.1:{server.server_port}','timeout':1}) as client:
+            assert client.discover()[0]['name']=='streamed'
+            assert client.rpc('tools/call',{'name':'streamed','arguments':{}})['content'][0]['text']=='流式结果'
+    finally:
+        release.set();server.shutdown();server.server_close();thread.join()

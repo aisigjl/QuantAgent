@@ -19,11 +19,12 @@ def schema(properties, required=()):
 STRING = {'type': 'string'}
 IDS = {'type': 'array', 'items': STRING, 'minItems': 1, 'maxItems': 100}
 TOOLS = [
+    ('extract', '事实摘录与事件归并', '从原始证据提取带字符位置的原文陈述，归并完全相同的正文；事件关系仅生成待确认候选。', schema({'articles': {'type':'array'}}, ['articles'])),
     ('technical', '历史技术分析', '复用已有技术指标与价格行为模块，读取真实历史证据；不足窗口不输出虚构指标。', schema({'evidence_id': STRING}, ['evidence_id'])),
     ('quotes', '盘后行情证据', '读取免费公开行情并保存原始快照，过期或不支持品种明确返回缺失。', schema({'tickers': IDS}, ['tickers'])),
     ('history', '历史日线证据', '获取过去两年内未复权日线，缺失时不返回演示数据。', schema({'ticker': STRING, 'start': STRING, 'end': STRING}, ['ticker','start','end'])),
     ('news', '公开事件采集', '复用公开财经来源检索，保存原文、来源、发布时间和抓取时间。', schema({'query': STRING, 'tickers': {'type': 'array', 'items': STRING}}, ['query'])),
-    ('report', '引用式事件日报', '从保存的来源生成持仓相关资料清单，可附研究员解读。', schema({'articles': {'type': 'array'}, 'account_id': STRING, 'account_version': {'type':'integer'}, 'analysis': {}}, ['articles'])),
+    ('report', '引用式事件日报', '从保存的来源生成持仓相关资料清单，可附研究员解读。', schema({'articles': {'type': 'array'}, 'account_id': STRING, 'account_version': {'type':'integer'}, 'analysis': {}, 'extraction': {'type':'object'}}, ['articles'])),
     ('risk', '确定性持仓风控', '读取冻结账户与行情证据，限制可买可卖数量，保存条件方案供人工选择。', schema({'account_id': STRING, 'account_version': {'type':'integer'}, 'evidence_ids': IDS, 'proposals': {}, 'analysis': {}}, ['account_id','account_version','evidence_ids','proposals'])),
     ('strategy_draft', '中文策略草案', '把明确的均线或突破描述转换为受限规则，保存后由用户审阅。', schema({'description': STRING, 'ticker': STRING, 'history_id': STRING, 'configuration': {'type':'object'}}, ['description','ticker','history_id'])),
     ('backtest', '策略回测与压力测试', '人工确认后按次日开盘及市场规则回测，复用现金、费用和风险计算。', schema({'experiment_id': STRING}, ['experiment_id'])),
@@ -56,6 +57,9 @@ def contains_experiment(value, experiment_id):
 
 def execute_financial(store, run, tool_id, args):
     operation = tool_id.split('.', 1)[1]
+    if operation == 'extract':
+        from .events import extract_materials
+        return extract_materials(store, args['articles'])
     if operation == 'technical':
         from skills.indicators import calculate_technical_indicators
         from skills.analyzer import analyze_price_action
@@ -100,6 +104,18 @@ def execute_financial(store, run, tool_id, args):
             'scope': '互斥备选方案；不是可同时执行的订单组合'})
         return {'decision_id': value['id'], 'alternatives': decisions, 'scope': value['scope']}
     if operation == 'report':
+        from .events import extract_materials
+        extracted = extract_materials(store, args['articles'])
+        if args.get('extraction'):
+            frozen_events=[]
+            for item in args['extraction'].get('events', []):
+                if type(item.get('version')) is not int:
+                    raise ValueError('事件引用需要明确版本')
+                event=store.get('financial_events',item['id'],item['version'])
+                if not set(event['evidence_ids']) & set(extracted['evidence_ids']):
+                    raise ValueError('事件引用不属于本次采集证据')
+                frozen_events.append(event)
+            extracted['events']=frozen_events
         positions = []
         if args.get('account_id'):
             positions = store.get('accounts', args['account_id'], args.get('account_version'))['account']['positions']
@@ -113,8 +129,8 @@ def execute_financial(store, run, tool_id, args):
             related = [p['ticker'] for p in positions if p['ticker'] in material['text'] or (p['name'] and p['name'] in material['text'])]
             materials.append({'title': material['title'], 'excerpt': material['text'][:1800], 'url': source['url'],
                 'source': source['source'], 'published_at': source['published_at'], 'fetched_at': source['fetched_at'],
-                'related_holdings': related, 'evidence_id': source['id']})
-        report = store.save('financial_reports', {'materials': materials, 'analysis': args.get('analysis'), 'run_id': run['id'],
+                'related_holdings': related, 'evidence_id': source['id'], 'facts':[f for f in extracted['facts'] if f['evidence_id']==source['id']]})
+        report = store.save('financial_reports', {'materials': materials, 'events':extracted['events'], 'analysis': args.get('analysis'), 'run_id': run['id'],
             'created_at': now(), 'evidence_ids': sorted(ids), 'status': 'ready' if materials else 'insufficient_evidence',
             'notes': ['来源摘录与模型解读分别展示。', '缺少发布时间的资料不视为今日事件；关键词相关性不代表实质影响。']})
         return report
@@ -172,13 +188,14 @@ def make_workflow(store, body):
     node('input', 'input')
     if body.kind == 'daily':
         node('news', 'tool', ['input'], tool_id='finance.news', arguments={'query': body.query, 'tickers': tickers})
-        parents, analysis = ['news'], None
+        node('extract', 'tool', ['news'], tool_id='finance.extract', arguments={'articles':ref('news.data.articles')})
+        parents, analysis = ['extract'], None
         if body.agent_id:
-            node('analyst', 'agent', ['news'], agent_id=body.agent_id, arguments={
+            node('analyst', 'agent', ['extract'], agent_id=body.agent_id, arguments={
                 'task': '仅基于所给资料解释与持仓的关系，引用 evidence_id，区分事实与判断；缺少发布时间时不得称为今日消息。',
-                'news': ref('news.data'), 'positions': account['account']['positions'] if account else []})
+                'source_claims':ref('extract.data.analyst_brief'), 'positions': account['account']['positions'] if account else []})
             parents, analysis = ['analyst'], ref('analyst')
-        args = {'articles': ref('news.data.articles')}
+        args = {'articles': ref('news.data.articles'), 'extraction':ref('extract.data')}
         if account:
             args.update(account_id=account['id'], account_version=account['version'])
         if analysis:
@@ -270,9 +287,14 @@ def router(store):
 
     @api.get('/records/{kind}')
     def records(kind: str):
-        if kind not in ('financial_events','financial_reports','decisions','experiments','experiment_results','decision_reviews','technical_reports'):
+        if kind not in ('financial_events','financial_reports','decisions','experiments','experiment_results','decision_reviews','technical_reports','event_relations','news_extractions'):
             raise ValueError('未知金融记录类型')
         return store.list(kind)
+
+    @api.post('/events/relations')
+    def event_relation(body: dict):
+        from .events import confirm_relation
+        return confirm_relation(store, body)
 
     @api.post('/decisions/{decision_id}/choice')
     def choose(decision_id: str, body: dict):

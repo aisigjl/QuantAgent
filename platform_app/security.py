@@ -36,5 +36,29 @@ def redact(value, secrets=()):
         for secret in secrets:
             if secret:
                 value = value.replace(secret, '[REDACTED]')
-        return value
+        return redact_document(value)
     return value
+
+
+def redact_document(text):
+    """Strip credential-shaped values from pasted docs and JSON embedded in prose."""
+    import json
+    sensitive = re.compile(r'api.?key|authorization|password|secret|(?:^|_)token$', re.I)
+    def scrub(value):
+        if isinstance(value,dict):
+            return {k:('[REDACTED]' if sensitive.search(k) and not k.endswith('_ref') else scrub(v)) for k,v in value.items()}
+        if isinstance(value,list):return [scrub(v) for v in value]
+        if isinstance(value,str):return patterns(value)
+        return value
+    def patterns(value):
+        value = re.sub(r'(?i)\bBearer\s+[A-Za-z0-9._-]+','Bearer [REDACTED]',value)
+        value = re.sub(r'\bsk-[A-Za-z0-9_-]{12,}','[REDACTED]',value)
+        value = re.sub(r'''(?im)((?:api[_-]?key|llm_api_key|authorization|password|client_secret|access_token)\s*[:=]\s*)["']?[^\s,"'\n}]+["']?''',r'\1[REDACTED]',value)
+        return value
+    if not isinstance(text,str):return text
+    try:
+        parsed=json.loads(text)
+        if isinstance(parsed,(dict,list)):
+            return json.dumps(scrub(parsed),ensure_ascii=False)
+    except (ValueError,TypeError):pass
+    return patterns(text)

@@ -134,7 +134,7 @@ def validate_graph(store, draft):
     return frozen
 
 
-def resolve(value, context, store=None, run_id=None):
+def resolve(value, context, store=None, run_id=None, materialize_leaf=True):
     if isinstance(value, dict):
         if '$ref' in value:
             current = context
@@ -147,12 +147,12 @@ def resolve(value, context, store=None, run_id=None):
                     current = current[int(part)]
                 else:
                     raise ValueError('输入引用不存在：' + value['$ref'])
-            if store and isinstance(current, dict) and current.get('storage') == 'tradeai_artifact_v1':
+            if materialize_leaf and store and isinstance(current, dict) and current.get('storage') == 'tradeai_artifact_v1':
                 current = store.read_artifact(current['artifact_ref'], run_id)['data']
             return copy.deepcopy(current)
-        return {k: resolve(v, context, store, run_id) for k, v in value.items()}
+        return {k: resolve(v, context, store, run_id, materialize_leaf) for k, v in value.items()}
     if isinstance(value, list):
-        return [resolve(v, context, store, run_id) for v in value]
+        return [resolve(v, context, store, run_id, materialize_leaf) for v in value]
     return value
 
 
@@ -193,7 +193,7 @@ def router(store):
         if previous['status'] not in ('succeeded', 'failed', 'cancelled', 'interrupted', 'paused_budget'):
             raise ValueError('请先等待任务结束或取消任务')
         return store.new_run({key: value for key, value in {
-            **{k: previous[k] for k in ('kind', 'snapshot', 'agent_id', 'tool_id', 'workflow_version_id') if k in previous},
+            **{k: previous[k] for k in ('kind', 'snapshot', 'agent_id', 'tool_id', 'workflow_version_id', 'capability_draft_format', 'financial_kind') if k in previous},
             'title': body.title, 'input': body.input if 'input' in body.model_fields_set else previous['input'],
             'rerun_of': run_id}.items()}, body.request_key)
 
@@ -270,7 +270,7 @@ def process_workflow(store, run):
     def execute_node(key, context, parents):
         check()
         node = nodes[key]
-        config = resolve(node.get('config', {}), context, store, run['id'])
+        config = resolve(node.get('config', {}), context, store, run['id'], materialize_leaf=node['type'] != 'agent')
         kind = node['type']
         if kind == 'input':
             return copy.deepcopy(run['input'])

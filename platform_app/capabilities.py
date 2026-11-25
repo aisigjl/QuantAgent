@@ -40,6 +40,9 @@ def import_skill(store, name, content, encoding='text', object_id=None):
         raise ValueError('Skill 过大')
     dependencies = []
     metadata = {}
+    from .security import redact_document
+    content = redact_document(content)
+    files = {name:redact_document(value) for name,value in files.items()}
     content = content.replace('\r\n', '\n')
     if content.startswith('---\n'):
         parts = content.split('---', 2)
@@ -83,7 +86,10 @@ def validate_tool(store, body):
         # Credentials are references on the connection, never literal headers.
         if any(re.search('authorization|token|key|secret|cookie', k, re.I) for k in body.get('headers', {})):
             raise ValueError('认证请使用连接的凭据引用')
-    return {**body, 'enabled': False, 'tested': False, 'confirmed': False}
+    allowed = {'id','name','kind','connection_id','description','input_schema','method','path','query_params','path_params','headers','response_path','remote_name'}
+    if any(re.search(r'api.?key|authorization|password|secret|token',key,re.I) for key in body if key not in allowed):
+        raise ValueError('凭据只能保存在连接的系统凭据库引用中')
+    return {**{k:v for k,v in body.items() if k in allowed}, 'enabled': False, 'tested': False, 'confirmed': False}
 
 
 def auth_headers(connection):
@@ -142,6 +148,8 @@ class MCPClient:
         self.connection = connection
         self.headers, self.secret = auth_headers(connection)
         self.headers['Accept'] = 'application/json, text/event-stream'
+        import time
+        self.deadline = time.monotonic() + connection.get('timeout', 30)
         self.counter = 0
         self.client = httpx.Client(timeout=connection.get('timeout', 30), follow_redirects=False)
 
@@ -167,24 +175,56 @@ class MCPClient:
             payload['id'] = self.counter
         if params is not None:
             payload['params'] = params
+        import time
         try:
-            response = self.client.post(self.connection['base_url'], json=payload, headers=self.headers)
-            response.raise_for_status()
-            if response.headers.get('mcp-session-id'):
-                self.headers['Mcp-Session-Id'] = response.headers['mcp-session-id']
-            if notification and response.status_code in (200, 202, 204):
-                return {}
-            if len(response.content) > MAX_BYTES:
-                raise ValueError('MCP 响应过大')
-            if 'text/event-stream' in response.headers.get('content-type', ''):
-                messages = [json.loads(line[5:].strip()) for line in response.text.splitlines() if line.startswith('data:')]
-                result = next((m for m in messages if m.get('id') == self.counter), None)
-            else:
-                result = response.json()
-            if not isinstance(result, dict) or result.get('jsonrpc') != '2.0' or result.get('id') != self.counter or 'error' in result:
-                raise ValueError('MCP 协议或调用响应非法')
-            return redact(result['result'], [self.secret])
-        except (httpx.HTTPError, KeyError, json.JSONDecodeError):
+            remaining = self.deadline - time.monotonic()
+            if remaining <= 0:
+                raise ValueError('MCP 连接超过总时限')
+            with self.client.stream('POST', self.connection['base_url'], json=payload, headers=self.headers, timeout=remaining) as response:
+                response.raise_for_status()
+                if response.headers.get('mcp-session-id'):
+                    self.headers['Mcp-Session-Id'] = response.headers['mcp-session-id']
+                if notification and response.status_code in (200, 202, 204):
+                    return {}
+                size = 0
+                result = None
+                if 'text/event-stream' in response.headers.get('content-type', ''):
+                    import codecs
+                    decoder = codecs.getincrementaldecoder('utf-8')()
+                    buffer, data_lines = '', []
+                    for chunk in response.iter_bytes():
+                        size += len(chunk)
+                        if size > MAX_BYTES or time.monotonic() >= self.deadline:
+                            raise ValueError('MCP 流式响应超过大小或时间限制')
+                        buffer += decoder.decode(chunk)
+                        while '\n' in buffer:
+                            line, buffer = buffer.split('\n', 1)
+                            line = line.rstrip('\r')
+                            if line.startswith('data:'):
+                                data_lines.append(line[5:].lstrip(' '))
+                            elif not line and data_lines:
+                                message = json.loads('\n'.join(data_lines))
+                                data_lines = []
+                                if isinstance(message, dict) and message.get('id') == self.counter:
+                                    result = message
+                                    break
+                        if result is not None:
+                            break
+                else:
+                    raw = bytearray()
+                    for chunk in response.iter_bytes():
+                        size += len(chunk)
+                        if size > MAX_BYTES or time.monotonic() >= self.deadline:
+                            raise ValueError('MCP 响应超过大小或时间限制')
+                        raw.extend(chunk)
+                    result = json.loads(raw)
+                if not isinstance(result, dict) or result.get('jsonrpc') != '2.0' or result.get('id') != self.counter or 'error' in result:
+                    raise ValueError('MCP 协议或调用响应非法')
+                value = result.get('result')
+                if not isinstance(value, dict):
+                    raise ValueError('MCP 工具响应需要对象')
+                return redact(value, [self.secret])
+        except (httpx.HTTPError, KeyError, UnicodeError, json.JSONDecodeError):
             raise ValueError('MCP 请求失败或结果不明；不会自动重发') from None
 
     def discover(self):
