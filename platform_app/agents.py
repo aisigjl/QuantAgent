@@ -81,7 +81,9 @@ class RunCancelled(ValueError):
     pass
 
 
-def run_agent(store, run, node_id='agent'):
+def run_agent(store, run, node_id='agent', persist=None, reserve=None):
+    persist = persist or store.update_run
+    reserve = reserve or (lambda kind: None)
     agent = run['snapshot']['agents'][run['agent_id']]
     connection = run['snapshot']['connections'][agent['connection_id']]
     # Stable wire aliases avoid provider-specific restrictions on imported tool names.
@@ -109,6 +111,7 @@ def run_agent(store, run, node_id='agent'):
 
     for _ in range(agent['max_model_calls']):
         checkpoint()
+        reserve('model')
         call_id = uid()
         with store.db() as db:
             db.execute('INSERT INTO calls VALUES (?,?,?,?,?)', (call_id, run['id'], node_id, 'pending',
@@ -116,7 +119,7 @@ def run_agent(store, run, node_id='agent'):
         store.event(run['id'], 'model_started', node_id=node_id, call_id=call_id)
         usage['model_calls'] += 1
         usage['calls'] += 1
-        store.update_run(run)
+        persist(run)
         try:
             message, tokens = model.complete({**connection, 'timeout': min(connection.get('timeout', 30), max(.1, deadline-time.monotonic()))}, messages, definitions)
         except Exception:
@@ -130,7 +133,7 @@ def run_agent(store, run, node_id='agent'):
         with store.db() as db:
             db.execute('UPDATE calls SET status=?,body=? WHERE id=?', ('completed', json.dumps({'kind': 'model', 'message': message, 'usage': tokens}, ensure_ascii=False), call_id))
         store.event(run['id'], 'model_completed', node_id=node_id, call_id=call_id)
-        store.update_run(run)
+        persist(run)
         checkpoint()
         calls = message.get('tool_calls') or []
         if not isinstance(calls, list):
@@ -164,10 +167,11 @@ def run_agent(store, run, node_id='agent'):
         messages.append({'role': 'assistant', 'content': message.get('content'), 'tool_calls': calls})
         for call_id_wire, tool_id, arguments in validated:
             checkpoint()
+            reserve('tool')
             usage['tool_calls'] += 1
             usage['calls'] += 1
             result = execute(store, run, node_id, tool_id, arguments)
             run['outputs'][f'{node_id}.{usage["tool_calls"]}'] = result
-            store.update_run(run)
+            persist(run)
             messages.append({'role': 'tool', 'tool_call_id': call_id_wire, 'content': json.dumps(result, ensure_ascii=False)})
     raise BudgetExceeded('任务达到模型调用预算')

@@ -16,6 +16,9 @@ def snapshot(store, tool_id):
 
 def process(store, run):
     store.event(run['id'], 'running')
+    if run.get('kind') == 'workflow':
+        from .workflows import process_workflow
+        return process_workflow(store, run)
     try:
         if run.get('kind') == 'agent':
             from .agents import run_agent

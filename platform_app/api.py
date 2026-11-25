@@ -146,6 +146,8 @@ def create_app(db_path=None):
     app.include_router(router(store))
     from .agents import router as agent_router
     app.include_router(agent_router(store))
+    from .workflows import router as workflow_router
+    app.include_router(workflow_router(store))
 
     frontend = Path(__file__).resolve().parent.parent / 'frontend' / 'dist'
     @app.get('/{path:path}')
