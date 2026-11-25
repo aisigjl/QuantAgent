@@ -108,7 +108,8 @@ class Store:
 
     def update_run(self, run):
         with self.db() as db:
-            db.execute('UPDATE runs SET status=?,body=? WHERE id=?', (run['status'], json.dumps(run, ensure_ascii=False), run['id']))
+            # A late worker response must never undo cancellation from the API.
+            db.execute("UPDATE runs SET status=?,body=? WHERE id=? AND (status != 'cancelled' OR ? = 'cancelled')", (run['status'], json.dumps(run, ensure_ascii=False), run['id'], run['status']))
 
     def claim(self):
         with self.db() as db:

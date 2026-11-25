@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './style.css';
 import {Capabilities} from './Capabilities';
+import {Agents} from './Agents';
 export type Item = Record<string, any>;
 export async function api(path:string, body?:unknown, method?:string) {
  const r=await fetch('/api/v1'+path,{method:method??(body?'POST':'GET'),headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
@@ -18,7 +19,8 @@ function App(){
  {page==='工作台'&&<><div className="composer"><label htmlFor="task">今天想研究什么？</label><textarea id="task" value={text} onChange={e=>setText(e.target.value)}/><div className="composer-bottom"><span>输入整理 · 内置工具</span><button disabled={!text.trim()} onClick={launch}>发起任务 ↗</button></div></div><div className="stats"><article><small>全部任务</small><strong>{runs.length}</strong></article><article><small>正在执行</small><strong>{runs.filter(r=>['queued','running'].includes(r.status)).length}</strong></article><article><small>研究成果</small><strong>{artifacts.length}</strong></article></div></>}
  {['工作台','运行与成果'].includes(page)&&<><div className="section-title"><h2>最近任务</h2><span>刷新页面会保留进度</span></div><div className="rows">{runs.length===0?<p className="empty">发起第一个任务，建立你的研究记录。</p>:runs.map(r=><button className="run-row" key={r.id} onClick={()=>inspect(r)}><div><b>{r.title}</b><small>{new Date(r.created_at).toLocaleString('zh-CN')}</small></div><span className={'status '+r.status}>{({queued:'等待执行',running:'执行中',succeeded:'已完成',failed:'失败',cancelled:'已取消'} as Item)[r.status]??r.status}</span><span>↗</span></button>)}</div>{selected&&<section className="panel"><div className="section-title"><h2>{selected.title}</h2><button onClick={()=>inspect(selected)}>更新详情</button><button onClick={async()=>{await api('/runs/'+selected.id+'/cancel',{});await inspect(selected);await refresh()}}>取消任务</button></div><pre>{JSON.stringify({status:selected.status,usage:selected.usage,error:selected.error,outputs:selected.outputs,trace},null,2)}</pre></section>}<div className="section-title"><h2>成果档案</h2></div><div className="cards">{artifacts.map(a=><article className="panel" key={a.id}><small>研究成果</small><h3>{a.title}</h3><pre>{JSON.stringify(a.data,null,2)}</pre></article>)}</div></>}
  {page==='能力中心'&&<Capabilities/>}
- {!['工作台','运行与成果','能力中心'].includes(page)&&<section className="panel"><h2>即将接入</h2><p>按平台交付阶段开放配置与运行能力。</p></section>}
+ {page==='Agent 中心'&&<Agents/>}
+ {!['工作台','运行与成果','能力中心','Agent 中心'].includes(page)&&<section className="panel"><h2>即将接入</h2><p>按平台交付阶段开放配置与运行能力。</p></section>}
  </main></div>
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);

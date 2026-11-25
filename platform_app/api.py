@@ -144,6 +144,8 @@ def create_app(db_path=None):
 
     from .capability_api import router
     app.include_router(router(store))
+    from .agents import router as agent_router
+    app.include_router(agent_router(store))
 
     frontend = Path(__file__).resolve().parent.parent / 'frontend' / 'dist'
     @app.get('/{path:path}')

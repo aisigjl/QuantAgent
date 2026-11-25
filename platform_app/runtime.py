@@ -17,18 +17,24 @@ def snapshot(store, tool_id):
 def process(store, run):
     store.event(run['id'], 'running')
     try:
-        result = execute(store, run, 'tool', run['tool_id'], run['input'])
+        if run.get('kind') == 'agent':
+            from .agents import run_agent
+            result = {'success': True, 'data': run_agent(store, run)}
+        else:
+            result = execute(store, run, 'tool', run['tool_id'], run['input'])
+            run['usage']['calls'] += 1
+            run['outputs']['tool'] = result
         if store.run(run['id'])['status'] == 'cancelled':
             return
-        run['usage']['calls'] += 1
-        run['outputs']['tool'] = result
         if not result['success']:
             raise ValueError(result['error'])
         artifact = store.artifact(run['id'], run.get('title', '任务成果'), result['data'])
         run['artifact_id'] = artifact['id']
         run['status'] = 'succeeded'
     except Exception as exc:
-        run['status'] = 'failed'
+        from .agents import BudgetExceeded, RunCancelled
+        run['status'] = ('paused_budget' if isinstance(exc, BudgetExceeded) else
+                         'cancelled' if isinstance(exc, RunCancelled) else 'failed')
         run['error'] = str(exc)
     store.update_run(run)
-    store.event(run['id'], run['status'])
+    store.event(run['id'], store.run(run['id'])['status'])
