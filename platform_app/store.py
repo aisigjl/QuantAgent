@@ -82,16 +82,16 @@ class Store:
             rows = db.execute('SELECT seq,body FROM events WHERE run_id=? AND seq>? ORDER BY seq', (run_id, after)).fetchall()
         return [{'seq': row[0], **json.loads(row[1])} for row in rows]
 
-    def new_run(self, body, request_key=None):
+    def new_run(self, body, request_key=None, status="queued"):
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
             if request_key:
                 existing = db.execute('SELECT body FROM runs WHERE request_key=?', (request_key,)).fetchone()
                 if existing:
                     return json.loads(existing[0])
-            value = {**body, 'id': uid(), 'status': 'queued', 'created_at': now(), 'outputs': {}, 'usage': {'calls': 0, 'cost': 0}, 'completed': []}
+            value = {**body, 'id': uid(), 'status': status, 'created_at': now(), 'outputs': {}, 'usage': {'calls': 0, 'cost': 0}, 'completed': []}
             db.execute('INSERT INTO runs VALUES (?,?,?,?,?)', (value['id'], value['status'], json.dumps(value, ensure_ascii=False), request_key, value['created_at']))
-        self.event(value['id'], 'queued')
+        self.event(value['id'], status)
         return value
 
     def run(self, run_id):

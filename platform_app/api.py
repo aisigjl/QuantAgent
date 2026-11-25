@@ -63,10 +63,16 @@ def create_app(db_path=None):
 
     @app.post('/api/v1/connections')
     def connection(body: dict):
-        value = {k: body[k] for k in ('name', 'kind', 'base_url', 'credential_ref', 'model', 'timeout') if k in body}
+        value = {k: body[k] for k in ('name', 'kind', 'base_url', 'credential_ref', 'model', 'timeout', 'auth_type', 'auth_name') if k in body}
         value['base_url'] = validate_url(value.get('base_url', ''))
         if value.get('kind') not in ('model', 'http', 'mcp'):
             raise ValueError('不支持的连接类型')
+        if value.get('auth_type', 'bearer') not in ('bearer', 'header', 'query'):
+            raise ValueError('不支持的认证方式')
+        if value.get('auth_type') in ('header', 'query'):
+            import re
+            if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,79}', value.get('auth_name', '')):
+                raise ValueError('认证参数名称非法')
         value['timeout'] = min(120, max(1, float(value.get('timeout', 30))))
         return store.save('connections', value, body.get('id'))
 
@@ -135,6 +141,9 @@ def create_app(db_path=None):
         with store.db() as db:
             rows = db.execute('SELECT id,node_id,status,body FROM calls WHERE run_id=?', (run_id,)).fetchall()
         return {'events': store.events(run_id), 'calls': [{'id': r[0], 'node_id': r[1], 'status': r[2], 'result': json.loads(r[3])} for r in rows]}
+
+    from .capability_api import router
+    app.include_router(router(store))
 
     frontend = Path(__file__).resolve().parent.parent / 'frontend' / 'dist'
     @app.get('/{path:path}')

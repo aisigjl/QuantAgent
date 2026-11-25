@@ -1,0 +1,29 @@
+{
+  "connection": {
+    "name": "国信智能选股（待验证）",
+    "kind": "http",
+    "base_url": "https://dgzt.guosen.com.cn",
+    "credential_ref": "guoxin-api",
+    "auth_type": "query",
+    "auth_name": "apiKey",
+    "timeout": 30
+  },
+  "tool": {
+    "name": "guoxin.smart_stock_picking",
+    "kind": "http",
+    "method": "GET",
+    "path": "/skills/agent/mcp/smart_stock_picking",
+    "query_params": {"searchstring":"searchstring","searchtype":"searchtype","softName":"softName"},
+    "input_schema": {
+      "type":"object",
+      "properties": {
+        "searchstring":{"type":"string","minLength":1},
+        "searchtype":{"type":"string"},
+        "softName":{"type":"string","const":"goldsun_skills"}
+      },
+      "required":["searchstring","searchtype","softName"],
+      "additionalProperties":false
+    }
+  },
+  "notes": "这是现有 Skill 文档的 HTTP 查询接口配置草案；路径含 mcp 不表示其符合 MCP 协议。启用前配置凭据引用、确认参数与服务权限并测试。不沿用 SECRET.md 明文凭据做法。"
+}

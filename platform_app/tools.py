@@ -20,6 +20,8 @@ def execute(store, run, node_id, tool_id, arguments):
     tool = run['snapshot']['tools'][tool_id]
     if not tool.get('enabled'):
         raise ValueError('工具尚未启用')
+    from jsonschema import validate
+    validate(arguments, tool.get('input_schema', {'type': 'object'}))
     call_id = uid()
     with store.db() as db:
         db.execute('INSERT INTO calls VALUES (?,?,?,?,?)', (call_id, run['id'], node_id, 'pending', '{}'))
@@ -27,6 +29,15 @@ def execute(store, run, node_id, tool_id, arguments):
     try:
         if tool_id == 'builtin.echo':
             data = {'input': arguments, 'message': '内置工具已完成输入整理'}
+        elif tool['kind'] == 'http':
+            from .capabilities import http_call
+            data = http_call(run['snapshot']['connections'][tool['connection_id']], tool, arguments)
+        elif tool['kind'] == 'mcp':
+            from .capabilities import MCPClient
+            with MCPClient(run['snapshot']['connections'][tool['connection_id']]) as client:
+                data = client.rpc('tools/call', {'name': tool['remote_name'], 'arguments': arguments})
+                if data.get('isError'):
+                    raise ValueError('MCP 工具返回执行失败')
         else:
             raise ValueError('不支持的工具类型')
         result = {'success': True, 'data': data, 'error': None, 'source': {'tool_id': tool_id, 'version': tool['version'], 'at': now()}}
