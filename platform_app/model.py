@@ -14,10 +14,8 @@ def complete(connection, messages, tools=None):
     try:
         with httpx.Client(timeout=connection.get('timeout', 30), follow_redirects=False) as client:
             response = client.post(connection['base_url'] + '/chat/completions', headers=headers, json=payload)
-        # parse_json_response redacts fields named *token*, including usage counters.
-        # Validate transport first, but preserve numeric usage separately.
-        parse_json_response(response)
-        result = response.json()
+        # Redact message content separately so numeric token counters remain intact.
+        result = parse_json_response(response)
         message = redact(result['choices'][0]['message'], [secret])
         if not isinstance(message, dict):
             raise ValueError('模型消息非法')

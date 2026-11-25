@@ -13,7 +13,7 @@ from .security import get_secret, redact
 MAX_BYTES = 2_000_000
 
 
-def import_skill(store, name, content, encoding='text'):
+def import_skill(store, name, content, encoding='text', object_id=None):
     files = {}
     if encoding == 'base64zip':
         raw = base64.b64decode(content, validate=True)
@@ -50,7 +50,7 @@ def import_skill(store, name, content, encoding='text'):
             dependencies = metadata.get('tools', metadata.get('dependencies', []))
     if not isinstance(dependencies, list) or any(not isinstance(x, str) for x in dependencies):
         raise ValueError('依赖工具需要字符串列表')
-    return store.save('skills', {'name': str(metadata.get('name', name)), 'content': content, 'references': files, 'required_tools': dependencies, 'status': 'draft', 'confirmed': False, 'tested': False, 'draft_source': 'parsed', 'notes': '仅作为分析资料，不执行包内脚本；请确认依赖工具'})
+    return store.save('skills', {'name': str(metadata.get('name', name)), 'content': content, 'references': files, 'required_tools': dependencies, 'status': 'draft', 'confirmed': False, 'tested': False, 'draft_source': 'parsed', 'notes': '仅作为分析资料，不执行包内脚本；请确认依赖工具'}, object_id)
 
 
 def skill_status(store, skill):

@@ -30,6 +30,14 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
+# The new platform is the default web entry; legacy CLI analysis remains explicit.
+if __name__ == "__main__":
+    if "--legacy-web" in sys.argv:
+        sys.argv[sys.argv.index("--legacy-web")] = "--web"
+    elif len(sys.argv) == 1 or "--web" in sys.argv:
+        from platform_app.__main__ import main as platform_main
+        raise SystemExit(platform_main([arg for arg in sys.argv[1:] if arg != "--web"]))
+
 # 确保项目根目录在 Python Path 中
 PROJECT_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROJECT_ROOT))

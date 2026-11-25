@@ -1,22 +1,19 @@
 # 本地金融 Agent 平台
 
-新入口独立于旧 Gradio 应用。Python 3.12+，Node.js 20.19+。
+新平台是默认入口。macOS/Linux，Python 3.12+，Node.js 20.19+。
 
 ```sh
 python3.12 -m venv .venv
-.venv/bin/pip install -r requirements-platform.txt
+.venv/bin/python -m pip install -r requirements-platform.lock.txt
 cd frontend
 npm ci
 npm run build
 cd ..
-.venv/bin/python -m uvicorn platform_app.api:app --host 127.0.0.1 --port 8000
+.venv/bin/python -m platform_app --check
+.venv/bin/python -m platform_app
 ```
 
-在第二个终端启动独立工作进程（首期只启动一个）：
-
-```sh
-.venv/bin/python -m platform_app.worker
-```
+统一启动器同时启动 API 和独立工作进程，Ctrl+C 同时停止。若需要分别调试，可单独启动 uvicorn 与 `python -m platform_app.worker`；同一数据库只允许一个 API 进程和一个工作进程。
 
 浏览器打开 http://127.0.0.1:8000 。开发前端可运行 `npm run dev`，将 `/api` 代理到后台。默认数据库为 `data/platform.sqlite3`，使用 `TRADEAI_DB` 可指定独立路径。不要将数据库与凭据上传 GitHub。
 
@@ -26,7 +23,7 @@ cd ..
 
 任务使用 `POST /api/v1/runs` 发起；GET 不执行任务；request_key 在本地数据库内去重。SSE 接口支持 Last-Event-ID 与 after 游标。工具调用和成果持久化，版本记录不可原地修改。
 
-旧版仍可使用 `python main.py --web`。迁移验收前继续保留旧入口。
+`python main.py` / `python main.py --web` 默认进入新平台。旧版仍可使用 `python main.py --legacy-web`；页面整体验收通过前保留兼容入口。
 
 ## M2 能力接入
 
@@ -44,7 +41,7 @@ API：`GET/POST /api/v1/agents` 管理版本；`POST /api/v1/agents/{id}/runs` �
 
 模型通过 OpenAI 兼容的工具调用协议决定使用哪个工具；返回的调用参数先整体校验，再进入统一审计入口。工具结果保存后传回模型，最终回答与工具证据一起归档。未授权工具不会执行。达到调用或时间预算时状态为 `paused_budget`；当前尚无继续执行按钮，需要调整配置后新建任务。取消会在调用边界检查，在途请求可能仍返回，但不会把已取消任务改成成功。模型失败或结果不明不自动重发，调用记录保留 `unknown`。
 
-费用尚未配置模型价格时为 `null / unpriced`，不等同免费；可读取实际 prompt/completion token 数。M3 将继续补齐流程、发布、人工确认、并行与重跑，M5 补齐恢复及费用展示。
+费用尚未配置模型价格时为 `null / unpriced`，不等同免费；可读取实际 prompt/completion token 数。流程、发布、人工确认、并行、重跑、恢复和费用展示见后续章节。
 
 ## M3 流程工作室
 
@@ -54,7 +51,7 @@ API：`GET/POST /api/v1/agents` 管理版本；`POST /api/v1/agents/{id}/runs` �
 
 保存草案与发布分别调用 `POST /api/v1/workflows`、`POST /api/v1/workflows/{id}/publish`；`GET /api/v1/workflow-versions` 列出固定版本；`POST /api/v1/workflow-versions/{id}/runs` 发起运行。发布时固定 Agent、Skill、工具和连接，改变草案或依赖不修改旧发布。
 
-人工确认在“运行与成果”中处理，可查看上游结果。`POST /api/v1/runs/{id}/approvals/{node_id}` 提交 `{"approved":true/false}`。通过后进入队列，从未完成节点继续，不重发上游模型或工具请求。拒绝后停止。`POST /api/v1/runs/{id}/rerun` 用原快照新建一次任务，默认复用原输入，也可显式提供新 input；重跑会重新执行调用，可能再次产生费用。进程异常恢复和费用定价在 M5 中继续补齐。
+人工确认在“运行与成果”中处理，可查看上游结果。`POST /api/v1/runs/{id}/approvals/{node_id}` 提交 `{"approved":true/false}`。通过后进入队列，从未完成节点继续，不重发上游模型或工具请求。拒绝后停止。`POST /api/v1/runs/{id}/rerun` 用原快照新建一次任务，默认复用原输入，也可显式提供新 input；重跑会重新执行调用，可能再次产生费用。进程恢复和费用定价见下方 M5 说明。
 
 ## M4 金融应用
 
@@ -73,3 +70,19 @@ API：`GET/POST /api/v1/agents` 管理版本；`POST /api/v1/agents/{id}/runs` �
 持仓风险按当前市值估值，扣费后权益计算仓位；买入同时受现金、单标的/总仓位、含双边费用的计划止损损失限制。止损不是成交保证。回测复用这些费用与约束，信号只用当日及此前价格，最早下一交易日开盘执行；期末剩余持仓按市值计，不虚构平仓。未复权价格未计分红/公司行动，历史 ST、停复牌及退市信息不完整，回测始终标为 `research_only`，不能作为收益保证或已验证策略。
 
 证据保存在版本存储中，`GET /api/v1/finance/evidence` 列元信息，`GET /api/v1/finance/evidence/{id}` 读取原文与规范化内容。`GET /api/v1/finance/records/{kind}` 提供 `financial_reports`、`financial_events`、`decisions`、`experiments`、`experiment_results`、`decision_reviews`。选择方案及复盘分别写入 `/finance/decisions/{id}/choice` 和 `/review`。原文、模型解读、程序校验及用户选择分别留痕。
+
+## M5 迁移、运行恢复与费用
+
+`python -m platform_app` 检查运行环境与前端构建，管理 API 和 worker 子进程，任一进程退出时停止另一进程。`--check` 只检查环境；`--db` 可指定绝对数据库路径，`--port` 可指定本机端口。工作进程和 API 各自使用操作系统文件锁，锁随进程退出自动释放，不能仅凭遗留文件就认定进程仍在运行。
+
+启动时只标记属于自身、失去进程所有权的运行任务为 `interrupted`，不重发请求。`POST /api/v1/runs/{id}/resume` 只恢复已中断任务：已完成节点继续复用，未落盘的节点可按请求指纹读取已保存模型/工具结果，费用不重复计算。没有结果的在途调用标为 `unknown`；存在此类调用或不支持复用的旧记录时，拒绝恢复。重跑会创建新任务并可能重复操作/计费；旧任务存在 unknown 时还必须明确提交 `acknowledge_unknown:true`，界面会提示确认。
+
+费用来自调用记录而不是前端猜测。模型连接可保存 `pricing:{currency:"CNY",input_per_million:2,output_per_million:6}` 等价格；运行冻结价格版本。价格缺失、用量未返回或请求结果不明时显示未知，不显示为免费；不同币种分别记账，不直接相加。数字是按配置单价计算的估算，不代替服务商账单或缓存折扣。取消后已完成调用的用量仍可在记录中查看。
+
+工具返回超过 64 KB 时保存为成果引用，只向 Agent 提供有限预览。已授权 `builtin.read_artifact` 的 Agent 可读取本任务的后续文本片段，不能读取其他任务成果。流程中上游引用会按需解析完整结果。成果列表只显示大结果预览，详情接口 `/api/v1/artifacts/{id}` 提供完整数据。已完成请求复用与成果写入均去重。
+
+`/api/v1/migration/preview` 只列项目 data 目录的受支持旧文件；`POST /api/v1/migration/import` 传 `sources` 列表和可选 `include_credentials`。默认不迁移凭据，导入的模型连接会提示待配置；选择迁移凭据时写入系统凭据库，失败不会退回明文。源文件保留。导入目标使用内容指纹，重复执行不创建重复档案；历史聊天/决策/报告不冒充新证据，Skill 重新解析为未启用草案。测试可通过 `TRADEAI_LEGACY_DIR` 指定隔离目录。
+
+技术分析通过 `finance.technical` 适配已有 `skills.indicators` 与 `skills.analyzer` 模块，只接受经校验的真实历史快照，至少 60 条日线。不足长窗口的均线返回空值，不用零值冒充有效指标。金融应用可直接发起历史技术分析。
+
+验收仍待补：M4/M5 页面交互与最终旧入口切换。Firefox 当前返回 `cgWindowNotFound`，因此此项尚不能标为完成，旧 Gradio 继续保留兼容入口。

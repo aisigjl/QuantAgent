@@ -89,7 +89,7 @@ class Store:
                 existing = db.execute('SELECT body FROM runs WHERE request_key=?', (request_key,)).fetchone()
                 if existing:
                     return json.loads(existing[0])
-            value = {**body, 'id': uid(), 'status': status, 'created_at': now(), 'outputs': {}, 'usage': {'calls': 0, 'cost': 0}, 'completed': []}
+            value = {**body, 'id': uid(), 'status': status, 'executor': 'api' if status == 'running' else None, 'created_at': now(), 'outputs': {}, 'usage': {'calls': 0, 'cost': 0}, 'completed': []}
             db.execute('INSERT INTO runs VALUES (?,?,?,?,?)', (value['id'], value['status'], json.dumps(value, ensure_ascii=False), request_key, value['created_at']))
         self.event(value['id'], status)
         return value
@@ -99,14 +99,23 @@ class Store:
             row = db.execute('SELECT body FROM runs WHERE id=?', (run_id,)).fetchone()
         if not row:
             raise KeyError('任务不存在')
-        return json.loads(row[0])
+        value = json.loads(row[0])
+        from .execution import usage_summary
+        value['usage'] = usage_summary(self, run_id)
+        return value
 
     def runs(self):
         with self.db() as db:
             rows = db.execute('SELECT body FROM runs ORDER BY created_at DESC LIMIT 200').fetchall()
-        return [json.loads(row[0]) for row in rows]
+        from .execution import usage_summary
+        values = [json.loads(row[0]) for row in rows]
+        for value in values:
+            value['usage'] = usage_summary(self, value['id'])
+        return values
 
     def update_run(self, run):
+        from .execution import usage_summary
+        run = {**run, 'usage': usage_summary(self, run['id'])}
         with self.db() as db:
             # A late worker response must never undo cancellation from the API.
             db.execute("UPDATE runs SET status=?,body=? WHERE id=? AND (status != 'cancelled' OR ? = 'cancelled')", (run['status'], json.dumps(run, ensure_ascii=False), run['id'], run['status']))
@@ -119,14 +128,27 @@ class Store:
                 return None
             run = json.loads(row[0])
             run['status'] = 'running'
+            run['attempt_started_at'] = now()
+            run['executor'] = 'worker'
             db.execute('UPDATE runs SET status=?,body=? WHERE id=?', ('running', json.dumps(run, ensure_ascii=False), run['id']))
         return run
 
-    def artifact(self, run_id, title, data):
-        item = {'id': uid(), 'run_id': run_id, 'title': title, 'data': data, 'created_at': now()}
+    def artifact(self, run_id, title, data, slot="final"):
+        item = {'id': uid(), 'run_id': run_id, 'title': title, 'data': data, 'slot': slot, 'created_at': now()}
         with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            existing = db.execute("SELECT body FROM artifacts WHERE run_id=? AND COALESCE(json_extract(body,'$.slot'),'final')=? LIMIT 1", (run_id,slot)).fetchone()
+            if existing:
+                return json.loads(existing[0])
             db.execute('INSERT INTO artifacts VALUES (?,?,?)', (item['id'], run_id, json.dumps(item, ensure_ascii=False)))
         return item
+
+    def read_artifact(self, artifact_id, run_id=None):
+        with self.db() as db:
+            row = db.execute('SELECT run_id,body FROM artifacts WHERE id=?',(artifact_id,)).fetchone()
+        if not row or (run_id is not None and row['run_id'] != run_id):
+            raise KeyError('成果不存在或不属于本次任务')
+        return json.loads(row['body'])
 
     def artifacts(self, run_id=None):
         with self.db() as db:

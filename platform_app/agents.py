@@ -99,9 +99,9 @@ def run_agent(store, run, node_id='agent', persist=None, reserve=None):
          '结论须引用工具证据；数据不足时明确说明。不得声称已执行未调用的操作。\n' + agent['instructions']},
         {'role': 'user', 'content': json.dumps({'input': run['input'], 'skill_reference_material': skills}, ensure_ascii=False)}]
     usage = run['usage']
-    usage.update(model_calls=0, tool_calls=0, prompt_tokens=0, completion_tokens=0,
+    usage.update(calls=0, model_calls=0, tool_calls=0, prompt_tokens=0, completion_tokens=0,
                  cost=None, cost_status='unpriced')
-    deadline = time.monotonic() + agent['timeout_seconds']
+    deadline = time.monotonic() + max(0, agent['timeout_seconds'] - run.get('elapsed_seconds', 0))
 
     def checkpoint():
         if store.run(run['id'])['status'] == 'cancelled':
@@ -111,28 +111,33 @@ def run_agent(store, run, node_id='agent', persist=None, reserve=None):
 
     for _ in range(agent['max_model_calls']):
         checkpoint()
-        reserve('model')
-        call_id = uid()
-        with store.db() as db:
-            db.execute('INSERT INTO calls VALUES (?,?,?,?,?)', (call_id, run['id'], node_id, 'pending',
-                       json.dumps({'kind': 'model', 'connection_id': connection['id'], 'version': connection['version']})))
-        store.event(run['id'], 'model_started', node_id=node_id, call_id=call_id)
+        from .execution import request_hash, lookup, begin, finish
+        fingerprint = request_hash('model', connection, {'messages':messages,'tools':definitions})
+        cached = lookup(store, run['id'], node_id, fingerprint)
         usage['model_calls'] += 1
         usage['calls'] += 1
-        persist(run)
-        try:
-            message, tokens = model.complete({**connection, 'timeout': min(connection.get('timeout', 30), max(.1, deadline-time.monotonic()))}, messages, definitions)
-        except Exception:
-            with store.db() as db:
-                db.execute('UPDATE calls SET status=?,body=? WHERE id=?', ('unknown', json.dumps({'kind': 'model', 'error': '模型请求失败或结果不明，不自动重发'}), call_id))
-            raise ValueError('模型请求失败或结果不明，不自动重发') from None
+        metadata = {'kind':'model','connection_id':connection['id'],'version':connection['version'],
+                    'pricing':connection.get('pricing')}
+        if cached:
+            call_id, saved = cached
+            message, tokens = saved['message'], saved['usage']
+            store.event(run['id'], 'model_reused', node_id=node_id, call_id=call_id)
+        else:
+            reserve('model')
+            call_id = begin(store, run['id'], node_id, fingerprint, metadata)
+            store.event(run['id'], 'model_started', node_id=node_id, call_id=call_id)
+            persist(run)
+            try:
+                message, tokens = model.complete({**connection, 'timeout': min(connection.get('timeout', 30), max(.1, deadline-time.monotonic()))}, messages, definitions)
+            except Exception:
+                finish(store, call_id, fingerprint, {**metadata,'error':'模型请求失败或结果不明，不自动重发'}, 'unknown')
+                raise ValueError('模型请求失败或结果不明，不自动重发') from None
+            finish(store, call_id, fingerprint, {**metadata,'message':message,'usage':tokens})
+            store.event(run['id'], 'model_completed', node_id=node_id, call_id=call_id)
         for key in ('prompt_tokens', 'completion_tokens'):
             value = tokens.get(key, 0) if isinstance(tokens, dict) else 0
             if isinstance(value, int) and value >= 0:
                 usage[key] += value
-        with store.db() as db:
-            db.execute('UPDATE calls SET status=?,body=? WHERE id=?', ('completed', json.dumps({'kind': 'model', 'message': message, 'usage': tokens}, ensure_ascii=False), call_id))
-        store.event(run['id'], 'model_completed', node_id=node_id, call_id=call_id)
         persist(run)
         checkpoint()
         calls = message.get('tool_calls') or []
@@ -167,10 +172,9 @@ def run_agent(store, run, node_id='agent', persist=None, reserve=None):
         messages.append({'role': 'assistant', 'content': message.get('content'), 'tool_calls': calls})
         for call_id_wire, tool_id, arguments in validated:
             checkpoint()
-            reserve('tool')
             usage['tool_calls'] += 1
             usage['calls'] += 1
-            result = execute(store, run, node_id, tool_id, arguments)
+            result = execute(store, run, node_id, tool_id, arguments, reserve=reserve)
             run['outputs'][f'{node_id}.{usage["tool_calls"]}'] = result
             persist(run)
             messages.append({'role': 'tool', 'tool_call_id': call_id_wire, 'content': json.dumps(result, ensure_ascii=False)})

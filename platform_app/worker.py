@@ -10,14 +10,20 @@ def main():
     parser.add_argument('--once', action='store_true')
     args = parser.parse_args()
     store = Store()
-    while True:
-        run = store.claim()
-        if run:
-            process(store, run)
-        if args.once:
-            break
-        if not run:
-            time.sleep(.5)
+    from .recovery import worker_lock, mark_interrupted
+    try:
+        with worker_lock(store):
+            mark_interrupted(store)
+            while True:
+                run = store.claim()
+                if run:
+                    process(store, run)
+                if args.once:
+                    break
+                if not run:
+                    time.sleep(.5)
+    except KeyboardInterrupt:
+        return
 
 
 if __name__ == '__main__':

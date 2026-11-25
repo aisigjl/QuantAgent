@@ -32,6 +32,7 @@ class WorkflowDraft(BaseModel):
 
 
 class WorkflowRun(BaseModel):
+    acknowledge_unknown: bool = False
     input: dict = Field(default_factory=dict)
     title: str = Field(default='流程任务', max_length=200)
     request_key: str | None = Field(default=None, max_length=100)
@@ -133,21 +134,25 @@ def validate_graph(store, draft):
     return frozen
 
 
-def resolve(value, context):
+def resolve(value, context, store=None, run_id=None):
     if isinstance(value, dict):
         if '$ref' in value:
             current = context
             for part in value['$ref'].split('.'):
+                if store and isinstance(current, dict) and current.get('storage') == 'tradeai_artifact_v1':
+                    current = store.read_artifact(current['artifact_ref'], run_id)['data']
                 if isinstance(current, dict) and part in current:
                     current = current[part]
                 elif isinstance(current, list) and part.isdigit() and int(part) < len(current):
                     current = current[int(part)]
                 else:
                     raise ValueError('输入引用不存在：' + value['$ref'])
+            if store and isinstance(current, dict) and current.get('storage') == 'tradeai_artifact_v1':
+                current = store.read_artifact(current['artifact_ref'], run_id)['data']
             return copy.deepcopy(current)
-        return {k: resolve(v, context) for k, v in value.items()}
+        return {k: resolve(v, context, store, run_id) for k, v in value.items()}
     if isinstance(value, list):
-        return [resolve(v, context) for v in value]
+        return [resolve(v, context, store, run_id) for v in value]
     return value
 
 
@@ -177,12 +182,14 @@ def router(store):
     @api.post('/workflow-versions/{version_id}/runs', status_code=201)
     def start(version_id: str, body: WorkflowRun):
         version = store.get('workflow_versions', version_id)
-        return store.new_run({**body.model_dump(exclude={'request_key'}), 'kind': 'workflow',
+        return store.new_run({**body.model_dump(exclude={'request_key', 'acknowledge_unknown'}), 'kind': 'workflow',
                               'workflow_version_id': version_id, 'snapshot': {**version['snapshot'], 'workflow': version['graph']}}, body.request_key)
 
     @api.post('/runs/{run_id}/rerun', status_code=201)
     def rerun(run_id: str, body: WorkflowRun):
         previous = store.run(run_id)
+        if previous['usage'].get('unknown_calls') and not body.acknowledge_unknown:
+            raise ValueError('旧任务存在结果不明的请求；重跑可能重复操作或计费，需要明确确认')
         if previous['status'] not in ('succeeded', 'failed', 'cancelled', 'interrupted', 'paused_budget'):
             raise ValueError('请先等待任务结束或取消任务')
         return store.new_run({key: value for key, value in {
@@ -263,7 +270,7 @@ def process_workflow(store, run):
     def execute_node(key, context, parents):
         check()
         node = nodes[key]
-        config = resolve(node.get('config', {}), context)
+        config = resolve(node.get('config', {}), context, store, run['id'])
         kind = node['type']
         if kind == 'input':
             return copy.deepcopy(run['input'])
@@ -282,12 +289,11 @@ def process_workflow(store, run):
         local = {'id': run['id'], 'status': 'running', 'input': config.get('arguments', {}), 'outputs': {},
                  'usage': {'calls': 0, 'cost': 0}, 'snapshot': copy.deepcopy(run['snapshot'])}
         if kind == 'tool':
-            reserve('tool')
             connection_id = local['snapshot']['tools'][config['tool_id']].get('connection_id')
             if connection_id:
                 connection = local['snapshot']['connections'][connection_id]
                 connection['timeout'] = min(connection.get('timeout', 30), max(.1, deadline - time.monotonic()))
-            result = execute(store, local, key, config['tool_id'], local['input'])
+            result = execute(store, local, key, config['tool_id'], local['input'], reserve=reserve)
             if not result['success']:
                 raise ValueError(result['error'])
             return result
@@ -296,7 +302,7 @@ def process_workflow(store, run):
         agent['timeout_seconds'] = min(agent['timeout_seconds'], max(.1, deadline - time.monotonic()))
         local['snapshot']['tools'] = {k: local['snapshot']['tools'][k] for k in agent['tool_ids']}
         local['snapshot']['skills'] = {k: local['snapshot']['skills'][k] for k in agent['skill_ids']}
-        latest = {'prompt_tokens': 0, 'completion_tokens': 0}
+        latest = {name: states[key].get('usage', {}).get(name, 0) for name in ('prompt_tokens', 'completion_tokens')}
 
         def progress(child):
             with lock:
@@ -361,6 +367,11 @@ def process_workflow(store, run):
                     key = futures[future]
                     try:
                         result = future.result()
+                        serialized = json.dumps(result, ensure_ascii=False)
+                        if len(serialized.encode()) > 64000:
+                            artifact = store.artifact(run['id'], key+' · 完整节点结果', result, slot='node:'+key)
+                            result = {'storage':'tradeai_artifact_v1','artifact_ref':artifact['id'],
+                                      'preview':serialized[:4000],'complete_in_context':False}
                         with lock:
                             run['outputs'][key] = result
                             states[key]['status'] = 'completed'

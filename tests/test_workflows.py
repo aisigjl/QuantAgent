@@ -121,14 +121,14 @@ def test_parallel_execution_is_bounded_and_inputs_are_private(tmp_path, monkeypa
     active, maximum = 0, 0
     original = __import__('platform_app.workflows', fromlist=['execute']).execute
 
-    def instrument(store, local, key, tool_id, arguments):
+    def instrument(store, local, key, tool_id, arguments, **kwargs):
         nonlocal active, maximum
         with lock:
             active += 1
             maximum = max(maximum, active)
         arguments['nested'].append(key)
         barrier.wait(timeout=4)  # Fails if execution is merely serial.
-        result = original(store, local, key, tool_id, arguments)
+        result = original(store, local, key, tool_id, arguments, **kwargs)
         with lock:
             active -= 1
         return result
@@ -170,7 +170,7 @@ def test_cancel_during_parallel_work_cannot_be_overwritten(tmp_path, monkeypatch
     _, version = publish(c, parallel_graph(1, tool_id='builtin.echo'))
     run = start(c, version)
 
-    def cancel(*args):
+    def cancel(*args, **kwargs):
         c.post(f'/api/v1/runs/{run["id"]}/cancel')
         return {'success': True, 'data': {}}
     monkeypatch.setattr('platform_app.workflows.execute', cancel)

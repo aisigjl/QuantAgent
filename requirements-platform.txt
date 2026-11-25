@@ -6,3 +6,6 @@ keyring>=25,<26
 PyYAML>=6,<7
 jsonschema>=4.23,<5
 pytest>=8,<10
+
+pandas>=2.2,<4
+numpy>=1.26,<3

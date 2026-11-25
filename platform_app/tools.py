@@ -1,7 +1,11 @@
 """Single audited entry point for all executable capabilities."""
+import json
 from .store import now, uid
 
 BUILTINS = [
+    {'id':'builtin.read_artifact','name':'读取本任务成果片段','kind':'builtin','enabled':True,
+     'description':'读取本次任务已保存大结果的文本片段；不能读取其他任务的成果。',
+     'input_schema':{'type':'object','properties':{'artifact_id':{'type':'string'},'offset':{'type':'integer','minimum':0},'limit':{'type':'integer','minimum':1,'maximum':8000}},'required':['artifact_id'],'additionalProperties':False}},
     {'id': 'builtin.echo', 'name': '输入整理', 'kind': 'builtin', 'enabled': True, 'input_schema': {'type': 'object'}, 'description': '整理输入，验证任务和成果链路'},
 ]
 
@@ -15,7 +19,7 @@ def seed(store):
             store.save('tools', tool, tool['id'])
 
 
-def execute(store, run, node_id, tool_id, arguments):
+def execute(store, run, node_id, tool_id, arguments, reserve=None):
     if tool_id not in run['snapshot']['tools']:
         raise ValueError('工具未获任务授权')
     tool = run['snapshot']['tools'][tool_id]
@@ -23,13 +27,26 @@ def execute(store, run, node_id, tool_id, arguments):
         raise ValueError('工具尚未启用')
     from jsonschema import validate
     validate(arguments, tool.get('input_schema', {'type': 'object'}))
-    call_id = uid()
-    with store.db() as db:
-        db.execute('INSERT INTO calls VALUES (?,?,?,?,?)', (call_id, run['id'], node_id, 'pending', '{}'))
+    from .execution import request_hash, lookup, begin, finish
+    connection = run['snapshot']['connections'].get(tool.get('connection_id'), {})
+    key = request_hash('tool', {'tool': tool, 'connection': {k:v for k,v in connection.items() if k != 'timeout'}}, arguments)
+    cached = lookup(store, run['id'], node_id, key)
+    if cached:
+        store.event(run['id'], 'tool_reused', node_id=node_id, call_id=cached[0])
+        return {k:v for k,v in cached[1].items() if k != 'request_hash'}
+    if reserve:
+        reserve('tool')
+    call_id = begin(store, run['id'], node_id, key, {'kind':'tool','tool_id':tool_id})
     store.event(run['id'], 'tool_started', node_id=node_id, tool_id=tool_id, call_id=call_id)
     try:
         if tool_id == 'builtin.echo':
             data = {'input': arguments, 'message': '内置工具已完成输入整理'}
+        elif tool_id == 'builtin.read_artifact':
+            artifact = store.read_artifact(arguments['artifact_id'], run['id'])
+            text = json.dumps(artifact['data'], ensure_ascii=False)
+            offset, limit = arguments.get('offset', 0), arguments.get('limit', 4000)
+            data = {'content':text[offset:offset+limit], 'total_characters':len(text), 'offset':offset,
+                    'next_offset':offset+limit if offset+limit < len(text) else None}
         elif tool['kind'] == 'financial':
             from .finance.service import execute_financial
             data = execute_financial(store, run, tool_id, arguments)
@@ -44,12 +61,17 @@ def execute(store, run, node_id, tool_id, arguments):
                     raise ValueError('MCP 工具返回执行失败')
         else:
             raise ValueError('不支持的工具类型')
+        serialized = json.dumps(data, ensure_ascii=False)
+        if len(serialized.encode()) > 64000:
+            artifact = store.artifact(run['id'], tool.get('name',tool_id)+' · 完整结果',data,slot='call:'+call_id)
+            data = {'storage':'tradeai_artifact_v1', 'artifact_ref':artifact['id'], 'preview':serialized[:4000], 'bytes':len(serialized.encode()),
+                    'complete_in_context':False, 'note':'完整结果已保存。可在成果档案查看；Agent 需授权读取本任务成果工具才能读取后续片段。'}
         result = {'success': True, 'data': data, 'error': None, 'source': {'tool_id': tool_id, 'version': tool['version'], 'at': now()}}
     except Exception as exc:
         result = {'success': False, 'data': None, 'error': str(exc), 'source': {'tool_id': tool_id, 'at': now()}}
-    import json
-    with store.db() as db:
-        db.execute('UPDATE calls SET status=?,body=? WHERE id=?', ('completed', json.dumps(result, ensure_ascii=False), call_id))
+    # HTTP/MCP failures may have reached a remote service; never retry them automatically.
+    uncertain = not result['success'] and tool['kind'] in ('http', 'mcp')
+    finish(store, call_id, key, result, 'unknown' if uncertain else 'completed')
     store.event(run['id'], 'tool_completed', node_id=node_id, call_id=call_id, success=result['success'])
     return result
 

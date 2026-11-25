@@ -1,3 +1,40 @@
+# TradeAI 本地金融 Agent 平台
+
+当前开发分支采用 React 工作台、FastAPI、SQLite 与独立任务进程。支持配置 Agent、导入 Skill/HTTP/OpenAPI/MCP、可视化流程、金融证据与风险校验、历史策略研究。计划与逐阶段验收见 [交付记录](docs/DELIVERY.md)，完整使用说明见 [平台说明](docs/PLATFORM.md)。
+
+## 安装与启动（macOS / Linux，Python 3.12+，Node 20.19+）
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements-platform.lock.txt
+npm ci --prefix frontend
+npm run build --prefix frontend
+.venv/bin/python -m platform_app --check
+.venv/bin/python -m platform_app
+```
+
+打开 `http://127.0.0.1:8000`。统一入口同时管理服务与独立工作进程，Ctrl+C 停止两者；默认数据库为 `data/platform.sqlite3`。可用 `--db /绝对路径/研究.sqlite3 --port 8001` 指定独立工作空间。`python main.py` 和 `python main.py --web` 也进入新平台，旧 Gradio 暂保留为 `python main.py --legacy-web`，供最终页面验收前兼容使用。
+
+在能力中心配置自己的模型与凭据；密钥写入系统凭据库，价格可配置为每百万输入/输出 token 单价。工作台可以直接发起 Agent 或已发布流程；人工确认、调用记录、费用估算、恢复与成果在“运行与成果”中查看。
+
+“设置与迁移”可选择导入旧 JSON 设置、会话、报告和上传的 Skill。导入不会删除原文件，重复内容不重复创建档案；旧资料明确标为历史未验证，Skill 保持草案。源代码不再提供默认模型密钥；请使用个人配置，曾暴露的旧凭据应由所有者在服务方轮换。
+
+金融功能只作研究与辅助决策，不执行实盘。支持范围、盘后时效、费用和历史数据局限见平台说明。M4/M5 新页面仍待浏览器操作验收，不能把构建通过等同于页面已验收。
+
+## 平台测试
+
+```sh
+.venv/bin/python -m pytest tests/test_platform.py tests/test_platform_model.py tests/test_capabilities.py tests/test_agents.py tests/test_workflows.py tests/test_finance.py tests/test_operations.py -q
+```
+
+测试使用隔离数据库和本地模拟服务，包含真实独立进程中断/恢复与统一启动，不调用付费模型。
+
+---
+
+## 旧版参考资料
+
+以下保留旧版项目介绍。新平台的安装、入口、数据与运行语义以上述说明及 `docs/PLATFORM.md` 为准。
+
 # AI 量化交易分析 Agent
 
 > 基于 ReAct (Reasoning and Acting) 逻辑的智能量化分析系统。

@@ -19,6 +19,7 @@ def schema(properties, required=()):
 STRING = {'type': 'string'}
 IDS = {'type': 'array', 'items': STRING, 'minItems': 1, 'maxItems': 100}
 TOOLS = [
+    ('technical', '历史技术分析', '复用已有技术指标与价格行为模块，读取真实历史证据；不足窗口不输出虚构指标。', schema({'evidence_id': STRING}, ['evidence_id'])),
     ('quotes', '盘后行情证据', '读取免费公开行情并保存原始快照，过期或不支持品种明确返回缺失。', schema({'tickers': IDS}, ['tickers'])),
     ('history', '历史日线证据', '获取过去两年内未复权日线，缺失时不返回演示数据。', schema({'ticker': STRING, 'start': STRING, 'end': STRING}, ['ticker','start','end'])),
     ('news', '公开事件采集', '复用公开财经来源检索，保存原文、来源、发布时间和抓取时间。', schema({'query': STRING, 'tickers': {'type': 'array', 'items': STRING}}, ['query'])),
@@ -55,6 +56,26 @@ def contains_experiment(value, experiment_id):
 
 def execute_financial(store, run, tool_id, args):
     operation = tool_id.split('.', 1)[1]
+    if operation == 'technical':
+        from skills.indicators import calculate_technical_indicators
+        from skills.analyzer import analyze_price_action
+        history = store.get('evidence', args['evidence_id'])
+        if history['kind'] != 'history' or history['quality'] != 'verified':
+            raise ValueError('技术分析需要通过校验的真实历史证据')
+        data = history['normalized']
+        bars = evidence.validate_bars(data['bars'])
+        if len(bars) < 60:
+            raise ValueError('技术分析至少需要 60 条日线，避免用未预热指标作结论')
+        indicators = calculate_technical_indicators(data['ticker'], bars)
+        action = analyze_price_action(data['ticker'], bars)
+        if not indicators['success'] or not action['success']:
+            raise ValueError('技术指标或价格行为计算失败')
+        for name in indicators.get('indicators', {}).get('ma', {}):
+            if int(name.split('_')[-1]) > len(bars):
+                indicators['indicators']['ma'][name] = None
+        return store.save('technical_reports', {'ticker': data['ticker'], 'market_date': bars[-1]['date'],
+            'indicators': indicators['indicators'], 'price_action': action, 'evidence_ids': [history['id']],
+            'run_id': run['id'], 'note': '历史技术描述，不是当前交易指令；不足窗口的均线为 null。', 'created_at': now()})
     if operation == 'quotes':
         return evidence.collect_quotes(store, args['tickers'])
     if operation == 'history':
@@ -126,7 +147,7 @@ def execute_financial(store, run, tool_id, args):
 
 class FinancialRun(BaseModel):
     title: str = Field(default='金融研究', max_length=200)
-    kind: str = Field(pattern=r'^(daily|portfolio|strategy)$')
+    kind: str = Field(pattern=r'^(daily|portfolio|strategy|technical)$')
     account_id: str | None = None
     agent_id: str | None = None
     tickers: list[str] = Field(default_factory=list, max_length=50)
@@ -175,6 +196,12 @@ def make_workflow(store, body):
              'evidence_ids': ref('market.data.evidence_ids'), 'proposals': ref('analyst'), 'analysis': ref('analyst')})
         node('review', 'approval', ['risk'], prompt='核对程序风控结果；继续仅保存方案，不执行交易。具体选择可在金融应用记录。')
         node('output', 'output', ['review'], value=ref('risk.data'))
+    elif body.kind == 'technical':
+        if len(body.tickers) != 1:
+            raise ValueError('技术分析每次选择一个标的')
+        node('history', 'tool', ['input'], tool_id='finance.history', arguments={'ticker':body.tickers[0], 'start':body.start, 'end':body.end})
+        node('technical', 'tool', ['history'], tool_id='finance.technical', arguments={'evidence_id':ref('history.data.evidence_id')})
+        node('output', 'output', ['technical'], value=ref('technical.data'))
     else:
         if len(body.tickers) != 1:
             raise ValueError('策略实验每次选择一个标的')
@@ -243,7 +270,7 @@ def router(store):
 
     @api.get('/records/{kind}')
     def records(kind: str):
-        if kind not in ('financial_events','financial_reports','decisions','experiments','experiment_results','decision_reviews'):
+        if kind not in ('financial_events','financial_reports','decisions','experiments','experiment_results','decision_reviews','technical_reports'):
             raise ValueError('未知金融记录类型')
         return store.list(kind)
 

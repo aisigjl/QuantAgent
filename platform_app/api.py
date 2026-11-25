@@ -25,7 +25,14 @@ class SecretInput(BaseModel):
 def create_app(db_path=None):
     store = Store(db_path)
     seed(store)
-    app = FastAPI(title='TradeAI 本地 Agent 平台', version='0.1.0')
+    @asynccontextmanager
+    async def lifespan(app):
+        from .recovery import worker_lock, mark_interrupted
+        with worker_lock(store, owner='api'):
+            mark_interrupted(store, executor='api')
+            yield
+
+    app = FastAPI(title='TradeAI 本地 Agent 平台', version='0.1.0', lifespan=lifespan)
     app.state.store = store
 
     @app.exception_handler(KeyError)
@@ -51,7 +58,9 @@ def create_app(db_path=None):
         from fastapi.responses import JSONResponse
         host = request.headers.get('host', '').split(':')[0]
         origin = request.headers.get('origin')
-        allowed = {'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:8000', 'http://127.0.0.1:8000'}
+        import os
+        port = os.getenv('TRADEAI_PORT', '8000')
+        allowed = {f'http://localhost:{port}', f'http://127.0.0.1:{port}', 'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:8000', 'http://127.0.0.1:8000'}
         if host not in {'localhost', '127.0.0.1', 'testserver'} or (origin and origin not in allowed):
             return JSONResponse(status_code=403, content={'detail': '只允许本机工作台访问'})
         return await call_next(request)
@@ -70,16 +79,21 @@ def create_app(db_path=None):
 
     @app.post('/api/v1/connections')
     def connection(body: dict):
-        value = {k: body[k] for k in ('name', 'kind', 'base_url', 'credential_ref', 'model', 'timeout', 'auth_type', 'auth_name') if k in body}
+        value = {k: body[k] for k in ('name', 'kind', 'base_url', 'credential_ref', 'model', 'timeout', 'auth_type', 'auth_name', 'pricing') if k in body}
         value['base_url'] = validate_url(value.get('base_url', ''))
         if value.get('kind') not in ('model', 'http', 'mcp'):
             raise ValueError('不支持的连接类型')
         if value.get('auth_type', 'bearer') not in ('bearer', 'header', 'query'):
             raise ValueError('不支持的认证方式')
+        if value.get('auth_type') == 'query' and value['kind'] != 'http':
+            raise ValueError('查询参数认证仅支持 HTTP 连接；模型/MCP 请使用请求头认证')
         if value.get('auth_type') in ('header', 'query'):
             import re
             if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,79}', value.get('auth_name', '')):
                 raise ValueError('认证参数名称非法')
+        if value.get('pricing') is not None:
+            from .pricing import Pricing
+            value['pricing'] = Pricing.model_validate(value['pricing']).model_dump()
         value['timeout'] = min(120, max(1, float(value.get('timeout', 30))))
         return store.save('connections', value, body.get('id'))
 
@@ -140,7 +154,16 @@ def create_app(db_path=None):
 
     @app.get('/api/v1/artifacts')
     def artifacts(run_id: str | None = None):
-        return store.artifacts(run_id)
+        values = store.artifacts(run_id)
+        for item in values:
+            if item.get('slot','final') != 'final' or len(json.dumps(item['data'],ensure_ascii=False).encode()) > 64000:
+                item['data'] = {'preview':json.dumps(item['data'],ensure_ascii=False)[:2000],
+                                'download_url':'/api/v1/artifacts/'+item['id']}
+        return values
+
+    @app.get('/api/v1/artifacts/{artifact_id}')
+    def artifact_detail(artifact_id: str):
+        return store.read_artifact(artifact_id)
 
     @app.get('/api/v1/runs/{run_id}/trace')
     def trace(run_id: str):
@@ -157,6 +180,10 @@ def create_app(db_path=None):
     app.include_router(workflow_router(store))
     from .finance.service import router as finance_router
     app.include_router(finance_router(store))
+    from .recovery import router as recovery_router
+    app.include_router(recovery_router(store))
+    from .migration import router as migration_router
+    app.include_router(migration_router(store))
 
     frontend = Path(__file__).resolve().parent.parent / 'frontend' / 'dist'
     @app.get('/{path:path}')
