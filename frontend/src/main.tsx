@@ -4,6 +4,7 @@ import './style.css';
 import {Capabilities} from './Capabilities';
 import {Agents} from './Agents';
 import {Workflows} from './Workflows';
+import {Finance} from './Finance';
 export type Item = Record<string, any>;
 export async function api(path:string, body?:unknown, method?:string) {
  const r=await fetch('/api/v1'+path,{method:method??(body?'POST':'GET'),headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
@@ -22,7 +23,8 @@ function App(){
  {page==='能力中心'&&<Capabilities/>}
  {page==='Agent 中心'&&<Agents/>}
  {page==='流程工作室'&&<Workflows/>}
- {!['工作台','运行与成果','能力中心','Agent 中心','流程工作室'].includes(page)&&<section className="panel"><h2>即将接入</h2><p>按平台交付阶段开放配置与运行能力。</p></section>}
+ {page==='金融应用'&&<Finance/>}
+ {!['工作台','运行与成果','能力中心','Agent 中心','流程工作室','金融应用'].includes(page)&&<section className="panel"><h2>即将接入</h2><p>按平台交付阶段开放配置与运行能力。</p></section>}
  </main></div>
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);

@@ -33,6 +33,13 @@ def create_app(db_path=None):
         from fastapi.responses import JSONResponse
         return JSONResponse(status_code=404, content={'detail': str(exc)})
 
+    from pydantic import ValidationError
+
+    @app.exception_handler(ValidationError)
+    async def domain_invalid(request, exc):
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=422, content={'detail': str(exc)})
+
     @app.exception_handler(ValueError)
     async def invalid(request, exc):
         from fastapi.responses import JSONResponse
@@ -148,6 +155,8 @@ def create_app(db_path=None):
     app.include_router(agent_router(store))
     from .workflows import router as workflow_router
     app.include_router(workflow_router(store))
+    from .finance.service import router as finance_router
+    app.include_router(finance_router(store))
 
     frontend = Path(__file__).resolve().parent.parent / 'frontend' / 'dist'
     @app.get('/{path:path}')

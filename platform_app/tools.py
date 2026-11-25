@@ -7,7 +7,8 @@ BUILTINS = [
 
 
 def seed(store):
-    for tool in BUILTINS:
+    from .finance.service import BUILTINS as FINANCIAL_BUILTINS
+    for tool in BUILTINS + FINANCIAL_BUILTINS:
         try:
             store.get('tools', tool['id'])
         except KeyError:
@@ -29,6 +30,9 @@ def execute(store, run, node_id, tool_id, arguments):
     try:
         if tool_id == 'builtin.echo':
             data = {'input': arguments, 'message': '内置工具已完成输入整理'}
+        elif tool['kind'] == 'financial':
+            from .finance.service import execute_financial
+            data = execute_financial(store, run, tool_id, arguments)
         elif tool['kind'] == 'http':
             from .capabilities import http_call
             data = http_call(run['snapshot']['connections'][tool['connection_id']], tool, arguments)
