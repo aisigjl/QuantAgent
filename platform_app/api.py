@@ -22,7 +22,7 @@ class SecretInput(BaseModel):
     value: str = Field(min_length=1, max_length=8192)
 
 
-def create_app(db_path=None):
+def create_app(db_path=None, classic=False):
     store = Store(db_path)
     seed(store)
     @asynccontextmanager
@@ -190,15 +190,40 @@ def create_app(db_path=None):
     app.include_router(http_draft_router(store))
 
     frontend = Path(__file__).resolve().parent.parent / 'frontend' / 'dist'
-    @app.get('/{path:path}')
-    def ui(path: str):
+    def studio_file(path: str):
         candidate = (frontend / path).resolve()
         if candidate.is_relative_to(frontend) and candidate.is_file():
             return FileResponse(candidate)
         if path.startswith('api/') or not (frontend / 'index.html').exists():
             raise HTTPException(404)
         return FileResponse(frontend / 'index.html')
+
+    @app.get('/studio')
+    def studio_redirect(request: Request):
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse('/studio/' + ('?' + request.url.query if request.url.query else ''))
+
+    @app.get('/studio/{path:path}')
+    def studio(path: str):
+        return studio_file(path)
+
+    if classic:
+        import gradio as gr
+        from web.app import create_app as create_classic
+        from web.components.styles import CUSTOM_CSS, QuantTerminalTheme
+        blocks = create_classic(platform_url='/studio/?embedded=1')
+        app = gr.mount_gradio_app(app, blocks, path='/', theme=QuantTerminalTheme(), css=CUSTOM_CSS,
+            js="function(){document.documentElement.classList.add('dark');document.body.classList.add('dark');}", ssr_mode=False)
+    else:
+        @app.get('/{path:path}')
+        def ui(path: str):
+            return studio_file(path)
     return app
+
+
+def create_integrated_app():
+    import os
+    return create_app(classic=os.getenv('TRADEAI_UI', 'classic') == 'classic')
 
 
 app = create_app()

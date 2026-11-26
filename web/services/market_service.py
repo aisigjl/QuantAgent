@@ -14,9 +14,9 @@ from pathlib import Path
 from openai import OpenAI
 
 from config.settings import settings
-from web.utils.persistence import _atomic_write, _ensure_data_dir
+from web.utils.persistence import _atomic_write, _ensure_data_dir, get_data_dir, load_settings
 
-CACHE_FILE = Path(__file__).resolve().parent.parent.parent / "data" / "market_cache.json"
+CACHE_FILE = get_data_dir() / "market_cache.json"
 CACHE_TTL_SECONDS = 30 * 60  # 30 minutes
 
 SINA_API = "https://hq.sinajs.cn/list="
@@ -192,7 +192,15 @@ def generate_ai_analysis(market_data: dict) -> dict:
                hot_stock_recommendations: [{ticker, name, reason, risk}],
                risk_warnings: [str]}
     """
-    client = OpenAI(base_url=settings.LLM_BASE_URL, api_key=settings.LLM_API_KEY)
+    saved = load_settings()
+    api_key = saved.get("llm_api_key") or settings.LLM_API_KEY
+    base_url = saved.get("llm_base_url") or settings.LLM_BASE_URL
+    model = saved.get("llm_model") or settings.LLM_MODEL
+    if not api_key:
+        result = _fallback_analysis(market_data)
+        result.setdefault("risk_warnings", []).append("模型凭据尚未配置，当前展示行情与规则摘要。")
+        return result
+    client = OpenAI(base_url=base_url, api_key=api_key)
 
     system_prompt = (
         "你是一位资深A股市场分析师，拥有20年从业经验。"
@@ -205,7 +213,7 @@ def generate_ai_analysis(market_data: dict) -> dict:
 
     try:
         response = client.chat.completions.create(
-            model=settings.LLM_MODEL,
+            model=model,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
@@ -223,11 +231,11 @@ def generate_ai_analysis(market_data: dict) -> dict:
         print(f"[MarketService] LLM 返回非 JSON 格式: {e}")
         return _fallback_analysis(market_data)
     except Exception as e:
-        print(f"[MarketService] LLM 分析失败: {e}")
+        print(f"[MarketService] LLM 分析失败: {type(e).__name__}")
         return _fallback_analysis(market_data)
 
 
-def get_cached_market_analysis(force_refresh: bool = False) -> dict:
+def get_cached_market_analysis(force_refresh: bool = False, cache_only: bool = False) -> dict:
     """
     获取市场分析结果（带缓存）。
 
@@ -247,11 +255,16 @@ def get_cached_market_analysis(force_refresh: bool = False) -> dict:
             if cached_at:
                 cache_time = datetime.fromisoformat(cached_at)
                 age = (datetime.now() - cache_time).total_seconds()
-                if age < CACHE_TTL_SECONDS:
+                if age < CACHE_TTL_SECONDS or cache_only:
                     cached["is_cached"] = True
+                    cached["is_stale"] = age >= CACHE_TTL_SECONDS
                     return cached
         except Exception as e:
             print(f"[MarketService] 读取缓存失败: {e}")
+
+    if cache_only:
+        return {"market_data": {}, "ai_analysis": {"market_summary": "暂无缓存，请点击刷新数据与分析。"},
+                "cached_at": "", "is_cached": True, "cache_missing": True}
 
     market_data = fetch_market_data()
     ai_analysis = generate_ai_analysis(market_data)

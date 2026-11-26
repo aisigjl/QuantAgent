@@ -52,7 +52,8 @@ def test_native_tooling_error_detector_covers_unsupported_tools():
     assert _is_native_tooling_error("No matching tool call found for tool_call_id")
 
 
-def test_streaming_agent_falls_back_to_text_mode_when_tools_are_unsupported():
+def test_streaming_agent_falls_back_to_text_mode_when_tools_are_unsupported(monkeypatch):
+    monkeypatch.setattr(openai, "OpenAI", lambda **kwargs: _FakeClient())
     agent = _CompatAgent()
 
     events = list(agent.chat_stream("你好"))

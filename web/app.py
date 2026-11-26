@@ -18,10 +18,10 @@ from web.pages.settings import build_settings_page
 from web.pages.multi_agent import build_multi_agent_page
 
 
-def create_app() -> gr.Blocks:
+def create_app(platform_url: str | None = None) -> gr.Blocks:
     """创建并配置 Gradio 应用"""
 
-    with gr.Blocks(title="QuantAgent · 量化分析") as app:
+    with gr.Blocks(title="QuantAgent · 量化分析", analytics_enabled=False) as app:
 
         # ---- 全局会话状态 ----
         session_state = gr.State(AgentSession())
@@ -57,6 +57,13 @@ def create_app() -> gr.Blocks:
             with gr.TabItem("配置", id="settings"):
                 build_settings_page(session_state)
 
+            if platform_url:
+                # Add capabilities inside the existing shell; all seven original pages stay intact.
+                from html import escape
+                with gr.TabItem("平台扩展", id="platform"):
+                    gr.HTML('<iframe title="Agent 与流程扩展工作台" src="' + escape(platform_url, quote=True) +
+                            '" loading="lazy" style="width:100%;height:1000px;border:0;border-radius:8px;background:#0D1117"></iframe>')
+
         # ---- 底部声明 ----
         gr.HTML("""
         <div class="app-footer">
@@ -64,7 +71,7 @@ def create_app() -> gr.Blocks:
         </div>
         """)
 
-        # ---- 页面加载事件：仪表盘自动加载市场数据 ----
+        # ---- 页面加载事件：读取仪表盘缓存，主动刷新才请求数据与模型 ----
         app.load(
             fn=dashboard_load_fn,
             outputs=dashboard_outputs,

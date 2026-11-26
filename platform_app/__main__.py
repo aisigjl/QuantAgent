@@ -12,12 +12,14 @@ import time
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def check():
+def check(ui="classic"):
     if sys.version_info < (3,12):
         raise ValueError('需要 Python 3.12 或更新版本')
     if os.name != 'posix':
         raise ValueError('当前本机工作进程锁支持 macOS/Linux')
     versions={name:importlib.metadata.version(name) for name in ('fastapi','uvicorn','pydantic','httpx','keyring','jsonschema','PyYAML','pandas','numpy')}
+    if ui == 'classic':
+        versions.update({name:importlib.metadata.version(name) for name in ('gradio','openai','python-dotenv','plotly','rich','matplotlib','requests')})
     if not (ROOT/'frontend/dist/index.html').is_file():
         raise ValueError('前端尚未构建，请先运行 npm ci --prefix frontend 和 npm run build --prefix frontend')
     return versions
@@ -28,9 +30,10 @@ def main(argv=None):
     parser.add_argument('--port',type=int,default=8000)
     parser.add_argument('--db',default=str(ROOT/'data/platform.sqlite3'))
     parser.add_argument('--check',action='store_true')
+    parser.add_argument('--ui',choices=('classic','studio'),default='classic',help='默认保留原界面；studio 单独显示扩展工作台')
     args=parser.parse_args(argv)
     try:
-        versions=check()
+        versions=check(args.ui)
         if args.check:
             print('运行环境与前端构建可用：'+', '.join(f'{k} {v}' for k,v in versions.items()))
             return 0
@@ -39,13 +42,13 @@ def main(argv=None):
         with socket.socket() as probe:
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             probe.bind(('127.0.0.1',args.port))
-        env={**os.environ,'TRADEAI_DB':str(Path(args.db).resolve()),'TRADEAI_PORT':str(args.port),'PYTHONDONTWRITEBYTECODE':'1'}
+        env={**os.environ,'TRADEAI_DB':str(Path(args.db).resolve()),'TRADEAI_PORT':str(args.port),'TRADEAI_UI':args.ui,'PYTHONDONTWRITEBYTECODE':'1'}
         children=[]
         def stop(signum,frame):
             raise KeyboardInterrupt
         signal.signal(signal.SIGTERM,stop)
         try:
-            api=subprocess.Popen([sys.executable,'-m','uvicorn','platform_app.api:app','--host','127.0.0.1','--port',str(args.port),'--no-access-log'],cwd=ROOT,env=env)
+            api=subprocess.Popen([sys.executable,'-m','uvicorn','platform_app.api:create_integrated_app','--factory','--host','127.0.0.1','--port',str(args.port),'--no-access-log'],cwd=ROOT,env=env)
             children.append(api)
             worker=subprocess.Popen([sys.executable,'-m','platform_app.worker'],cwd=ROOT,env=env)
             children.append(worker)

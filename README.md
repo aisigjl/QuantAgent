@@ -1,6 +1,6 @@
 # TradeAI 本地金融 Agent 平台
 
-当前开发分支采用 React 工作台、FastAPI、SQLite 与独立任务进程。支持配置 Agent、导入 Skill/HTTP/OpenAPI/MCP、可视化流程、金融证据与风险校验、历史策略研究。计划与逐阶段验收见 [交付记录](docs/DELIVERY.md)，完整使用说明见 [平台说明](docs/PLATFORM.md)，逐项完成度见 [计划核查](docs/PLAN2_AUDIT.md)。
+当前默认页面延续 main 的 QuantAgent 深色界面：保留首页、仪表盘、对话、分析、回测、多Agent、配置七个页面；新增能力合并到“平台扩展”页。扩展部分使用 React、FastAPI、SQLite 与独立任务进程。支持配置 Agent、导入 Skill/HTTP/OpenAPI/MCP、可视化流程、金融证据与风险校验、历史策略研究。计划与逐阶段验收见 [交付记录](docs/DELIVERY.md)，完整使用说明见 [平台说明](docs/PLATFORM.md)，逐项完成度见 [计划核查](docs/PLAN2_AUDIT.md)。
 
 ## 安装与启动（macOS / Linux，Python 3.12+，Node 20.19+）
 
@@ -13,7 +13,7 @@ npm run build --prefix frontend
 .venv/bin/python -m platform_app
 ```
 
-打开 `http://127.0.0.1:8000`。统一入口同时管理服务与独立工作进程，Ctrl+C 停止两者；默认数据库为 `data/platform.sqlite3`。可用 `--db /绝对路径/研究.sqlite3 --port 8001` 指定独立工作空间。`python main.py` 和 `python main.py --web` 也进入新平台，旧 Gradio 已停止维护，仅以 `python main.py --legacy-web` 保留冻结兼容入口。
+打开 `http://127.0.0.1:8000`。统一入口同时管理服务与独立工作进程，Ctrl+C 停止两者；默认数据库为 `data/platform.sqlite3`。可用 `--db /绝对路径/研究.sqlite3 --port 8001` 指定独立工作空间。`python main.py` 和 `python main.py --web` 也进入新平台，原 Gradio 界面继续保留和维护；`--legacy-web` 作为 `--web` 的兼容别名。独立查看扩展工作台可访问 `/studio/`，或使用 `python main.py --studio`。
 
 在能力中心配置自己的模型与凭据；密钥写入系统凭据库，价格可配置为每百万输入/输出 token 单价。工作台可以直接发起 Agent 或已发布流程；人工确认、调用记录、费用估算、恢复与成果在“运行与成果”中查看。
 
@@ -24,16 +24,16 @@ npm run build --prefix frontend
 ## 平台测试
 
 ```sh
-.venv/bin/python -m pytest tests/test_platform.py tests/test_platform_model.py tests/test_capabilities.py tests/test_agents.py tests/test_workflows.py tests/test_finance.py tests/test_operations.py tests/test_http_drafts.py tests/test_news_events.py -q
+.venv/bin/python -m pytest tests/test_platform.py tests/test_platform_model.py tests/test_capabilities.py tests/test_agents.py tests/test_workflows.py tests/test_finance.py tests/test_operations.py tests/test_http_drafts.py tests/test_news_events.py tests/test_classic_integration.py tests/test_reliability.py tests/test_llm_compat.py -q
 ```
 
 测试使用隔离数据库和本地模拟服务，包含真实独立进程中断/恢复与统一启动，不调用付费模型。
 
 ---
 
-## 旧版参考资料
+## 原界面功能说明
 
-以下保留旧版项目介绍。新平台的安装、入口、数据与运行语义以上述说明及 `docs/PLATFORM.md` 为准。
+以下保留原界面与功能介绍。新平台的安装、入口、数据与运行语义以上述说明及 `docs/PLATFORM.md` 为准。
 
 # AI 量化交易分析 Agent
 
@@ -289,3 +289,5 @@ python main.py --web    # Web
 ## 新平台（plan2 重构）
 
 React 工作台与 FastAPI 服务正在分阶段交付。安装、启动与验证见 [平台指南](docs/PLATFORM.md)，阶段状态见 [交付记录](docs/DELIVERY.md)。新平台与旧 Gradio 入口独立运行。
+
+原终端交互可使用 `python main.py --interactive`；`--ticker`、`--multi-agent`、`--backtest-only` 等分析命令保留。原 `--web --share` 模式仍使用原 Gradio 分享入口；本次新旧功能合并入口面向本机使用。

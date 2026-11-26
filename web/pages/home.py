@@ -19,7 +19,8 @@ from skills.web_sources import search_financial_web
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-UPLOADED_SKILLS_DIR = PROJECT_ROOT / "data" / "uploaded_skills"
+from web.utils.persistence import get_data_dir
+UPLOADED_SKILLS_DIR = get_data_dir() / "uploaded_skills"
 
 FALLBACK_NEWS = [
     {

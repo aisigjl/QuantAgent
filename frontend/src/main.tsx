@@ -14,6 +14,8 @@ export async function api(path:string, body?:unknown, method?:string) {
 const pages=['工作台','Agent 中心','能力中心','流程工作室','金融应用','运行与成果','设置与迁移'];
 const statuses:Item={queued:'等待执行',running:'执行中',succeeded:'已完成',failed:'失败',cancelled:'已取消',waiting_approval:'等待确认',paused_budget:'预算暂停',interrupted:'执行中断'};
 function Cost({usage}:{usage:Item}){return <div className="usage-summary"><span>模型调用 {usage.model_calls??0} 次</span><span>工具调用 {usage.tool_calls??0} 次</span><span>已记录输入/输出 token：{usage.prompt_tokens??0} / {usage.completion_tokens??0}</span><strong>{usage.cost_status==='no_model_calls'?'未调用模型':usage.cost==null?'费用未知（价格或用量不完整）':`估算 ${usage.cost.toFixed(6)} ${usage.currency??''}`}</strong>{usage.unknown_calls>0&&<span className="error">{usage.unknown_calls} 个请求结果不明，请先核查服务方记录。</span>}</div>}
+const embedded = new URLSearchParams(window.location.search).get('embedded') === '1';
+if(embedded)document.documentElement.classList.add('classic-embedded');
 function App(){
  const detailRef=useRef<HTMLElement>(null);
  const [page,setPage]=useState('工作台'),[runs,setRuns]=useState<Item[]>([]),[artifacts,setArtifacts]=useState<Item[]>([]),[selected,setSelected]=useState<Item|null>(null),[trace,setTrace]=useState<Item|null>(null),[text,setText]=useState('整理今天需要关注的投资问题'),[error,setError]=useState(''),[targets,setTargets]=useState<Item[]>([]),[target,setTarget]=useState('tool:builtin.echo'),[busy,setBusy]=useState(false),[networkError,setNetworkError]=useState('');

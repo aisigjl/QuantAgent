@@ -2,7 +2,7 @@
 
 核查日期：2026-11-26。范围为仓库 `plan2.md`，不以 `plannext.md` 扩大或替换主线。
 
-本表区分代码/自动验证与用户界面验收。M1—M3 已完成前期 Firefox 验收；2026-11-26 补齐 M4/M5 页面操作，并修复任务详情定位和技术分析币种展示问题。新平台为维护入口，旧 Gradio 停止维护，兼容命令保留。逐项证据见本表及 `BROWSER_ACCEPTANCE.md`。
+本表区分代码/自动验证与用户界面验收。M1—M3 已完成前期 Firefox 验收；2026-11-26 补齐 M4/M5 页面操作，并修复任务详情定位和技术分析币种展示问题。按最新用户要求，原 QuantAgent 界面继续维护并作为默认入口，新增能力嵌入“平台扩展”。逐项证据见本表及 `BROWSER_ACCEPTANCE.md`。
 
 | plan2 要求 | 当前实现与可复查证据 | 核查结果 |
 |---|---|---|
@@ -28,7 +28,7 @@
 | 程序风控/成交规则，T+1/单位/费用/可卖数量不能被模型覆盖 | `finance/rules.py`、`strategy.py`；10万/30万/50万场景、扣费后仓位、不可卖、资金不足、涨跌停测试 | 已验证；明确范围外品种拒绝 |
 | 旧 JSON 与 Skill 一次性导入，旧报告不冒充新证据 | `migration.py` 内容指纹、原文件保留、凭据可迁入钥匙串、历史未验证标签、未启用 Skill | 测试通过；页面专用历史资料导入及重复跳过通过 |
 | 安装/启动/恢复/成本展示 | 锁定依赖、新环境 pip check/测试、npm ci/build、双进程启动退出、冻结价格/多币种/未知费用 | 自动、进程与费用/恢复页面通过 |
-| 新平台覆盖旧核心场景后停止维护旧界面 | 旧技术指标/价格行为已有真实证据适配；新入口为默认，旧入口 `--legacy-web` | 页面验收完成；旧界面已标为停止维护 |
+| 按用户最新要求保留原界面，并合并新增能力 | 旧技术指标/价格行为已有真实证据适配；新入口为默认，旧入口 `--legacy-web` | 原七个页面完整保留，已验证新增任务可在原界面内执行 |
 | 默认本机、免费资料优先、模型费用单列；不扩展多用户/循环/自动实盘 | 本机访问限制、固定公共数据采集、人工确认与研究记录，无券商下单入口 | 代码核查通过 |
 
 ## 最终状态与范围
@@ -43,3 +43,5 @@
 .venv/bin/python -m pytest tests/test_platform.py tests/test_platform_model.py tests/test_capabilities.py tests/test_agents.py tests/test_workflows.py tests/test_finance.py tests/test_operations.py tests/test_http_drafts.py tests/test_news_events.py -q
 npm run build --prefix frontend
 ```
+
+最新界面合并说明及核对结果见 `CLASSIC_INTEGRATION.md`；用户明确要求优先保留 main 原界面，该指示覆盖早期切换/退役安排。

@@ -202,10 +202,10 @@ def test_launcher_starts_and_stops_both_processes(tmp_path):
         probe.bind(('127.0.0.1',0));port=probe.getsockname()[1]
     db=tmp_path/'launch.db'
     proc=subprocess.Popen([sys.executable,'main.py','--web','--db',str(db),'--port',str(port)],
-        env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'},stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','QUANTAGENT_DATA_DIR':str(tmp_path/'classic-data'),'LLM_API_KEY':''},stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     client=httpx.Client(base_url=f'http://127.0.0.1:{port}',timeout=1)
     try:
-        deadline=time.monotonic()+12
+        deadline=time.monotonic()+30
         while True:
             assert proc.poll() is None
             try:
@@ -231,9 +231,9 @@ def test_launcher_starts_and_stops_both_processes(tmp_path):
     with worker_lock(store,owner='api'):pass
     # Recently closed HTTP connections must not prevent immediate reuse of the same port.
     restarted=subprocess.Popen([sys.executable,'main.py','--web','--db',str(db),'--port',str(port)],
-        env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'},stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','QUANTAGENT_DATA_DIR':str(tmp_path/'classic-data'),'LLM_API_KEY':''},stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     try:
-        deadline=time.monotonic()+12
+        deadline=time.monotonic()+30
         with httpx.Client(base_url=f'http://127.0.0.1:{port}',timeout=1) as retry_client:
             while True:
                 assert restarted.poll() is None

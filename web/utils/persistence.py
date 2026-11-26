@@ -20,7 +20,7 @@ from typing import Any
 
 # 数据目录
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-DATA_DIR = PROJECT_ROOT / "data"
+DATA_DIR = Path(os.getenv("QUANTAGENT_DATA_DIR", PROJECT_ROOT / "data"))
 
 
 def _ensure_data_dir() -> None:

@@ -1,6 +1,6 @@
 # 本地金融 Agent 平台
 
-新平台是默认入口。macOS/Linux，Python 3.12+，Node.js 20.19+。
+默认页面沿用原 QuantAgent 界面，新增平台能力从“平台扩展”进入。macOS/Linux，Python 3.12+，Node.js 20.19+。
 
 ```sh
 python3.12 -m venv .venv
@@ -23,7 +23,7 @@ cd ..
 
 任务使用 `POST /api/v1/runs` 发起；GET 不执行任务；request_key 在本地数据库内去重。SSE 接口支持 Last-Event-ID 与 after 游标。工具调用和成果持久化，版本记录不可原地修改。
 
-`python main.py` / `python main.py --web` 默认进入新平台。旧版已停止维护，`python main.py --legacy-web` 仅保留冻结兼容入口。
+`python main.py` / `python main.py --web` 默认进入原界面与扩展功能的合并页面。`--legacy-web` 保留为兼容别名；`--studio` 或 `python -m platform_app --ui studio` 可独立进入扩展工作台。原界面继续维护。
 
 ## M2 能力接入
 
@@ -85,7 +85,7 @@ API：`GET/POST /api/v1/agents` 管理版本；`POST /api/v1/agents/{id}/runs` �
 
 技术分析通过 `finance.technical` 适配已有 `skills.indicators` 与 `skills.analyzer` 模块，只接受经校验的真实历史快照，至少 60 条日线。不足长窗口的均线返回空值，不用零值冒充有效指标。金融应用可直接发起历史技术分析。
 
-M4/M5 页面交互已于 2026-11-26 在 Firefox 完成验收。新工作台为维护入口，旧 Gradio 停止维护，仅保留冻结兼容入口。具体操作证据见 `BROWSER_ACCEPTANCE.md`。
+M4/M5 页面交互已于 2026-11-26 在 Firefox 完成验收。按用户最新要求，原 Gradio 界面继续作为默认维护入口，新能力整合为平台扩展。具体操作证据见 `BROWSER_ACCEPTANCE.md`。
 
 ## 主线核查补齐
 
@@ -96,3 +96,13 @@ AI 文档草案支持 `format:http`。完成后在能力中心选择该草案，
 MCP 使用真正的流式读取，收到匹配请求 ID 的事件后立即返回，不等待连接关闭；支持多行 SSE，并限制响应大小与连接总时限。运行详情使用 EventSource，保存事件游标，断线按 Last-Event-ID/after 续读，并保留低频读取兜底；所有读取都不会触发新的模型调用。
 
 内置工具定义升级会追加新版本，保留旧版本和已排队快照，避免旧数据库仍使用过期输入定义。参数校验错误不回显整份输入。启动器支持服务停止后立即复用原端口。
+
+## 原界面与扩展功能合并（2026-11-26）
+
+以本地/upstream main 的 `1ef0be4` 为原界面基线。根路径 `/` 挂载原 QuantAgent 页面，七个原标签、页面实现和 CSS 保留，增加“平台扩展”标签。在同一个本机服务中保留 `/api/v1`，扩展前端移到 `/studio/`；嵌入模式采用原终端的深色/绿色配色和横向导航。
+
+旧功能继续读取原 `data` 目录中的设置、会话和资料，新功能继续使用已有 SQLite。保留按需导入入口，启动时不覆盖原数据。验收可通过 `QUANTAGENT_DATA_DIR` 指定独立旧界面数据目录；正常使用无需设置。原主页、对话、分析、回测、多Agent、配置的入口和回调都保留。
+
+仪表盘打开时只读取缓存，过期缓存明确标识；点击“刷新数据与分析（调用模型）”才主动刷新和分析。未配置模型凭据时展示行情与规则摘要，不恢复源码中的默认密钥。
+
+本节按用户最新指示替代此前“停止维护旧界面”的决定。历史交付记录保留作过程说明，当前界面策略以本节为准。
