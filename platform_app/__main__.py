@@ -45,7 +45,7 @@ def main(argv=None):
             raise KeyboardInterrupt
         signal.signal(signal.SIGTERM,stop)
         try:
-            api=subprocess.Popen([sys.executable,'-m','uvicorn','platform_app.api:app','--host','127.0.0.1','--port',str(args.port)],cwd=ROOT,env=env)
+            api=subprocess.Popen([sys.executable,'-m','uvicorn','platform_app.api:app','--host','127.0.0.1','--port',str(args.port),'--no-access-log'],cwd=ROOT,env=env)
             children.append(api)
             worker=subprocess.Popen([sys.executable,'-m','platform_app.worker'],cwd=ROOT,env=env)
             children.append(worker)

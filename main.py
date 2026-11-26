@@ -33,6 +33,7 @@ from pathlib import Path
 # The new platform is the default web entry; legacy CLI analysis remains explicit.
 if __name__ == "__main__":
     if "--legacy-web" in sys.argv:
+        print("旧 Gradio 界面已停止维护，仅保留兼容入口；请优先使用新的 TradeAI 工作台。", file=sys.stderr)
         sys.argv[sys.argv.index("--legacy-web")] = "--web"
     elif len(sys.argv) == 1 or "--web" in sys.argv:
         from platform_app.__main__ import main as platform_main

@@ -23,7 +23,7 @@ cd ..
 
 任务使用 `POST /api/v1/runs` 发起；GET 不执行任务；request_key 在本地数据库内去重。SSE 接口支持 Last-Event-ID 与 after 游标。工具调用和成果持久化，版本记录不可原地修改。
 
-`python main.py` / `python main.py --web` 默认进入新平台。旧版仍可使用 `python main.py --legacy-web`；页面整体验收通过前保留兼容入口。
+`python main.py` / `python main.py --web` 默认进入新平台。旧版已停止维护，`python main.py --legacy-web` 仅保留冻结兼容入口。
 
 ## M2 能力接入
 
@@ -85,7 +85,7 @@ API：`GET/POST /api/v1/agents` 管理版本；`POST /api/v1/agents/{id}/runs` �
 
 技术分析通过 `finance.technical` 适配已有 `skills.indicators` 与 `skills.analyzer` 模块，只接受经校验的真实历史快照，至少 60 条日线。不足长窗口的均线返回空值，不用零值冒充有效指标。金融应用可直接发起历史技术分析。
 
-验收仍待补：M4/M5 页面交互与最终旧入口切换。Firefox 当前返回 `cgWindowNotFound`，因此此项尚不能标为完成，旧 Gradio 继续保留兼容入口。
+M4/M5 页面交互已于 2026-11-26 在 Firefox 完成验收。新工作台为维护入口，旧 Gradio 停止维护，仅保留冻结兼容入口。具体操作证据见 `BROWSER_ACCEPTANCE.md`。
 
 ## 主线核查补齐
 

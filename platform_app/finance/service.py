@@ -72,12 +72,14 @@ def execute_financial(store, run, tool_id, args):
             raise ValueError('技术分析至少需要 60 条日线，避免用未预热指标作结论')
         indicators = calculate_technical_indicators(data['ticker'], bars)
         action = analyze_price_action(data['ticker'], bars)
+        import re
+        action['summary'] = re.sub(r'\$(\d+(?:\.\d+)?)', r'\1 元', action.get('summary', '')).replace('当前价格', '历史收盘价')
         if not indicators['success'] or not action['success']:
             raise ValueError('技术指标或价格行为计算失败')
         for name in indicators.get('indicators', {}).get('ma', {}):
             if int(name.split('_')[-1]) > len(bars):
                 indicators['indicators']['ma'][name] = None
-        return store.save('technical_reports', {'ticker': data['ticker'], 'market_date': bars[-1]['date'],
+        return store.save('technical_reports', {'ticker': data['ticker'], 'currency':'CNY', 'market_date': bars[-1]['date'],
             'indicators': indicators['indicators'], 'price_action': action, 'evidence_ids': [history['id']],
             'run_id': run['id'], 'note': '历史技术描述，不是当前交易指令；不足窗口的均线为 null。', 'created_at': now()})
     if operation == 'quotes':

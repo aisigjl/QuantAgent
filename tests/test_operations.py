@@ -291,6 +291,9 @@ def test_legacy_technical_modules_are_adapted_to_evidence(tmp_path):
     assert report['indicators']['ma']['ma_200'] is None
     assert report['indicators']['ma']['ma_20']>10
     assert report['price_action']['success']
+    assert report['currency']=='CNY'
+    assert '$' not in report['price_action']['summary']
+    assert '历史收盘价' in report['price_action']['summary']
     assert report['evidence_ids']==[item['id']]
     assert store.list('technical_reports')[0]['id']==report['id']
 

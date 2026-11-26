@@ -84,5 +84,5 @@ def router(store):
         except ValueError:
             active = True
         return {'worker_active':active,'database':str(Path(store.path).resolve()),'recovery_policy':'completed_only',
-                'legacy_ui':'compatibility_only_pending_final_acceptance'}
+                'legacy_ui':'retired_compatibility_entry'}
     return api
