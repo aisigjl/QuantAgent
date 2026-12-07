@@ -48,6 +48,9 @@ class BacktestResult(BaseModel):
     win_rate_pct: float
     total_trades: int
     trades: list[Trade] = Field(default_factory=list)
+    equity_dates: list[str] = Field(default_factory=list)
+    equity_values: list[float] = Field(default_factory=list)
+    drawdowns_pct: list[float] = Field(default_factory=list)
 
 
 # ============================================================
@@ -62,6 +65,8 @@ class SimpleMACrossoverStrategy:
     """
 
     def __init__(self, short_window: int = 5, long_window: int = 20):
+        if not 0 < short_window < long_window:
+            raise ValueError("均线窗口必须满足 0 < short < long")
         self.short_window = short_window
         self.long_window = long_window
 
@@ -69,8 +74,8 @@ class SimpleMACrossoverStrategy:
         """在 DataFrame 上生成信号列"""
         df = df.copy()
         close = df["close"].values
-        short_ma = pd.Series(close).rolling(self.short_window).mean()
-        long_ma = pd.Series(close).rolling(self.long_window).mean()
+        short_ma = pd.Series(close, index=df.index).rolling(self.short_window).mean()
+        long_ma = pd.Series(close, index=df.index).rolling(self.long_window).mean()
 
         df["short_ma"] = short_ma.round(4)
         df["long_ma"] = long_ma.round(4)
@@ -103,9 +108,15 @@ class Backtester:
     def __init__(
         self,
         initial_capital: float = 100_000.0,
-        commission_rate: float = 0.0003,  # 万分之三（A股印花税+佣金）
+        commission_rate: float = 0.0003,  # 简化佣金，不包含市场特有税费
         slippage: float = 0.001,           # 千分之一滑点
     ):
+        if not np.isfinite(initial_capital) or initial_capital <= 0:
+            raise ValueError("初始资金必须为正有限数")
+        if not np.isfinite(commission_rate) or not 0 <= commission_rate < 1:
+            raise ValueError("佣金率必须在 [0, 1) 内")
+        if not np.isfinite(slippage) or not 0 <= slippage < 1:
+            raise ValueError("滑点必须在 [0, 1) 内")
         self.initial_capital = initial_capital
         self.commission_rate = commission_rate
         self.slippage = slippage
@@ -131,19 +142,32 @@ class Backtester:
         # ---------- 数据准备 ----------
         df = pd.DataFrame(data_json)
 
-        if "close" not in df.columns:
-            raise ValueError("数据中缺少 'close' 列")
-
-        if isinstance(signals, pd.DataFrame) and "signal" in signals.columns:
-            sig_array = signals["signal"].values
+        if df.empty or not {"open", "close"}.issubset(df.columns):
+            raise ValueError("回测需要非空数据及 open/close 列")
+        for column in ("open", "close"):
+            values = pd.to_numeric(df[column], errors="coerce").to_numpy(dtype=float)
+            if not np.isfinite(values).all() or (values <= 0).any():
+                raise ValueError(f"{column} 必须全部为正有限数")
+            df[column] = values
+        if "date" in df.columns:
+            parsed = pd.to_datetime(df["date"], errors="coerce")
+            if parsed.isna().any() or parsed.duplicated().any() or not parsed.is_monotonic_increasing:
+                raise ValueError("行情日期必须有效、唯一且升序")
+        if isinstance(signals, pd.DataFrame):
+            if "signal" not in signals.columns:
+                raise ValueError("信号表缺少 signal 列")
+            if not signals.index.equals(df.index):
+                raise ValueError("信号索引必须与行情一致")
+            if "date" in signals.columns and "date" in df.columns:
+                if not signals["date"].equals(df["date"]):
+                    raise ValueError("信号日期必须与行情一致")
+            sig_array = signals["signal"].to_numpy()
         else:
-            sig_array = np.array(signals)
-
-        # 信号长度需与 K 线数匹配
-        if len(sig_array) != len(df):
-            min_len = min(len(sig_array), len(df))
-            df = df.iloc[:min_len]
-            sig_array = sig_array[:min_len]
+            sig_array = np.asarray(signals)
+        if sig_array.ndim != 1 or len(sig_array) != len(df):
+            raise ValueError("信号必须为与行情等长的一维序列")
+        if not np.isin(sig_array, [-1, 0, 1]).all():
+            raise ValueError("信号仅支持 -1、0、1")
 
         # ---------- 模拟交易 ----------
         cash = self.initial_capital
@@ -155,14 +179,15 @@ class Backtester:
         dates = df["date"].values if "date" in df.columns else df.index.astype(str)
 
         for i in range(len(sig_array)):
-            signal = int(sig_array[i])
+            signal = int(sig_array[i - 1]) if i > 0 else 0
+            open_price = float(df["open"].iloc[i])
             price = float(closes[i])
             date_str = str(dates[i])
 
             if signal == 1 and position == 0:
                 # ---- 买入 ----
-                exec_price = price * (1 + self.slippage)
-                max_shares = int(cash / exec_price)
+                exec_price = open_price * (1 + self.slippage)
+                max_shares = int(cash / (exec_price * (1 + self.commission_rate)))
                 if max_shares > 0:
                     cost = max_shares * exec_price
                     commission = cost * self.commission_rate
@@ -183,7 +208,7 @@ class Backtester:
 
             elif signal == -1 and position > 0:
                 # ---- 卖出 ----
-                exec_price = price * (1 - self.slippage)
+                exec_price = open_price * (1 - self.slippage)
                 revenue = position * exec_price
                 commission = revenue * self.commission_rate
                 total_revenue = revenue - commission
@@ -222,6 +247,9 @@ class Backtester:
             ))
             position = 0
 
+        # 期末清算费用与逐日账本使用同一口径。
+        portfolio_values[-1] = round(cash, 2)
+
         # ---------- 绩效计算 ----------
         final_value = round(cash, 2)
         total_return_pct = round((final_value - self.initial_capital) / self.initial_capital * 100, 2)
@@ -236,13 +264,14 @@ class Backtester:
             annualized_return = 0.0
 
         # 最大回撤
-        peak = np.maximum.accumulate(portfolio_values)
-        drawdowns = (np.array(portfolio_values) - peak) / peak
+        equity = np.asarray([self.initial_capital] + portfolio_values, dtype=float)
+        peak = np.maximum.accumulate(equity)
+        drawdowns = ((equity - peak) / peak)[1:]
         max_drawdown = float(np.min(drawdowns)) * 100 if len(drawdowns) > 0 else 0.0
 
         # 夏普比率（简化版，假设无风险利率为 0）
         if len(portfolio_values) >= 2:
-            daily_returns = np.diff(portfolio_values) / portfolio_values[:-1]
+            daily_returns = np.diff(equity) / equity[:-1]
             mean_daily = np.mean(daily_returns)
             std_daily = np.std(daily_returns)
             sharpe = round((mean_daily / std_daily * np.sqrt(252)), 2) if std_daily > 0 else 0.0
@@ -272,6 +301,9 @@ class Backtester:
             win_rate_pct=win_rate,
             total_trades=len(self.trades),
             trades=self.trades,
+            equity_dates=[str(d) for d in dates],
+            equity_values=portfolio_values,
+            drawdowns_pct=[round(float(d) * 100, 2) for d in drawdowns],
         )
 
     def print_report(self, result: BacktestResult) -> None:

@@ -144,11 +144,18 @@ def compute_bollinger_series(df: pd.DataFrame, period: int = 20, std_multiplier:
 def convert_backtest_to_plot_data(result) -> dict:
     """
     将 BacktestResult 转为绘图所需数据。
-    回测引擎返回的是最终指标，这里基于交易记录重算权益曲线。
+    优先使用回测引擎的逐日权益账本，旧结果回退到成交记录。
 
     Returns:
         dict with: dates, equity_values, drawdowns
     """
+    if getattr(result, "equity_dates", None):
+        return {
+            "dates": list(result.equity_dates),
+            "equity_values": list(result.equity_values),
+            "drawdowns": list(result.drawdowns_pct),
+        }
+    # 兼容旧版持久化结果；旧结果只有成交日数据，无法还原逐日权益。
     trades = result.trades
     if not trades:
         return {"dates": [], "equity_values": [], "drawdowns": []}

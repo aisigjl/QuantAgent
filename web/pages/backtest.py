@@ -26,7 +26,7 @@ def build_backtest_page(session_state: gr.State) -> None:
     with gr.Row():
         ticker_input = gr.Textbox(
             label="股票代码",
-            value="AAPL",
+            value="000008",
             scale=2,
         )
         start_date = gr.DateTime(
@@ -122,6 +122,10 @@ def build_backtest_page(session_state: gr.State) -> None:
                 f'<div style="color:red;">{err}</div>',
                 _empty_plot(), "", None, err,
             )
+
+        if raw.get("_demo") or raw.get("metadata", {}).get("is_demo"):
+            err = "❌ 真实行情不可用：演示数据不能用于策略绩效评估"
+            return f'<div style="color:red;">{err}</div>', _empty_plot(), "", None, err
 
         df = pd.DataFrame(raw["data"])
 

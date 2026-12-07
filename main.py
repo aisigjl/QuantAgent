@@ -2,21 +2,26 @@
 """
 AI 炒股与历史数据分析 Agent — 项目入口
 ==========================================
-提供两种运行模式：
-  1. 交互模式: python main.py
-  2. 单次分析模式: python main.py --ticker AAPL --months 3
+提供三种运行模式：
+  1. 交互模式:       python main.py
+  2. 单次分析模式:   python main.py --ticker AAPL --months 3
+  3. 多智能体流水线: python main.py --ticker NVDA --multi-agent --event "美联储降息"
 
 使用方法:
   # 交互式对话
   python main.py
 
-  # 单次分析
+  # 单次分析（通用 Agent）
   python main.py --ticker AAPL --months 3
   python main.py --ticker 600519.SS --months 6
   python main.py --ticker TSLA --start 2024-01-01 --end 2024-06-30
 
   # 仅回测（不调用 LLM）
   python main.py --ticker AAPL --backtest-only
+
+  # 多智能体流水线 (Chief → News + Tech → 综合决策)
+  python main.py --ticker NVDA --multi-agent --event "美联储降息50bp"
+  python main.py --ticker 600519.SS --multi-agent
 """
 
 import argparse
@@ -368,6 +373,8 @@ def parse_args():
     parser.add_argument("--end", type=str, help="结束日期 YYYY-MM-DD")
     parser.add_argument("--interval", type=str, default="1d", help="K线周期（默认 1d）")
     parser.add_argument("--backtest-only", action="store_true", help="仅运行回测，不调用 LLM")
+    parser.add_argument("--multi-agent", action="store_true", help="启用多智能体流水线 (ChiefStrategist)")
+    parser.add_argument("--event", type=str, help="多智能体模式下的事件描述（如 '美联储降息50bp'）")
     parser.add_argument("--verbose", "-v", action="store_true", default=True, help="详细输出")
     parser.add_argument("--web", action="store_true", help="启动 Gradio Web 可视化界面")
     parser.add_argument("--port", type=int, default=7860, help="Web 服务端口（默认 7860）")
@@ -387,6 +394,25 @@ def main():
         console.print("[cyan]🌐 启动 Gradio Web 界面...[/cyan]")
         from web.app import launch
         launch(port=args.port, share=args.share)
+        return
+
+    # ---- 多智能体流水线模式 ----
+    if args.multi_agent and args.ticker:
+        console.print(f"[cyan]🚀 启动多智能体分析流水线[/cyan]")
+        console.print(f"   标的: {args.ticker.upper()}")
+        if args.event:
+            console.print(f"   事件: {args.event}")
+
+        from agent.skill_registry import SkillRegistry
+        from agent.chief_strategist import ChiefStrategist
+
+        registry = SkillRegistry()
+        chief = ChiefStrategist(registry)
+        report = chief.analyze(
+            ticker=args.ticker.upper(),
+            event=args.event,
+        )
+        console.print(report)
         return
 
     # 如果没有指定 ticker，进入交互模式

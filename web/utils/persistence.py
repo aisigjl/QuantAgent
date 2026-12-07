@@ -12,6 +12,7 @@
 import json
 import os
 import tempfile
+import uuid
 from pathlib import Path
 from datetime import datetime
 from typing import Any
@@ -152,6 +153,229 @@ def load_chat_history() -> list[dict]:
         print(f"[Persistence] 加载对话历史失败: {e}")
 
     return []
+
+
+# ============================================================
+# 多轮对话会话管理
+# ============================================================
+
+CHAT_SESSIONS_FILE = DATA_DIR / "chat_sessions.json"
+MAX_CHAT_SESSIONS = 100
+
+
+def _normalize_chat_messages(messages: list[dict]) -> list[dict]:
+    """Keep only chatbot-compatible user/assistant messages."""
+    clean = []
+    for msg in messages or []:
+        role = msg.get("role")
+        content = str(msg.get("content", ""))
+        if role in {"user", "assistant"} and content:
+            clean.append({"role": role, "content": content})
+    return clean[-MAX_CHAT_MESSAGES:]
+
+
+def _chat_title(messages: list[dict], fallback: str = "新对话") -> str:
+    for msg in messages:
+        if msg.get("role") == "user" and msg.get("content"):
+            title = str(msg["content"]).strip().replace("\n", " ")
+            return title[:28] + ("..." if len(title) > 28 else "")
+    return fallback
+
+
+def _load_chat_sessions_payload() -> dict:
+    try:
+        if CHAT_SESSIONS_FILE.exists():
+            with open(CHAT_SESSIONS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                data.setdefault("sessions", [])
+                return data
+    except Exception as e:
+        print(f"[Persistence] 加载多对话历史失败: {e}")
+    return {"sessions": [], "current_id": ""}
+
+
+def _save_chat_sessions_payload(payload: dict) -> bool:
+    try:
+        sessions = payload.get("sessions", [])
+        sessions = sorted(sessions, key=lambda s: s.get("updated_at", ""), reverse=True)
+        payload["sessions"] = sessions[:MAX_CHAT_SESSIONS]
+        payload["updated_at"] = datetime.now().isoformat(timespec="seconds")
+        _atomic_write(CHAT_SESSIONS_FILE, payload)
+        return True
+    except Exception as e:
+        print(f"[Persistence] 保存多对话历史失败: {e}")
+        return False
+
+
+def create_chat_session(title: str = "新对话", messages: list[dict] | None = None) -> dict:
+    """Create a new persisted chat session and mark it current."""
+    now = datetime.now().isoformat(timespec="seconds")
+    session = {
+        "id": uuid.uuid4().hex[:12],
+        "title": title or "新对话",
+        "messages": _normalize_chat_messages(messages or []),
+        "created_at": now,
+        "updated_at": now,
+    }
+    payload = _load_chat_sessions_payload()
+    payload["sessions"].insert(0, session)
+    payload["current_id"] = session["id"]
+    _save_chat_sessions_payload(payload)
+    return session
+
+
+def save_chat_session(session_id: str, messages: list[dict], title: str | None = None) -> dict:
+    """Upsert a chat session."""
+    payload = _load_chat_sessions_payload()
+    now = datetime.now().isoformat(timespec="seconds")
+    clean = _normalize_chat_messages(messages)
+    target = None
+    for item in payload["sessions"]:
+        if item.get("id") == session_id:
+            target = item
+            break
+
+    if target is None:
+        target = {
+            "id": session_id or uuid.uuid4().hex[:12],
+            "created_at": now,
+        }
+        payload["sessions"].insert(0, target)
+
+    target["messages"] = clean
+    target["title"] = title or target.get("title") or _chat_title(clean)
+    if target["title"] == "新对话" and clean:
+        target["title"] = _chat_title(clean)
+    target["updated_at"] = now
+    payload["current_id"] = target["id"]
+    _save_chat_sessions_payload(payload)
+    return target
+
+
+def list_chat_sessions() -> list[dict]:
+    payload = _load_chat_sessions_payload()
+    return sorted(payload.get("sessions", []), key=lambda s: s.get("updated_at", ""), reverse=True)
+
+
+def load_chat_session(session_id: str | None = None) -> dict:
+    """Load a session by id. If id is omitted, load current/latest."""
+    payload = _load_chat_sessions_payload()
+    sessions = list_chat_sessions()
+    if not sessions:
+        legacy = load_chat_history()
+        if legacy:
+            return create_chat_session(_chat_title(legacy), legacy)
+        return create_chat_session()
+
+    wanted = session_id or payload.get("current_id")
+    for item in sessions:
+        if item.get("id") == wanted:
+            return item
+    return sessions[0]
+
+
+def delete_chat_session(session_id: str) -> dict:
+    """Delete a chat session and return the next current session."""
+    payload = _load_chat_sessions_payload()
+    payload["sessions"] = [s for s in payload.get("sessions", []) if s.get("id") != session_id]
+    if payload["sessions"]:
+        payload["sessions"] = sorted(payload["sessions"], key=lambda s: s.get("updated_at", ""), reverse=True)
+        payload["current_id"] = payload["sessions"][0]["id"]
+    else:
+        payload["current_id"] = ""
+    _save_chat_sessions_payload(payload)
+    return load_chat_session(payload.get("current_id") or None)
+
+
+# ============================================================
+# 决策信号持久化
+# ============================================================
+
+SIGNALS_FILE = DATA_DIR / "decision_signals.json"
+MAX_SIGNALS = 100
+
+
+def save_decision_signal(signal_dict: dict) -> bool:
+    """
+    保存一条决策信号，追加到 data/decision_signals.json。
+    最多保留 MAX_SIGNALS 条。
+
+    Args:
+        signal_dict: 包含 id, ticker, signal, confidence, reasons,
+                     warnings, current_price, created_at, source 等字段
+
+    Returns:
+        bool: 是否保存成功
+    """
+    try:
+        signals = load_decision_signals()
+        signals.append(signal_dict)
+        # 只保留最近的 N 条
+        if len(signals) > MAX_SIGNALS:
+            signals = signals[-MAX_SIGNALS:]
+        _atomic_write(SIGNALS_FILE, signals)
+        return True
+    except Exception as e:
+        print(f"[Persistence] 保存决策信号失败: {e}")
+        return False
+
+
+def load_decision_signals() -> list[dict]:
+    """
+    加载所有决策信号。
+
+    Returns:
+        list[dict]: 信号列表，文件不存在时返回空列表
+    """
+    try:
+        if SIGNALS_FILE.exists():
+            with open(SIGNALS_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+    except Exception as e:
+        print(f"[Persistence] 加载决策信号失败: {e}")
+    return []
+
+
+def delete_all_signals() -> bool:
+    """
+    清空所有决策信号。
+
+    Returns:
+        bool: 是否成功
+    """
+    try:
+        _atomic_write(SIGNALS_FILE, [])
+        return True
+    except Exception as e:
+        print(f"[Persistence] 清空决策信号失败: {e}")
+        return False
+
+
+def update_signal_outcome(signal_id: str, outcome: str, note: str = "") -> bool:
+    """
+    更新某条信号的事后评估结果。
+
+    Args:
+        signal_id: 信号 ID
+        outcome:   结果 ("correct" / "incorrect" / "partial")
+        note:      备注
+
+    Returns:
+        bool: 是否成功
+    """
+    try:
+        signals = load_decision_signals()
+        for s in signals:
+            if s.get("id") == signal_id:
+                s["outcome"] = outcome
+                s["outcome_note"] = note
+                break
+        _atomic_write(SIGNALS_FILE, signals)
+        return True
+    except Exception as e:
+        print(f"[Persistence] 更新信号结果失败: {e}")
+        return False
 
 
 # ============================================================

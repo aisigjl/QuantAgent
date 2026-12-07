@@ -386,6 +386,248 @@ tbody tr:nth-child(even) td {{
 .metric-delta.up   {{ color: {T["accent"]}; }}
 .metric-delta.down {{ color: {T["loss"]}; }}
 
+/* === 金融终端首页 === */
+.terminal-hero {{
+    border: 1px solid {T["bg_surface"]};
+    background:
+        linear-gradient(180deg, rgba(88,166,255,0.06), rgba(13,17,23,0.0)),
+        {T["bg_elevated"]};
+    margin: 0 0 14px 0;
+    overflow: hidden;
+}}
+.terminal-hero-topline {{
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 9px 14px;
+    border-bottom: 1px solid {T["bg_surface"]};
+    color: {T["text_secondary"]};
+    font-family: {T["font_display"]};
+    font-size: 11px;
+}}
+.terminal-hero-main {{
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 420px);
+    gap: 18px;
+    align-items: end;
+    padding: 22px 18px;
+}}
+.terminal-kicker {{
+    font-family: {T["font_display"]};
+    color: {T["accent"]};
+    font-size: 11px;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+}}
+.terminal-hero h2 {{
+    color: {T["text_primary"]};
+    font-family: {T["font_display"]};
+    font-size: 28px;
+    line-height: 1.2;
+    margin: 0;
+    letter-spacing: 0;
+}}
+.terminal-hero p {{
+    color: {T["text_secondary"]};
+    font-size: 14px;
+    max-width: 780px;
+    margin: 10px 0 0;
+}}
+.terminal-hero-metrics {{
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 1px solid {T["bg_surface"]};
+}}
+.terminal-hero-metrics div,
+.terminal-hero-metrics a {{
+    padding: 12px;
+    border-right: 1px solid {T["bg_surface"]};
+    background: rgba(13,17,23,0.45);
+    text-decoration: none !important;
+}}
+.terminal-hero-metrics div:last-child,
+.terminal-hero-metrics a:last-child {{ border-right: 0; }}
+.terminal-metric-link:hover {{
+    background: rgba(57,211,83,0.08);
+}}
+.terminal-hero-metrics b {{
+    display: block;
+    font-family: {T["font_display"]};
+    font-size: 20px;
+    color: {T["accent"]};
+}}
+.terminal-hero-metrics span {{
+    display: block;
+    margin-top: 3px;
+    color: {T["text_secondary"]};
+    font-family: {T["font_display"]};
+    font-size: 10px;
+}}
+.skill-count-bar {{
+    border: 1px solid {T["bg_surface"]};
+    border-bottom: 0;
+    padding: 8px 10px;
+    color: {T["text_secondary"]};
+    background: {T["bg_primary"]};
+    font-family: {T["font_display"]};
+    font-size: 11px;
+    margin-top: 8px;
+}}
+.skill-count-bar b {{
+    color: {T["accent"]};
+    font-size: 14px;
+}}
+.skill-upload-rules {{
+    border: 1px solid rgba(88,166,255,0.25);
+    background: rgba(88,166,255,0.06);
+    padding: 10px 12px;
+    margin: 10px 0;
+    color: {T["text_secondary"]};
+    font-size: 12px;
+    line-height: 1.45;
+}}
+.skill-upload-rules b {{
+    display: block;
+    color: {T["info"]};
+    font-family: {T["font_display"]};
+    font-size: 11px;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    margin-bottom: 5px;
+}}
+.skill-upload-rules code {{
+    color: {T["accent"]};
+    background: {T["bg_surface"]};
+    padding: 1px 4px;
+    border-radius: 3px;
+}}
+.terminal-section-title {{
+    color: {T["text_secondary"]};
+    font-family: {T["font_display"]};
+    font-size: 11px;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    margin: 8px 0;
+}}
+.news-flash-table table tbody tr {{
+    cursor: pointer;
+}}
+.news-flash-table table tbody tr:hover td {{
+    background: rgba(57,211,83,0.08) !important;
+}}
+.skill-grid {{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    background: {T["bg_surface"]};
+    border: 1px solid {T["bg_surface"]};
+    margin-top: 0;
+}}
+.skill-chip {{
+    background: {T["bg_elevated"]};
+    padding: 11px 12px;
+    min-height: 86px;
+}}
+.skill-chip b {{
+    display: block;
+    color: {T["text_primary"]};
+    font-size: 13px;
+}}
+.skill-chip span {{
+    display: block;
+    color: {T["text_muted"]};
+    font-family: {T["font_display"]};
+    font-size: 10px;
+    margin-top: 2px;
+}}
+.skill-chip em {{
+    display: inline-block;
+    margin-top: 8px;
+    font-style: normal;
+    font-family: {T["font_display"]};
+    font-size: 10px;
+    padding: 2px 6px;
+    border: 1px solid currentColor;
+}}
+.skill-chip.on em {{ color: {T["accent"]}; }}
+.skill-chip.off em {{ color: {T["loss"]}; }}
+.skill-chip p {{
+    margin: 8px 0 0;
+    color: {T["text_secondary"]};
+    font-size: 12px;
+    line-height: 1.35;
+}}
+.event-agent-header {{
+    display: flex;
+    justify-content: space-between;
+    gap: 18px;
+    align-items: flex-start;
+    border: 1px solid {T["bg_surface"]};
+    background: {T["bg_elevated"]};
+    padding: 14px 16px;
+    margin-bottom: 8px;
+}}
+.event-agent-header h3 {{
+    color: {T["text_primary"]};
+    font-family: {T["font_display"]};
+    font-size: 18px;
+    line-height: 1.35;
+    margin: 0;
+    letter-spacing: 0;
+}}
+.event-agent-header p {{
+    color: {T["text_secondary"]};
+    font-family: {T["font_display"]};
+    font-size: 11px;
+    margin: 6px 0 0;
+    word-break: break-all;
+}}
+.impact-pill {{
+    font-family: {T["font_display"]};
+    font-size: 11px;
+    padding: 4px 9px;
+    border: 1px solid currentColor;
+    white-space: nowrap;
+}}
+.impact-high {{ color: {T["loss"]}; }}
+.impact-med {{ color: {T["warning"]}; }}
+.impact-low {{ color: {T["info"]}; }}
+.impact-idle {{ color: {T["text_muted"]}; }}
+.event-trace {{
+    min-height: 330px;
+    max-height: 430px;
+    border: 1px solid {T["bg_surface"]};
+    background: {T["bg_primary"]};
+}}
+.event-trace-empty {{
+    min-height: 330px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid {T["bg_surface"]};
+    background: {T["bg_primary"]};
+    color: {T["text_muted"]};
+    font-family: {T["font_display"]};
+    font-size: 12px;
+}}
+.event-trace-empty b {{ color: {T["text_secondary"]}; }}
+.event-report {{
+    border: 1px solid {T["bg_surface"]};
+    background: {T["bg_elevated"]};
+    padding: 12px 14px;
+    margin-top: 8px;
+}}
+
+@media (max-width: 900px) {{
+    .terminal-hero-main {{ grid-template-columns: 1fr; }}
+    .terminal-hero-metrics {{ grid-template-columns: 1fr; }}
+    .terminal-hero-metrics div {{ border-right: 0; border-bottom: 1px solid {T["bg_surface"]}; }}
+    .terminal-hero-metrics div:last-child {{ border-bottom: 0; }}
+    .skill-grid {{ grid-template-columns: 1fr; }}
+}}
+
 /* === ReAct 步骤面板 === */
 .steps-container {{
     max-height: 480px;

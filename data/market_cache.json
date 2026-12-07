@@ -1,0 +1,211 @@
+{
+  "market_data": {
+    "indices": [
+      {
+        "name": "上证指数",
+        "code": "sh000001",
+        "price": 3784.7649,
+        "change_pct": -2.52,
+        "change_amount": -97.65
+      },
+      {
+        "name": "深证成指",
+        "code": "sz399001",
+        "price": 13760.364,
+        "change_pct": -5.03,
+        "change_amount": -728.29
+      },
+      {
+        "name": "创业板指",
+        "code": "sz399006",
+        "price": 3451.873,
+        "change_pct": -6.52,
+        "change_amount": -240.58
+      },
+      {
+        "name": "科创50",
+        "code": "sh000688",
+        "price": 1725.541,
+        "change_pct": -6.57,
+        "change_amount": -121.34
+      }
+    ],
+    "hot_stocks": [
+      {
+        "code": "601857",
+        "name": "中国石油",
+        "sector": "石油",
+        "price": 10.25,
+        "change_pct": 2.6,
+        "volume": 157774599.0,
+        "amount": 1595259525.0
+      },
+      {
+        "code": "600900",
+        "name": "长江电力",
+        "sector": "电力",
+        "price": 28.13,
+        "change_pct": 2.48,
+        "volume": 160076276.0,
+        "amount": 4477679668.0
+      },
+      {
+        "code": "601398",
+        "name": "工商银行",
+        "sector": "银行",
+        "price": 7.55,
+        "change_pct": 2.17,
+        "volume": 435061062.0,
+        "amount": 3253491591.0
+      },
+      {
+        "code": "000333",
+        "name": "美的集团",
+        "sector": "家电",
+        "price": 82.78,
+        "change_pct": 1.2,
+        "volume": 28370740.0,
+        "amount": 2334667975.07
+      },
+      {
+        "code": "600036",
+        "name": "招商银行",
+        "sector": "银行",
+        "price": 38.1,
+        "change_pct": 1.14,
+        "volume": 64279464.0,
+        "amount": 2440862179.0
+      },
+      {
+        "code": "300059",
+        "name": "东方财富",
+        "sector": "券商",
+        "price": 20.0,
+        "change_pct": 0.91,
+        "volume": 291550581.0,
+        "amount": 5861053249.14
+      },
+      {
+        "code": "601318",
+        "name": "中国平安",
+        "sector": "保险",
+        "price": 51.06,
+        "change_pct": 0.77,
+        "volume": 68124941.0,
+        "amount": 3476565366.0
+      },
+      {
+        "code": "600585",
+        "name": "海螺水泥",
+        "sector": "建材",
+        "price": 17.65,
+        "change_pct": 0.57,
+        "volume": 23217200.0,
+        "amount": 411448168.0
+      },
+      {
+        "code": "000651",
+        "name": "格力电器",
+        "sector": "家电",
+        "price": 40.0,
+        "change_pct": 0.43,
+        "volume": 45403167.0,
+        "amount": 1818170936.39
+      },
+      {
+        "code": "300750",
+        "name": "宁德时代",
+        "sector": "新能源",
+        "price": 367.02,
+        "change_pct": 0.22,
+        "volume": 27884506.0,
+        "amount": 10302629600.66
+      }
+    ],
+    "news_headlines": [
+      {
+        "title": "A股924行情一周年回顾与展望",
+        "source": "新浪财经",
+        "url": "https://finance.sina.com.cn/zt_d/subject-1758074266/"
+      },
+      {
+        "title": "A股“924行情”一周年回顾与展望",
+        "source": "新浪财经",
+        "url": "https://finance.sina.com.cn/zt_d/subject-1758074266/"
+      },
+      {
+        "title": "长城基金赵凤飞：2026年科技行情大概率延续，市场风格或更趋均衡",
+        "source": "新浪财经",
+        "url": "https://finance.sina.com.cn/stock/enterprise/us/2025-12-17/doc-inhcazqi7487308.shtml"
+      },
+      {
+        "title": "板块行情",
+        "source": "新浪财经",
+        "url": "http://finance.sina.com.cn/stock/sl/"
+      },
+      {
+        "title": "商品行情",
+        "source": "新浪财经",
+        "url": "http://finance.sina.com.cn/money/future/hangqing.shtml"
+      },
+      {
+        "title": "2026基金年中大盘点",
+        "source": "新浪财经",
+        "url": "https://finance.sina.com.cn/zt_d/subject-1782810866/"
+      },
+      {
+        "title": "2025基金年中大盘点",
+        "source": "新浪财经",
+        "url": "https://finance.sina.com.cn/zt_d/2025jjnzdpd/"
+      },
+      {
+        "title": "大盘评述",
+        "source": "新浪财经",
+        "url": "https://finance.sina.com.cn/roll/c/56589.shtml"
+      },
+      {
+        "title": "期货行情",
+        "source": "新浪财经",
+        "url": "http://finance.sina.com.cn/futuremarket/"
+      },
+      {
+        "title": "其他行情",
+        "source": "新浪财经",
+        "url": "http://finance.sina.com.cn/money/globalindex/hf.shtml"
+      }
+    ],
+    "fetched_at": "2026-07-17T13:24:06"
+  },
+  "ai_analysis": {
+    "market_summary": "A股市场全线大跌，创业板指和科创50跌幅超6%，防御性板块相对抗跌",
+    "index_commentary": "今日A股市场出现系统性下跌，主要指数均大幅下挫。上证指数跌破3800点，跌幅2.52%，显示市场情绪极度低迷。深证成指和创业板指跌幅均超5%，特别是创业板指和科创50跌幅超过6%，表明成长股遭遇大规模抛售。技术面看，各指数均跌破重要支撑位，短期趋势明显转弱。下跌原因可能与市场对经济前景的担忧、流动性收紧预期以及部分机构调仓有关。",
+    "sector_analysis": "从热门个股看，资金明显流向防御性板块。石油、电力、银行等传统防御性行业表现相对抗跌，中国石油、长江电力和工商银行涨幅居前。家电板块也获得部分资金青睐，美的集团和格力电器逆势上涨。值得注意的是，尽管新能源龙头宁德时代微涨，但成交额高达103亿，显示该股多空分歧严重。整体来看，市场风险偏好明显下降，资金从高估值成长股转向低估值防御品种。",
+    "hot_stock_recommendations": [
+      {
+        "ticker": "601857",
+        "name": "中国石油",
+        "reason": "涨幅居前且成交活跃，受益于油价上涨预期和防御属性",
+        "risk": "国际油价波动风险"
+      },
+      {
+        "ticker": "600900",
+        "name": "长江电力",
+        "reason": "高股息防御品种，成交额居前显示机构配置需求",
+        "risk": "来水不及预期风险"
+      },
+      {
+        "ticker": "601398",
+        "name": "工商银行",
+        "reason": "低估值银行龙头，资金避险需求推动上涨",
+        "risk": "宏观经济下行风险"
+      }
+    ],
+    "risk_warnings": [
+      "市场系统性下跌风险",
+      "成长股估值调整风险",
+      "流动性收紧预期风险"
+    ]
+  },
+  "cached_at": "2026-07-17T13:24:33",
+  "is_cached": false
+}

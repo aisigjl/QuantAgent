@@ -11,26 +11,48 @@ from html import escape
 import gradio as gr
 
 from agent.core import sanitize_model_content
+from web.utils.persistence import (
+    create_chat_session,
+    delete_chat_session,
+    list_chat_sessions,
+    load_chat_session,
+    save_chat_session,
+)
 
 _step_start_times: dict = {}
 
 
 def build_chat_page(session_state: gr.State) -> None:
     """构建对话页面"""
+    initial_chat = load_chat_session()
+    initial_messages = initial_chat.get("messages", [])
+    initial_choices = _chat_session_choices()
 
     # ---- 双栏布局 ----
     with gr.Row(equal_height=True):
         # 左侧：聊天
         with gr.Column(scale=3):
+            with gr.Row():
+                chat_session_dd = gr.Dropdown(
+                    label="历史对话",
+                    choices=initial_choices,
+                    value=initial_chat.get("id"),
+                    scale=4,
+                    interactive=True,
+                )
+                new_chat_btn = gr.Button("新建对话", variant="secondary", scale=1, size="sm")
+                delete_chat_btn = gr.Button("删除", variant="secondary", scale=1, size="sm")
+
             chatbot = gr.Chatbot(
                 label=None,
                 height=480,
                 autoscroll=True,
                 show_label=False,
+                value=initial_messages,
             )
             with gr.Row():
                 msg_input = gr.Textbox(
-                    placeholder="分析 AAPL 过去三个月的走势并给出交易建议...",
+                    placeholder="分析 000008 股票过去三个月的走势并给出交易建议...",
                     scale=5,
                     show_label=False,
                 )
@@ -39,7 +61,7 @@ def build_chat_page(session_state: gr.State) -> None:
             with gr.Row():
                 clear_btn = gr.Button("清除", variant="secondary", size="sm")
                 gr.Markdown(
-                    "`AAPL 近3个月` · `TSLA 近半年` · `对比 MSFT 和 GOOGL`",
+                    "`000008 近3个月` · `000021 近半年` · `对比 000008 和 000021`",
                 )
 
         # 右侧：推理步骤
@@ -59,18 +81,21 @@ def build_chat_page(session_state: gr.State) -> None:
 
     def on_send(message: str, history: list, session):
         """流式处理用户消息"""
+        session = _ensure_session_loaded(session, history)
         if not message or not message.strip():
-            yield history, "", _trace_empty(), ""
+            yield history, "", _trace_empty(), "", gr.update(choices=_chat_session_choices(), value=session.current_chat_id), session
             return
 
         history.append({"role": "user", "content": message})
+        session.chat_messages = list(history)
         _step_start_times.clear()
 
         try:
             agent = session.agent
         except Exception as e:
             history.append({"role": "assistant", "content": f"Agent 初始化失败: {e}\n请先在配置页设置 LLM。"})
-            yield history, "", _trace_error(str(e)), ""
+            _persist_current_chat(session, history)
+            yield history, "", _trace_error(str(e)), "", gr.update(choices=_chat_session_choices(), value=session.current_chat_id), session
             return
 
         trace_lines = []
@@ -105,7 +130,7 @@ def build_chat_page(session_state: gr.State) -> None:
                 should_update = event.get("type") in {"final", "error", "tool_call", "tool_result", "mode_switch"}
                 if should_update or now - last_ui_update >= 0.25:
                     last_ui_update = now
-                    yield history_copy, "", _trace_html(trace_lines), stats_text
+                    yield history_copy, "", _trace_html(trace_lines), stats_text, gr.update(choices=_chat_session_choices(), value=session.current_chat_id), session
 
         except Exception as e:
             history.append({"role": "assistant", "content": f"异常: {e}"})
@@ -114,33 +139,74 @@ def build_chat_page(session_state: gr.State) -> None:
                 f'<div class="step-header">ERROR</div>'
                 f'<div class="step-body">{escape(str(e))}</div></div>'
             )
-            yield history, "", _trace_html(trace_lines), stats_text
+            _persist_current_chat(session, history)
+            yield history, "", _trace_html(trace_lines), stats_text, gr.update(choices=_chat_session_choices(), value=session.current_chat_id), session
             return
 
         if final_content:
             history.append({"role": "assistant", "content": final_content})
-        yield history, "", _trace_html(trace_lines), stats_text
+        session.chat_messages = list(history)
+        saved = _persist_current_chat(session, history)
+        yield history, "", _trace_html(trace_lines), stats_text, gr.update(choices=_chat_session_choices(), value=saved.get("id")), session
 
     def on_clear(session) -> tuple:
+        session = _ensure_session_loaded(session, [])
         if session is not None:
             session.clear_chat()
-        return [], _trace_empty(), ""
+            saved = _persist_current_chat(session, [])
+            return [], _trace_empty(), "", gr.update(choices=_chat_session_choices(), value=saved.get("id")), session
+        return [], _trace_empty(), "", gr.update(choices=_chat_session_choices()), session
+
+    def on_new_chat(session) -> tuple:
+        new_chat = create_chat_session()
+        if session is not None:
+            session.load_chat(new_chat["id"], [])
+        return [], _trace_empty(), "", gr.update(choices=_chat_session_choices(), value=new_chat["id"]), session
+
+    def on_select_chat(chat_id: str, session) -> tuple:
+        selected = load_chat_session(chat_id)
+        messages = selected.get("messages", [])
+        if session is not None:
+            session.load_chat(selected["id"], messages)
+        return messages, _trace_empty(), "", gr.update(choices=_chat_session_choices(), value=selected["id"]), session
+
+    def on_delete_chat(chat_id: str, session) -> tuple:
+        selected = delete_chat_session(chat_id) if chat_id else load_chat_session()
+        messages = selected.get("messages", [])
+        if session is not None:
+            session.load_chat(selected["id"], messages)
+        return messages, _trace_empty(), "", gr.update(choices=_chat_session_choices(), value=selected["id"]), session
 
     # ---- 事件绑定 ----
     send_btn.click(
         on_send,
         inputs=[msg_input, chatbot, session_state],
-        outputs=[chatbot, msg_input, steps_panel, stats_bar],
+        outputs=[chatbot, msg_input, steps_panel, stats_bar, chat_session_dd, session_state],
     )
     msg_input.submit(
         on_send,
         inputs=[msg_input, chatbot, session_state],
-        outputs=[chatbot, msg_input, steps_panel, stats_bar],
+        outputs=[chatbot, msg_input, steps_panel, stats_bar, chat_session_dd, session_state],
     )
     clear_btn.click(
         on_clear,
         inputs=[session_state],
-        outputs=[chatbot, steps_panel, stats_bar],
+        outputs=[chatbot, steps_panel, stats_bar, chat_session_dd, session_state],
+    )
+    new_chat_btn.click(
+        on_new_chat,
+        inputs=[session_state],
+        outputs=[chatbot, steps_panel, stats_bar, chat_session_dd, session_state],
+    )
+    chat_session_dd.change(
+        on_select_chat,
+        inputs=[chat_session_dd, session_state],
+        outputs=[chatbot, steps_panel, stats_bar, chat_session_dd, session_state],
+    )
+    delete_chat_btn.click(
+        on_delete_chat,
+        inputs=[chat_session_dd, session_state],
+        outputs=[chatbot, steps_panel, stats_bar, chat_session_dd, session_state],
     )
 
 
@@ -254,3 +320,38 @@ def _tool_label(name: str) -> str:
         "search_financial_web": "检索金融网站",
         "fetch_financial_source_url": "读取来源网页",
     }.get(name, name)
+
+
+def _chat_session_choices() -> list[tuple[str, str]]:
+    choices = []
+    for item in list_chat_sessions():
+        title = item.get("title") or "新对话"
+        updated = item.get("updated_at", "")[5:16].replace("T", " ")
+        choices.append((f"{title} · {updated}", item.get("id", "")))
+    return choices
+
+
+def _ensure_session_loaded(session, history: list | None):
+    selected_id = getattr(session, "current_chat_id", "") if session is not None else ""
+    if session is None:
+        return session
+    if selected_id:
+        if history is not None:
+            session.chat_messages = list(history)
+        return session
+    selected = load_chat_session()
+    messages = list(history) if history else selected.get("messages", [])
+    session.load_chat(selected["id"], messages)
+    return session
+
+
+def _persist_current_chat(session, history: list[dict]) -> dict:
+    if session is None:
+        return {}
+    if not getattr(session, "current_chat_id", ""):
+        created = create_chat_session(messages=history)
+        session.current_chat_id = created["id"]
+    saved = save_chat_session(session.current_chat_id, history)
+    session.current_chat_id = saved.get("id", session.current_chat_id)
+    session.chat_messages = list(history)
+    return saved

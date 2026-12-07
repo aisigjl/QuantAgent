@@ -28,8 +28,8 @@ import openai
 
 from agent.core import (
     TradingAgent,
-    ToolDefinition,
     _compact_result_for_llm,
+    _is_native_tooling_error,
     _safe_json_loads,
     sanitize_model_content,
 )
@@ -108,14 +108,13 @@ class StreamingTradingAgent(TradingAgent):
                     yield {"type": "final", "step": step_count, "content": fallback, "stats": dict(self.stats)}
                     return fallback
                 # step_count > 1: 持久性错误，尝试模式切换或返回摘要
-                error_str = str(e)
-                if self._mode == "native" and ("tool_call_id" in error_str.lower() or "tool_calls" in error_str.lower()):
+                if self._mode == "native" and _is_native_tooling_error(e):
                     yield {
                         "type": "mode_switch",
                         "step": step_count,
                         "from": "native",
                         "to": "text",
-                        "reason": "检测到 tool_call 校验失败，自动切换模式",
+                        "reason": "检测到原生工具调用不兼容，自动切换模式",
                     }
                     self._mode = "text"
                     self._cleanup_tool_messages_for_text_mode()
@@ -161,14 +160,13 @@ class StreamingTradingAgent(TradingAgent):
         try:
             response = self._call_llm_native(messages)
         except openai.BadRequestError as e:
-            error_str = str(e)
-            if "tool_call_id" in error_str.lower() or "tool_calls" in error_str.lower() or "no matching tool call" in error_str.lower():
+            if _is_native_tooling_error(e):
                 yield {
                     "type": "mode_switch",
                     "step": step_count,
                     "from": "native",
                     "to": "text",
-                    "reason": "LLM 代理不支持原生 Function Calling (tool_call_id 校验失败)",
+                    "reason": "LLM 代理不支持原生 Function Calling",
                 }
                 self._mode = "text"
                 self._cleanup_tool_messages_for_text_mode()

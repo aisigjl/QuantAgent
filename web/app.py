@@ -9,10 +9,13 @@ import gradio as gr
 
 from web.components.state import AgentSession
 from web.components.styles import CUSTOM_CSS, QuantTerminalTheme
+from web.pages.home import build_home_page
+from web.pages.dashboard import build_dashboard_page
 from web.pages.chat import build_chat_page
 from web.pages.analysis import build_analysis_page
 from web.pages.backtest import build_backtest_page
 from web.pages.settings import build_settings_page
+from web.pages.multi_agent import build_multi_agent_page
 
 
 def create_app() -> gr.Blocks:
@@ -33,6 +36,12 @@ def create_app() -> gr.Blocks:
 
         # ---- Tab 页面 ----
         with gr.Tabs() as tabs:
+            with gr.TabItem("首页", id="home"):
+                build_home_page(session_state)
+
+            with gr.TabItem("仪表盘", id="dashboard"):
+                dashboard_load_fn, dashboard_outputs = build_dashboard_page(session_state)
+
             with gr.TabItem("对话", id="chat"):
                 build_chat_page(session_state)
 
@@ -41,6 +50,9 @@ def create_app() -> gr.Blocks:
 
             with gr.TabItem("回测", id="backtest"):
                 build_backtest_page(session_state)
+
+            with gr.TabItem("多Agent", id="multi-agent"):
+                build_multi_agent_page()
 
             with gr.TabItem("配置", id="settings"):
                 build_settings_page(session_state)
@@ -51,6 +63,12 @@ def create_app() -> gr.Blocks:
             QuantAgent &nbsp;·&nbsp; 以上分析仅供参考，不构成投资建议
         </div>
         """)
+
+        # ---- 页面加载事件：仪表盘自动加载市场数据 ----
+        app.load(
+            fn=dashboard_load_fn,
+            outputs=dashboard_outputs,
+        )
 
     return app
 

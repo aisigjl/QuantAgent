@@ -1,0 +1,27 @@
+{
+  "module": "skills.analyzer",
+  "type": "function",
+  "function": {
+    "name": "analyze_price_action",
+    "description": "分析股票的价格行为，包括支撑位/阻力位识别、趋势方向判断、近期K线形态识别（十字星、大阳线、连阳等）。需要先通过 fetch_historical_data 获取数据；如果 Agent 已经获取过数据，可只传 ticker 和 lookback_bars。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "ticker": {
+          "type": "string",
+          "description": "股票代码"
+        },
+        "data_json": {
+          "type": "array",
+          "description": "由 fetch_historical_data 返回的 data 列表",
+          "items": { "type": "object" }
+        },
+        "lookback_bars": {
+          "type": "integer",
+          "description": "回溯K线根数，默认20，范围5~200"
+        }
+      },
+      "required": ["ticker"]
+    }
+  }
+}
