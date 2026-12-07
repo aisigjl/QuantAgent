@@ -1,9 +1,4 @@
-"""
-对话页 (Chat Page)
-------------------
-双栏布局：左侧聊天 / 右侧 ReAct 推理面板。
-交易终端风格 — 暗底绿字，克制配色。
-"""
+"""研究对话工作台，包含会话列表、聊天区和分析过程。"""
 
 import time
 from html import escape
@@ -28,51 +23,51 @@ def build_chat_page(session_state: gr.State) -> None:
     initial_messages = initial_chat.get("messages", [])
     initial_choices = _chat_session_choices()
 
-    # ---- 双栏布局 ----
-    with gr.Row(equal_height=True):
-        # 左侧：聊天
-        with gr.Column(scale=3):
-            with gr.Row():
-                chat_session_dd = gr.Dropdown(
-                    label="历史对话",
-                    choices=initial_choices,
-                    value=initial_chat.get("id"),
-                    scale=4,
-                    interactive=True,
-                )
-                new_chat_btn = gr.Button("新建对话", variant="secondary", scale=1, size="sm")
-                delete_chat_btn = gr.Button("删除", variant="secondary", scale=1, size="sm")
+    with gr.Row(equal_height=False, elem_id="chat-workspace"):
+        with gr.Column(min_width=0, elem_id="chat-sidebar"):
+            new_chat_btn = gr.Button(
+                "新建对话", variant="secondary", size="sm", elem_id="chat-new-session"
+            )
+            chat_sessions = gr.Radio(
+                label="历史会话",
+                choices=initial_choices,
+                value=initial_chat["id"],
+                interactive=True,
+                min_width=0,
+                elem_id="chat-history",
+            )
+            delete_chat_btn = gr.Button(
+                "删除当前会话", variant="secondary", size="sm", elem_id="chat-delete-session"
+            )
 
+        with gr.Column(min_width=0, elem_id="chat-main"):
             chatbot = gr.Chatbot(
-                label=None,
-                height=480,
+                label="研究对话",
+                height="var(--qa-chat-height)",
                 autoscroll=True,
                 show_label=False,
+                placeholder="输入股票代码或研究问题，开始对话。",
                 value=initial_messages,
+                elem_id="chat-transcript",
             )
-            with gr.Row():
+            with gr.Row(elem_id="chat-composer"):
                 msg_input = gr.Textbox(
-                    placeholder="分析 000008 股票过去三个月的走势并给出交易建议...",
-                    scale=5,
+                    label="研究问题",
+                    placeholder="例如：分析 000008 近三个月的走势",
+                    min_width=0,
                     show_label=False,
                 )
-                send_btn = gr.Button("发送", variant="primary", scale=1)
+                send_btn = gr.Button("发送", variant="primary", scale=0, min_width=0)
 
-            with gr.Row():
-                clear_btn = gr.Button("清除", variant="secondary", size="sm")
+            with gr.Row(elem_id="chat-utilities"):
+                clear_btn = gr.Button("清空消息", variant="secondary", size="sm", scale=0, min_width=0)
                 gr.Markdown(
                     "`000008 近3个月` · `000021 近半年` · `对比 000008 和 000021`",
                 )
 
-        # 右侧：推理步骤
-        with gr.Column(scale=2):
-            steps_panel = gr.HTML(
-                value='<div style="color:#484F58;text-align:center;padding:60px 20px;'
-                'font-family:\'JetBrains Mono\',monospace;font-size:13px;">'
-                'REASONING TRACE<br>'
-                '<span style="font-size:11px;color:#21262D;">等待输入...</span>'
-                '</div>',
-            )
+        with gr.Column(min_width=0, elem_id="chat-trace", elem_classes=["qa-panel"]):
+            gr.HTML("<h2>分析过程</h2>", elem_classes=["qa-panel-heading"])
+            steps_panel = gr.HTML(_trace_empty(), elem_id="chat-trace-content")
             stats_bar = gr.Markdown("")
 
     # ================================================================
@@ -181,32 +176,32 @@ def build_chat_page(session_state: gr.State) -> None:
     send_btn.click(
         on_send,
         inputs=[msg_input, chatbot, session_state],
-        outputs=[chatbot, msg_input, steps_panel, stats_bar, chat_session_dd, session_state],
+        outputs=[chatbot, msg_input, steps_panel, stats_bar, chat_sessions, session_state],
     )
     msg_input.submit(
         on_send,
         inputs=[msg_input, chatbot, session_state],
-        outputs=[chatbot, msg_input, steps_panel, stats_bar, chat_session_dd, session_state],
+        outputs=[chatbot, msg_input, steps_panel, stats_bar, chat_sessions, session_state],
     )
     clear_btn.click(
         on_clear,
         inputs=[session_state],
-        outputs=[chatbot, steps_panel, stats_bar, chat_session_dd, session_state],
+        outputs=[chatbot, steps_panel, stats_bar, chat_sessions, session_state],
     )
     new_chat_btn.click(
         on_new_chat,
         inputs=[session_state],
-        outputs=[chatbot, steps_panel, stats_bar, chat_session_dd, session_state],
+        outputs=[chatbot, steps_panel, stats_bar, chat_sessions, session_state],
     )
-    chat_session_dd.change(
+    chat_sessions.input(
         on_select_chat,
-        inputs=[chat_session_dd, session_state],
-        outputs=[chatbot, steps_panel, stats_bar, chat_session_dd, session_state],
+        inputs=[chat_sessions, session_state],
+        outputs=[chatbot, steps_panel, stats_bar, chat_sessions, session_state],
     )
     delete_chat_btn.click(
         on_delete_chat,
-        inputs=[chat_session_dd, session_state],
-        outputs=[chatbot, steps_panel, stats_bar, chat_session_dd, session_state],
+        inputs=[chat_sessions, session_state],
+        outputs=[chatbot, steps_panel, stats_bar, chat_sessions, session_state],
     )
 
 
@@ -223,9 +218,7 @@ def _render_event(event: dict) -> str:
         mode = event.get("mode", "auto")
         model = event.get("model", "")
         return (
-            f'<div style="padding:6px 10px;color:#484F58;font-size:11px;'
-            f'font-family:JetBrains Mono,monospace;border-bottom:1px solid #21262D;">'
-            f'AGENT &nbsp;{escape(str(model))} &nbsp;·&nbsp; {escape(str(mode))}</div>'
+            f'<div class="chat-trace-meta">{escape(str(model))} · {escape(str(mode))}</div>'
         )
 
     elif etype == "thinking":
@@ -276,8 +269,7 @@ def _render_event(event: dict) -> str:
     elif etype == "final":
         stats = event.get("stats", {})
         return (
-            f'<div style="border-top:1px solid #21262D;margin-top:8px;padding:6px 10px;'
-            f'text-align:right;color:#39D353;font-family:JetBrains Mono,monospace;font-size:11px;">'
+            '<div class="chat-trace-meta chat-trace-total">'
             f'{stats.get("total_steps","?")} STEPS &nbsp;·&nbsp; '
             f'{stats.get("tool_calls","?")} CALLS &nbsp;·&nbsp; '
             f'{stats.get("total_tokens","?")} TOKENS</div>'
@@ -293,13 +285,7 @@ def _trace_html(lines: list[str]) -> str:
 
 
 def _trace_empty() -> str:
-    return (
-        '<div style="color:#484F58;text-align:center;padding:60px 20px;'
-        'font-family:\'JetBrains Mono\',monospace;font-size:13px;">'
-        'REASONING TRACE<br>'
-        '<span style="font-size:11px;color:#21262D;">等待输入...</span>'
-        '</div>'
-    )
+    return '<div class="chat-trace-empty">发送消息后，工具调用和结果会显示在这里。</div>'
 
 
 def _trace_error(error: str) -> str:

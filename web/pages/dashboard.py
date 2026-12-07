@@ -22,51 +22,55 @@ def build_dashboard_page(session_state: gr.State):
                news_md, update_time_display]
     """
 
-    gr.Markdown("## 决策仪表盘")
+    gr.HTML("""
+        <header class="qa-page-heading">
+          <h2>行情仪表盘</h2>
+          <p>跟踪市场指数、热门个股和盘面风险。</p>
+        </header>
+        """, elem_classes=["qa-panel-heading"])
 
-    # ---- 操作栏 ----
-    with gr.Row():
-        refresh_btn = gr.Button("刷新数据", variant="primary", scale=1)
-        update_time_display = gr.Markdown("", visible=True, elem_id="dashboard-update-time")
+    with gr.Row(elem_id="dashboard-toolbar"):
+        status_msg = gr.Markdown("正在获取市场数据…", elem_id="dashboard-status", scale=3)
+        update_time_display = gr.Markdown("", elem_id="dashboard-update-time")
+        refresh_btn = gr.Button("刷新数据", variant="primary", size="sm", scale=0, min_width=96)
 
-    status_msg = gr.Markdown("⏳ 正在获取市场数据...", visible=True)
+    with gr.Column(elem_classes=["qa-panel"]):
+        gr.HTML("<h3>主要指数</h3>", elem_classes=["qa-panel-heading"])
+        metrics_html = gr.HTML(
+            '<div class="metrics-row">'
+            '<div class="metric-card"><div class="metric-label">加载中…</div></div>'
+            '</div>'
+        )
 
-    # ---- 大盘指数卡片 ----
-    metrics_html = gr.HTML(
-        value='<div class="metrics-row">'
-        '<div class="metric-card"><div class="metric-label">加载中...</div></div>'
-        '</div>'
-    )
+    with gr.Row(equal_height=False):
+        with gr.Column(scale=3, elem_classes=["qa-panel"]):
+            gr.HTML("<h3>盘面总览</h3>", elem_classes=["qa-panel-heading"])
+            market_summary = gr.Markdown("")
+        with gr.Column(scale=2, elem_classes=["qa-panel"]):
+            gr.HTML("<h3>风险警示</h3>", elem_classes=["qa-panel-heading"])
+            risk_warnings_md = gr.Markdown("")
 
-    # ---- AI 盘面总览 ----
-    gr.Markdown("### 盘面总览")
-    market_summary = gr.Markdown("")
+    with gr.Column(elem_classes=["qa-panel"]):
+        gr.HTML("<h3>指数技术点评</h3>", elem_classes=["qa-panel-heading"])
+        index_commentary = gr.Markdown("")
 
-    # ---- 指数点评 ----
-    gr.Markdown("### 指数技术点评")
-    index_commentary = gr.Markdown("")
+    with gr.Column(elem_classes=["qa-panel"]):
+        gr.HTML("<h3>热门个股行情</h3>", elem_classes=["qa-panel-heading"])
+        stocks_table = gr.Dataframe(
+            headers=["股票", "代码", "行业", "现价", "涨跌幅(%)", "成交额(亿)"],
+            datatype=["str", "str", "str", "str", "str", "str"],
+            value=[],
+            interactive=False,
+            wrap=True,
+        )
 
-    # ---- 热门个股行情表 ----
-    gr.Markdown("### 热门个股行情")
-    stocks_table = gr.Dataframe(
-        headers=["股票", "代码", "行业", "现价", "涨跌幅(%)", "成交额(亿)"],
-        datatype=["str", "str", "str", "str", "str", "str"],
-        value=[],
-        interactive=False,
-        wrap=True,
-    )
-
-    # ---- 热门个股推荐 ----
-    gr.Markdown("### 热门个股推荐")
-    hot_stocks_md = gr.Markdown("")
-
-    # ---- 风险警示 ----
-    gr.Markdown("### 风险警示")
-    risk_warnings_md = gr.Markdown("")
-
-    # ---- 财经头条 ----
-    gr.Markdown("### 财经头条")
-    news_md = gr.Markdown("")
+    with gr.Row(equal_height=False):
+        with gr.Column(elem_classes=["qa-panel"]):
+            gr.HTML("<h3>热门个股推荐</h3>", elem_classes=["qa-panel-heading"])
+            hot_stocks_md = gr.Markdown("")
+        with gr.Column(elem_classes=["qa-panel"]):
+            gr.HTML("<h3>财经头条</h3>", elem_classes=["qa-panel-heading"])
+            news_md = gr.Markdown("")
 
     # ================================================================
     # 回调函数
@@ -94,11 +98,7 @@ def build_dashboard_page(session_state: gr.State):
         cached_at = analysis.get("cached_at", "")
 
         # 状态消息
-        if is_cached:
-            cache_time = _format_time(cached_at)
-            status = f"✅ 数据来自缓存（{cache_time}）— 点击「刷新数据」获取实时数据"
-        else:
-            status = f"✅ 数据已更新（{_format_time(cached_at)}）"
+        status = "当前显示缓存数据" if is_cached else "数据已更新"
 
         # 指数卡片
         cards_html = _render_index_cards(market_data.get("indices", []))
@@ -121,13 +121,13 @@ def build_dashboard_page(session_state: gr.State):
         news_text = _render_news(market_data.get("news_headlines", []))
 
         # 更新时间
-        update_time = f"📅 更新时间: {_format_time(cached_at)}"
+        update_time = f"数据时间 {_format_time(cached_at)}"
 
         return (
             status,          # status_msg
             cards_html,      # metrics_html
             summary,         # market_summary
-            f"### 指数点评\n\n{commentary}\n\n{sector_analysis_text}",  # index_commentary
+            f"{commentary}\n\n{sector_analysis_text}",  # index_commentary
             stocks_data,     # stocks_table
             hot_stocks_text, # hot_stocks_md
             risk_text,       # risk_warnings_md
@@ -196,7 +196,6 @@ def _render_index_cards(indices: list[dict]) -> str:
         name = idx.get("name", "?")
         price = idx.get("price", 0)
         change_pct = idx.get("change_pct", 0)
-        change_amount = idx.get("change_amount", 0)
 
         change_class = "positive" if change_pct > 0 else "negative" if change_pct < 0 else "neutral"
         sign = "+" if change_pct > 0 else ""

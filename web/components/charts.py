@@ -18,57 +18,49 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from web.components.styles import PALETTE
+
 
 # ============================================================
-# 颜色常量 — 交易终端深色主题
+# 图表颜色与工作台主题对齐
 # ============================================================
 
 COLORS = {
-    # 核心
-    "up":            "#39D353",
-    "down":          "#DA3633",
-    "neutral":       "#D29922",
-    # 均线 — 克制灰度
-    "ma5":           "#58A6FF",
-    "ma10":          "#A5D6FF",
-    "ma20":          "#8B949E",
-    "ma50":          "#D29922",
-    "ma200":         "#484F58",
-    # 成交量
-    "volume_up":     "rgba(57,211,83,0.30)",
-    "volume_down":   "rgba(218,54,51,0.25)",
-    # MACD
-    "dif":           "#58A6FF",
-    "dea":           "#D29922",
-    "bar_up":        "rgba(57,211,83,0.55)",
-    "bar_down":      "rgba(218,54,51,0.45)",
-    # RSI
-    "rsi_line":      "#A5D6FF",
-    "overbought":    "rgba(218,54,51,0.08)",
-    "oversold":      "rgba(57,211,83,0.08)",
-    # 布林带
-    "bb_upper":      "rgba(218,54,51,0.30)",
-    "bb_mid":        "rgba(139,148,158,0.50)",
-    "bb_lower":      "rgba(57,211,83,0.30)",
-    # 权益
-    "equity":        "#39D353",
-    "drawdown":      "rgba(218,54,51,0.25)",
-    # 信号仪表盘
-    "buy_green":     "#39D353",
-    "sell_red":      "#DA3633",
-    "hold_yellow":   "#D29922",
-    # 布局
-    "grid":          "rgba(33,38,45,0.60)",
-    "bg_plot":       "#0D1117",
-    "bg_paper":      "#0D1117",
-    "text_primary":  "#F0F6FC",
-    "text_secondary":"#8B949E",
-    "text_muted":    "#484F58",
+    "up": PALETTE["gain"],
+    "down": PALETTE["loss"],
+    "neutral": PALETTE["warning"],
+    "ma5": "#4078A2",
+    "ma10": "#765DA0",
+    "ma20": "#647072",
+    "ma50": "#A0782E",
+    "ma200": "#846251",
+    "volume_up": "rgba(40,99,71,0.34)",
+    "volume_down": "rgba(161,62,59,0.30)",
+    "dif": "#4078A2",
+    "dea": "#A0782E",
+    "bar_up": "rgba(40,99,71,0.62)",
+    "bar_down": "rgba(161,62,59,0.59)",
+    "rsi_line": "#765DA0",
+    "overbought": "rgba(161,62,59,0.08)",
+    "oversold": "rgba(40,99,71,0.08)",
+    "bb_upper": "rgba(161,62,59,0.65)",
+    "bb_mid": "rgba(100,112,114,0.75)",
+    "bb_lower": "rgba(40,99,71,0.65)",
+    "equity": PALETTE["gain"],
+    "drawdown": "rgba(161,62,59,0.25)",
+    "buy_green": PALETTE["gain"],
+    "sell_red": PALETTE["loss"],
+    "hold_yellow": PALETTE["warning"],
+    "grid": PALETTE["line"],
+    "bg_plot": PALETTE["surface"],
+    "bg_paper": PALETTE["surface"],
+    "text_primary": PALETTE["ink"],
+    "text_secondary": PALETTE["muted"],
+    "text_muted": PALETTE["muted"],
 }
 
-# 全局 Plotly 布局模板
-DARK_LAYOUT = dict(
-    template="plotly_dark",
+CHART_LAYOUT = dict(
+    template="plotly_white",
     paper_bgcolor=COLORS["bg_paper"],
     plot_bgcolor=COLORS["bg_plot"],
     font=dict(color=COLORS["text_secondary"], size=11),
@@ -171,7 +163,7 @@ def create_candlestick_chart(
     # ---- 布局 ----
     title = ticker if ticker else ""
     fig.update_layout(
-        **DARK_LAYOUT,
+        **CHART_LAYOUT,
         height=height,
         xaxis_rangeslider_visible=False,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
@@ -249,7 +241,7 @@ def create_macd_chart(
     fig.add_hline(y=0, line_dash="dash", line_color="gray", opacity=0.5)
 
     fig.update_layout(
-        **DARK_LAYOUT,
+        **CHART_LAYOUT,
         height=height,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
     )
@@ -350,7 +342,7 @@ def create_rsi_chart(
     fig.add_hline(y=50, line_dash="dot", line_color="gray", opacity=0.4)
 
     fig.update_layout(
-        **DARK_LAYOUT,
+        **CHART_LAYOUT,
         height=height,
         yaxis=dict(range=[0, 100], tickvals=[0, 30, 50, 70, 100]),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
@@ -431,7 +423,7 @@ def create_bollinger_chart(
     )
 
     fig.update_layout(
-        **DARK_LAYOUT,
+        **CHART_LAYOUT,
         height=height,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
     )
@@ -521,7 +513,7 @@ def create_equity_curve_chart(
     title = result.ticker if hasattr(result, "ticker") else ""
 
     fig.update_layout(
-        **DARK_LAYOUT,
+        **CHART_LAYOUT,
         height=height,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
     )
@@ -580,9 +572,9 @@ def create_signal_gauge(
                     tickfont=dict(size=10),
                 ),
                 bar=dict(color=color, thickness=0.25),
-                bgcolor="white",
+                bgcolor=COLORS["bg_plot"],
                 borderwidth=1,
-                bordercolor="#e0e0e0",
+                bordercolor=COLORS["grid"],
                 steps=[
                     dict(range=[0, 33], color="rgba(239,83,80,0.15)"),
                     dict(range=[33, 66], color="rgba(251,140,0,0.15)"),
@@ -598,7 +590,7 @@ def create_signal_gauge(
     )
 
     fig.update_layout(
-        **DARK_LAYOUT,
+        **CHART_LAYOUT,
         height=height,
         margin=dict(l=20, r=20, t=60, b=20),
     )
@@ -610,7 +602,7 @@ def create_signal_gauge(
 # 辅助
 # ============================================================
 
-def _empty_figure(message: str = "无数据") -> go.Figure:
+def _empty_figure(message: str = "无数据", height: int = 200) -> go.Figure:
     """生成空图表占位符"""
     fig = go.Figure()
     fig.add_annotation(
@@ -621,8 +613,8 @@ def _empty_figure(message: str = "无数据") -> go.Figure:
         xref="paper", yref="paper",
     )
     fig.update_layout(
-        **DARK_LAYOUT,
-        height=200,
+        **CHART_LAYOUT,
+        height=height,
         xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
         yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
         margin=dict(l=10, r=10, t=10, b=10),

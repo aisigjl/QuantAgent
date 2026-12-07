@@ -13,14 +13,18 @@ import pandas as pd
 
 from skills.data_fetcher import fetch_historical_data
 from engine.backtester import Backtester, SimpleMACrossoverStrategy, BacktestResult
-from web.components.charts import create_equity_curve_chart
+from web.components.charts import _empty_figure, create_equity_curve_chart
 from web.components.styles import render_metric_cards
 
 
 def build_backtest_page(session_state: gr.State) -> None:
     """构建回测页面"""
 
-    gr.Markdown("## 🔬 策略回测")
+    gr.HTML(
+        '<header class="qa-page-heading">'
+        '<h2>策略回测</h2><p>用历史行情检验均线交叉策略，查看收益、回撤与交易明细。</p></header>',
+        elem_classes=["qa-panel-heading"],
+    )
 
     # ---- 输入表单 ----
     with gr.Row():
@@ -69,7 +73,7 @@ def build_backtest_page(session_state: gr.State) -> None:
         )
 
     with gr.Row():
-        run_btn = gr.Button("🚀 运行回测", variant="primary", scale=1)
+        run_btn = gr.Button("运行回测", variant="primary", scale=1)
 
     error_msg = gr.Markdown("", visible=True)
 
@@ -244,22 +248,4 @@ def build_backtest_page(session_state: gr.State) -> None:
 
 
 def _empty_plot() -> go.Figure:
-    """空图表占位符"""
-    fig = go.Figure()
-    fig.add_annotation(
-        x=0.5, y=0.5,
-        text="点击「运行回测」加载图表",
-        showarrow=False,
-        font=dict(size=14, color="#484F58"),
-        xref="paper", yref="paper",
-    )
-    fig.update_layout(
-        height=300,
-        template="plotly_dark",
-        paper_bgcolor="#0D1117",
-        plot_bgcolor="#0D1117",
-        xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-        yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-        margin=dict(l=10, r=10, t=10, b=10),
-    )
-    return fig
+    return _empty_figure("点击「运行回测」加载图表", height=300)

@@ -15,6 +15,7 @@ from skills.indicators import calculate_technical_indicators
 from skills.analyzer import analyze_price_action, generate_trading_signal
 from web.utils.adapters import extract_ohlc_data
 from web.components.charts import (
+    _empty_figure,
     create_candlestick_chart,
     create_macd_chart,
     create_rsi_chart,
@@ -27,7 +28,11 @@ from web.components.styles import render_metric_cards, render_signal_badge
 def build_analysis_page(session_state: gr.State) -> None:
     """构建分析仪表板页面"""
 
-    gr.Markdown("## 📊 分析仪表板")
+    gr.HTML(
+        '<header class="qa-page-heading">'
+        '<h2>技术分析</h2><p>查看 K 线、均线、MACD、RSI 与交易信号。</p></header>',
+        elem_classes=["qa-panel-heading"],
+    )
 
     # ---- 输入表单 ----
     with gr.Row():
@@ -59,7 +64,7 @@ def build_analysis_page(session_state: gr.State) -> None:
         )
 
     with gr.Row():
-        run_btn = gr.Button("🚀 运行分析", variant="primary", scale=1)
+        run_btn = gr.Button("运行分析", variant="primary", scale=1)
         send_chat_btn = gr.Button("💬 发送到对话", variant="secondary", scale=1)
 
     error_msg = gr.Markdown("", visible=True)
@@ -348,22 +353,4 @@ def build_analysis_page(session_state: gr.State) -> None:
 
 
 def _empty_plot() -> go.Figure:
-    """空图表占位符"""
-    fig = go.Figure()
-    fig.add_annotation(
-        x=0.5, y=0.5,
-        text="点击「运行分析」加载图表",
-        showarrow=False,
-        font=dict(size=14, color="#484F58"),
-        xref="paper", yref="paper",
-    )
-    fig.update_layout(
-        height=300,
-        template="plotly_dark",
-        paper_bgcolor="#0D1117",
-        plot_bgcolor="#0D1117",
-        xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-        yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-        margin=dict(l=10, r=10, t=10, b=10),
-    )
-    return fig
+    return _empty_figure("点击「运行分析」加载图表", height=300)
