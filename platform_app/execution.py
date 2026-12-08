@@ -43,7 +43,7 @@ def usage_summary(store, run_id):
         rows = db.execute('SELECT status,body FROM calls WHERE run_id=?', (run_id,)).fetchall()
         record = db.execute('SELECT body FROM runs WHERE id=?', (run_id,)).fetchone()
     result = {'calls':len(rows),'model_calls':0,'tool_calls':0,'prompt_tokens':0,'completion_tokens':0,
-              'cost':0,'cost_status':'no_model_calls','currency':None,'unknown_calls':0}
+              'cost':0,'cost_status':'no_model_calls','currency':None,'unknown_calls':0,'tokens_known':True}
     total, complete, currency = Decimal(0), True, None
     amounts = {}
     legacy = json.loads(record[0]) if record else {}
@@ -62,6 +62,7 @@ def usage_summary(store, run_id):
         result['model_calls']+=1
         tokens=body.get('usage',{})
         for name in ('prompt_tokens','completion_tokens'):
+            if name not in tokens: result['tokens_known']=False
             value=tokens.get(name,0)
             if type(value) is int and value>=0:result[name]+=value
         price=body.get('pricing')

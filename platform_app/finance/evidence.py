@@ -14,7 +14,11 @@ from .rules import instrument, validate_quote
 SHANGHAI = ZoneInfo('Asia/Shanghai')
 
 
-def expected_market_date(at=None):
+def expected_market_date(at=None, store=None):
+    if store is not None:
+        from .quality import latest_calendar, market_date, REFERENCE_DATA
+        frozen=REFERENCE_DATA.get()
+        return market_date(frozen.get("calendar") if frozen is not None else latest_calendar(store), at)
     local = at or datetime.now(SHANGHAI)
     # Conservative daily-close policy: no actionable intraday estimates.
     day = local.date() if local.hour >= 16 else local.date() - timedelta(days=1)
@@ -72,15 +76,18 @@ def collect_quotes(store, tickers):
         raise ValueError('每次行情查询需要 1—100 个标的')
     tickers = list(dict.fromkeys(tickers))
     codes = [market_code(t) for t in tickers]
+    try:
+        expected = expected_market_date(store=store)
+    except ValueError as exc:
+        return {'quotes':{}, 'evidence_ids':[], 'errors':[str(exc)], 'expected_market_date':None}
     url = 'https://qt.gtimg.cn/q=' + ','.join(codes)
     try:
         response = request(url)
         raw = response.content.decode('gb18030')
     except (httpx.HTTPError, UnicodeError, ValueError):
         evidence = save_evidence(store, 'quotes', '腾讯公开行情', url, None, {}, 'unavailable', errors=['公开行情请求失败'])
-        return {'quotes': {}, 'evidence_ids': [evidence['id']], 'errors': ['公开行情请求失败'], 'expected_market_date': expected_market_date()}
+        return {'quotes': {}, 'evidence_ids': [evidence['id']], 'errors': ['公开行情请求失败'], 'expected_market_date': expected}
     quotes, errors = {}, []
-    expected = expected_market_date()
     for ticker in tickers:
         try:
             quote = parse_tencent_quote(raw, ticker)
@@ -145,7 +152,10 @@ def collect_history(store, ticker, start, end):
         bars = [{'date': r[0], 'open': float(r[1]), 'close': float(r[2]), 'high': float(r[3]),
                  'low': float(r[4]), 'volume': float(r[5])} for r in rows if start <= r[0] <= end]
         validate_bars(bars)
-        normalized = {'ticker': ticker, 'bars': bars, 'adjustment': 'none', 'requested_start': start, 'requested_end': end}
+        from .quality import REFERENCE_DATA
+        frozen=REFERENCE_DATA.get()
+        action_records=frozen['corporate_actions'] if frozen is not None else store.list('corporate_actions')
+        normalized = {'corporate_actions':[a for a in action_records if a['ticker']==ticker], 'action_coverage':'imported_records_only', 'ticker': ticker, 'bars': bars, 'adjustment': 'none', 'requested_start': start, 'requested_end': end}
         evidence = save_evidence(store, 'history', '腾讯公开日线', str(response.url), raw, normalized, 'verified', market_date=bars[-1]['date'])
         return {'evidence_id': evidence['id'], **normalized, 'quality': 'verified'}
     except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
@@ -154,7 +164,8 @@ def collect_history(store, ticker, start, end):
 
 
 def collect_news(store, query, tickers=()):
-    from skills.web_sources import search_financial_web, _fetch_text, _clean_text, _validate_allowed_url
+    from skills.web_sources import search_financial_web, _fetch_text, _validate_allowed_url
+    from .article import parse_article, verified_date
     discovery = search_financial_web(query, sources=['cls', 'sina'], top_k=6)
     articles, seen = [], set()
     errors = list(discovery.get('errors', []))
@@ -168,25 +179,25 @@ def collect_news(store, query, tickers=()):
             seen.add(canonical)
             raw = _fetch_text(url, timeout=8)
             # Keep original material, not a model-created summary masquerading as a source.
-            excerpt = _clean_text(raw)
+            excerpt, text_complete, published = parse_article(raw)
             title = hit.get('title', '')
-            published = None
-            text_complete = False
             structured = re.search(r'<script[^>]*id="__NEXT_DATA__"[^>]*>(.*?)</script>', raw, re.S)
             if structured and parts.netloc in ('cls.cn', 'www.cls.cn'):
                 try:
                     article = json.loads(structured.group(1))['props']['pageProps']['articleDetail']
-                    excerpt = _clean_text(article['content'])
+                    excerpt, text_complete, _ = parse_article('<article>'+article['content']+'</article>', structured=True)
                     title = article['title']
                     published = datetime.fromtimestamp(article['ctime'], SHANGHAI).isoformat()
-                    text_complete = True
                 except (ValueError, TypeError, KeyError, OverflowError):
                     pass
             if not excerpt.strip():
+                save_evidence(store, 'news', hit.get('source', parts.netloc), canonical, raw,
+                              {'title':title,'text':'','text_complete':False}, 'parse_failed', published_at=published)
+                errors.append('一条资料无法可靠提取正文，已保留原始快照')
                 continue
             normalized = {'title': title, 'text': excerpt, 'text_complete':text_complete, 'tickers': [t for t in tickers if t in excerpt]}
             stamp = re.search(r'(?:publishdate|pubdate|article:published_time)["\s][^>]*?content=["\']([^"\']+)', raw, re.I)
-            published = published or (stamp.group(1) if stamp else None)
+            published = published or verified_date(stamp.group(1) if stamp else None)
             evidence = save_evidence(store, 'news', hit.get('source', parts.netloc), canonical, raw, normalized, 'collected', published_at=published)
             articles.append({'evidence_id': evidence['id'], 'title': title,
                              'excerpt': excerpt[:2500], 'url': canonical, 'published_at': published, 'tickers': normalized['tickers']})

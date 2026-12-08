@@ -19,6 +19,7 @@ def schema(properties, required=()):
 STRING = {'type': 'string'}
 IDS = {'type': 'array', 'items': STRING, 'minItems': 1, 'maxItems': 100}
 TOOLS = [
+    ('event_review', '事件研究报告', '从冻结事件核对事实与引用。', {'type':'object'}),
     ('extract', '事实摘录与事件归并', '从原始证据提取带字符位置的原文陈述，归并完全相同的正文；事件关系仅生成待确认候选。', schema({'articles': {'type':'array'}}, ['articles'])),
     ('technical', '历史技术分析', '复用已有技术指标与价格行为模块，读取真实历史证据；不足窗口不输出虚构指标。', schema({'evidence_id': STRING}, ['evidence_id'])),
     ('quotes', '盘后行情证据', '读取免费公开行情并保存原始快照，过期或不支持品种明确返回缺失。', schema({'tickers': IDS}, ['tickers'])),
@@ -56,15 +57,31 @@ def contains_experiment(value, experiment_id):
 
 
 def execute_financial(store, run, tool_id, args):
+    from .quality import REFERENCE_DATA
+    token=REFERENCE_DATA.set(run.get('snapshot',{}).get('reference_data'))
+    try:
+        return _execute_financial(store, run, tool_id, args)
+    finally:
+        REFERENCE_DATA.reset(token)
+
+
+def _execute_financial(store, run, tool_id, args):
     operation = tool_id.split('.', 1)[1]
+    demo = run.get('snapshot',{}).get('demo')
+    if demo and operation in ('history','quotes','news'):
+        from ..cases import demo_data
+        return demo_data(store, run, operation, args)
+    if operation == 'event_review':
+        from .product import execute_event_review
+        return execute_event_review(store, run, args)
     if operation == 'extract':
         from .events import extract_materials
-        return extract_materials(store, args['articles'])
+        return extract_materials(store, args['articles'], demo=bool(demo))
     if operation == 'technical':
         from skills.indicators import calculate_technical_indicators
         from skills.analyzer import analyze_price_action
         history = store.get('evidence', args['evidence_id'])
-        if history['kind'] != 'history' or history['quality'] != 'verified':
+        if history['kind'] != 'history' or history['quality'] != ('demo' if demo else 'verified'):
             raise ValueError('技术分析需要通过校验的真实历史证据')
         data = history['normalized']
         bars = evidence.validate_bars(data['bars'])
@@ -81,7 +98,7 @@ def execute_financial(store, run, tool_id, args):
                 indicators['indicators']['ma'][name] = None
         return store.save('technical_reports', {'ticker': data['ticker'], 'currency':'CNY', 'market_date': bars[-1]['date'],
             'indicators': indicators['indicators'], 'price_action': action, 'evidence_ids': [history['id']],
-            'run_id': run['id'], 'note': '历史技术描述，不是当前交易指令；不足窗口的均线为 null。', 'created_at': now()})
+            'run_id': run['id'], 'demo': bool(demo), 'note': '历史技术描述，不是当前交易指令；不足窗口的均线为 null。', 'created_at': now()})
     if operation == 'quotes':
         return evidence.collect_quotes(store, args['tickers'])
     if operation == 'history':
@@ -89,7 +106,7 @@ def execute_financial(store, run, tool_id, args):
     if operation == 'news':
         return evidence.collect_news(store, args['query'], args.get('tickers', []))
     if operation == 'risk':
-        stored = store.get('accounts', args['account_id'], args['account_version'])
+        stored = demo['account'] if demo else store.get('accounts', args['account_id'], args['account_version'])
         account = stored['account']
         proposals = extract_json(args['proposals'])
         if isinstance(proposals, dict):
@@ -99,15 +116,17 @@ def execute_financial(store, run, tool_id, args):
         proposals = [Proposal.model_validate(p).model_dump() for p in proposals]
         quotes = evidence.get_quotes(store, args['evidence_ids'])
         # Each is an alternative, not a basket of jointly executable orders.
-        decisions = [evaluate(account, p, quotes, evidence.expected_market_date()) for p in proposals]
+        if demo:
+            quotes = {k:{**v, 'quality':'verified'} for k,v in quotes.items()}
+        decisions = [evaluate(account, p, quotes, demo['market_date'] if demo else evidence.expected_market_date(store=store)) for p in proposals]
         value = store.save('decisions', {'account_id': stored['id'], 'account_version': stored['version'], 'account_snapshot': account,
-            'proposals': decisions, 'analysis': args.get('analysis'), 'run_id': run['id'], 'evidence_ids': args['evidence_ids'],
+            'proposals': decisions, 'analysis': args.get('analysis'), 'run_id': run['id'], 'demo': bool(demo), 'evidence_ids': args['evidence_ids'],
             'rule_version': RULE_VERSION, 'status': 'awaiting_user_choice', 'created_at': now(),
             'scope': '互斥备选方案；不是可同时执行的订单组合'})
         return {'decision_id': value['id'], 'alternatives': decisions, 'scope': value['scope']}
     if operation == 'report':
         from .events import extract_materials
-        extracted = extract_materials(store, args['articles'])
+        extracted = extract_materials(store, args['articles'], demo=bool(demo))
         if args.get('extraction'):
             frozen_events=[]
             for item in args['extraction'].get('events', []):
@@ -120,7 +139,7 @@ def execute_financial(store, run, tool_id, args):
             extracted['events']=frozen_events
         positions = []
         if args.get('account_id'):
-            positions = store.get('accounts', args['account_id'], args.get('account_version'))['account']['positions']
+            positions = (demo['account'] if demo else store.get('accounts', args['account_id'], args.get('account_version')))['account']['positions']
         materials, ids = [], set()
         for item in args['articles']:
             source = store.get('evidence', item['evidence_id'])
@@ -132,7 +151,7 @@ def execute_financial(store, run, tool_id, args):
             materials.append({'title': material['title'], 'excerpt': material['text'][:1800], 'url': source['url'],
                 'source': source['source'], 'published_at': source['published_at'], 'fetched_at': source['fetched_at'],
                 'related_holdings': related, 'evidence_id': source['id'], 'facts':[f for f in extracted['facts'] if f['evidence_id']==source['id']]})
-        report = store.save('financial_reports', {'materials': materials, 'events':extracted['events'], 'analysis': args.get('analysis'), 'run_id': run['id'],
+        report = store.save('financial_reports', {'materials': materials, 'events':extracted['events'], 'analysis': args.get('analysis'), 'run_id': run['id'], 'demo': bool(demo),
             'created_at': now(), 'evidence_ids': sorted(ids), 'status': 'ready' if materials else 'insufficient_evidence',
             'notes': ['来源摘录与模型解读分别展示。', '缺少发布时间的资料不视为今日事件；关键词相关性不代表实质影响。']})
         return report
@@ -147,7 +166,7 @@ def execute_financial(store, run, tool_id, args):
             raise ValueError('策略需要同一标的、通过校验的历史行情证据')
         instrument(args['ticker'])
         experiment = store.save('experiments', {'description': args['description'], 'ticker': args['ticker'], 'configuration': config,
-            'history_id': history['id'], 'run_id': run['id'], 'status': 'draft', 'created_at': now(), 'rule_version': RULE_VERSION})
+            'history_id': history['id'], 'run_id': run['id'], 'demo': bool(demo), 'status': 'draft', 'created_at': now(), 'rule_version': RULE_VERSION})
         return {'experiment_id': experiment['id'], **experiment}
     if operation == 'backtest':
         experiment = store.get('experiments', args['experiment_id'])
@@ -156,9 +175,9 @@ def execute_financial(store, run, tool_id, args):
                    for key, decision in parent.get('approvals', {}).items()):
             raise ValueError('该策略草案必须在本次流程中经人工审阅确认后才能执行回测')
         history = store.get('evidence', experiment['history_id'])
-        results = experiment_results(experiment['ticker'], history['normalized']['bars'], experiment['configuration'], history['id'])
+        results = experiment_results(experiment['ticker'], history['normalized']['bars'], experiment['configuration'], history['id'], corporate_actions=history['normalized'].get('corporate_actions',[]))
         completed = store.save('experiment_results', {'experiment_id': experiment['id'], 'configuration': experiment['configuration'],
-            'run_id': run['id'], 'results': results, 'created_at': now()})
+            'run_id': run['id'], 'demo': bool(demo), 'results': results, 'created_at': now()})
         return completed
     raise ValueError('未知金融工具')
 
@@ -233,6 +252,8 @@ def make_workflow(store, body):
         node('output', 'output', ['backtest'], value=ref('backtest.data'))
     graph = WorkflowDraft(name=body.title, nodes=nodes, edges=edges, timeout_seconds=600).model_dump(exclude={'id'})
     frozen = validate_graph(store, graph)
+    from .quality import reference_snapshot
+    frozen['reference_data']=reference_snapshot(store)
     return {'kind': 'workflow', 'title': body.title, 'input': {}, 'financial_kind': body.kind, 'snapshot': {**frozen, 'workflow': graph}}
 
 
@@ -267,7 +288,7 @@ def router(store):
 
     @api.get('/watchlist')
     def watchlist():
-        return store.list('watchlist')
+        return [item for item in store.list('watchlist') if not item.get('removed')]
 
     @api.post('/watchlist')
     def save_watchlist(body: dict):
@@ -275,13 +296,30 @@ def router(store):
         instrument(ticker, body.get('name', ''))
         return store.save('watchlist', {'ticker': ticker, 'name': str(body.get('name',''))[:100]}, ticker)
 
+    @api.patch('/watchlist/{ticker}')
+    def update_watch(ticker: str, body: dict):
+        current = store.get('watchlist', ticker)
+        return store.save('watchlist', {**current, 'paused':body.get('paused',current.get('paused',False)),
+                                       'removed':body.get('removed',current.get('removed',False))}, ticker)
+
     @api.post('/runs', status_code=201)
     def start(body: FinancialRun):
         return store.new_run(make_workflow(store, body), body.request_key)
 
     @api.get('/evidence')
-    def evidence_list():
-        return [{k: v for k, v in item.items() if k not in ('raw','normalized')} for item in store.list('evidence')]
+    def evidence_list(run_id: str | None = None):
+        ids=set()
+        def collect(value):
+            if isinstance(value,dict):
+                for key,child in value.items():
+                    if key in ('evidence_id','history_id') and isinstance(child,str): ids.add(child)
+                    elif key=='evidence_ids' and isinstance(child,list): ids.update(x for x in child if isinstance(x,str))
+                    else: collect(child)
+            elif isinstance(value,list):
+                for child in value: collect(child)
+        if run_id:
+            collect(store.run(run_id))
+        return [{k: v for k, v in item.items() if k not in ('raw','normalized')} for item in store.list('evidence') if not run_id or item['id'] in ids]
 
     @api.get('/evidence/{evidence_id}')
     def evidence_detail(evidence_id: str):

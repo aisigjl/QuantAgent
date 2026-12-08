@@ -3,10 +3,30 @@ import json
 from .store import now, uid
 
 BUILTINS = [
+    {'id':'research.oos','name':'样本外与参数研究','kind':'research','enabled':True,'description':'执行已冻结窗口和参数邻域的研究，不调用模型。','input_schema':{'type':'object','properties':{'study_id':{'type':'string'},'version':{'type':'integer','minimum':1}},'required':['study_id','version'],'additionalProperties':False}},
+    {'id':'research.evaluate','name':'研究员增量评测','kind':'research','enabled':True,'description':'用冻结证据与预算比较规则、单Agent、多Agent，真实模型调用可能计费。','input_schema':{'type':'object','properties':{'benchmark_id':{'type':'string'},'version':{'type':'integer','minimum':1}},'required':['benchmark_id','version'],'additionalProperties':False}},
     {'id':'builtin.read_artifact','name':'读取本任务成果片段','kind':'builtin','enabled':True,
      'description':'读取本次任务已保存大结果的文本片段；不能读取其他任务的成果。',
      'input_schema':{'type':'object','properties':{'artifact_id':{'type':'string'},'offset':{'type':'integer','minimum':0},'limit':{'type':'integer','minimum':1,'maximum':8000}},'required':['artifact_id'],'additionalProperties':False}},
     {'id': 'builtin.echo', 'name': '输入整理', 'kind': 'builtin', 'enabled': True, 'input_schema': {'type': 'object'}, 'description': '整理输入，验证任务和成果链路'},
+]
+
+DEFAULT_ACCOUNTS = [
+    ('preset-conservative', {
+        'name': '稳健研究账户（示例）', 'cash': 50000, 'positions': [],
+        'policy': {'max_position_pct': 15, 'max_exposure_pct': 60, 'risk_per_trade_pct': .5,
+                   'commission_rate': .0003, 'minimum_commission': 5},
+    }),
+    ('preset-balanced', {
+        'name': '平衡研究账户（示例）', 'cash': 100000, 'positions': [],
+        'policy': {'max_position_pct': 25, 'max_exposure_pct': 80, 'risk_per_trade_pct': 1,
+                   'commission_rate': .0003, 'minimum_commission': 5},
+    }),
+    ('preset-growth', {
+        'name': '进取研究账户（示例）', 'cash': 200000, 'positions': [],
+        'policy': {'max_position_pct': 35, 'max_exposure_pct': 90, 'risk_per_trade_pct': 1.5,
+                   'commission_rate': .0003, 'minimum_commission': 5},
+    }),
 ]
 
 
@@ -20,6 +40,11 @@ def seed(store):
                 store.save('tools', tool, tool['id'])
         except KeyError:
             store.save('tools', tool, tool['id'])
+    if not store.list('accounts'):
+        from .finance.rules import Account
+        for object_id, value in DEFAULT_ACCOUNTS:
+            account = Account.model_validate(value).model_dump()
+            store.save('accounts', {'account': account, 'system_preset': True}, object_id)
 
 
 def execute(store, run, node_id, tool_id, arguments, reserve=None):
@@ -56,6 +81,12 @@ def execute(store, run, node_id, tool_id, arguments, reserve=None):
             offset, limit = arguments.get('offset', 0), arguments.get('limit', 4000)
             data = {'content':text[offset:offset+limit], 'total_characters':len(text), 'offset':offset,
                     'next_offset':offset+limit if offset+limit < len(text) else None}
+        elif tool_id == 'research.oos':
+            from .finance.research import execute as research_execute
+            data = research_execute(store,run,arguments)
+        elif tool_id == 'research.evaluate':
+            from .finance.evaluation import execute as evaluation_execute
+            data = evaluation_execute(store,run,arguments)
         elif tool['kind'] == 'financial':
             from .finance.service import execute_financial
             data = execute_financial(store, run, tool_id, arguments)

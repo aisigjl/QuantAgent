@@ -26,7 +26,8 @@ def build_dashboard_page(session_state: gr.State):
 
     # ---- 操作栏 ----
     with gr.Row():
-        refresh_btn = gr.Button("刷新数据与分析（调用模型）", variant="primary", scale=1)
+        refresh_btn = gr.Button("刷新行情（不调用模型）", variant="primary", scale=1)
+        analyze_btn = gr.Button("分析已有行情（调用模型）", scale=1)
         update_time_display = gr.Markdown("", visible=True, elem_id="dashboard-update-time")
 
     status_msg = gr.Markdown("⏳ 正在获取市场数据...", visible=True)
@@ -78,12 +79,12 @@ def build_dashboard_page(session_state: gr.State):
 
     def on_refresh() -> tuple:
         """强制刷新：跳过缓存重新获取数据"""
-        return _load_and_render(force_refresh=True)
+        return _load_and_render(force_refresh=True, analyze=False)
 
-    def _load_and_render(force_refresh: bool = False, cache_only: bool = False) -> tuple:
+    def _load_and_render(force_refresh: bool = False, cache_only: bool = False, analyze: bool = True, analyze_cached: bool = False) -> tuple:
         """核心渲染逻辑：获取数据 → 渲染所有组件"""
         try:
-            analysis = get_cached_market_analysis(force_refresh=force_refresh, cache_only=cache_only)
+            analysis = get_cached_market_analysis(force_refresh=force_refresh, cache_only=cache_only, analyze=analyze, analyze_cached=analyze_cached)
         except Exception as e:
             traceback.print_exc()
             return _render_error(str(e))
@@ -95,9 +96,9 @@ def build_dashboard_page(session_state: gr.State):
 
         # 状态消息
         if analysis.get("cache_missing"):
-            status = "尚无本地缓存；点击刷新数据与分析获取最新内容，页面打开本身不会调用模型。"
+            status = "尚无本地缓存；点击刷新行情获取最新内容，页面打开本身不会调用模型。"
         elif analysis.get("is_stale"):
-            status = "历史缓存可能已过期；请核对更新时间，需要更新时点击刷新数据与分析。"
+            status = "历史缓存可能已过期；请核对更新时间，需要更新时点击刷新行情。"
         elif is_cached:
             cache_time = _format_time(cached_at)
             status = f"✅ 数据来自缓存（{cache_time}）— 点击「刷新数据」获取实时数据"
@@ -179,6 +180,7 @@ def build_dashboard_page(session_state: gr.State):
         stocks_table, hot_stocks_md, risk_warnings_md,
         news_md, update_time_display,
     ]
+    analyze_btn.click(lambda: _load_and_render(analyze_cached=True), inputs=[], outputs=outputs)
     return on_page_load, outputs
 
 

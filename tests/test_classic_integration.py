@@ -16,7 +16,11 @@ with TestClient(app) as client:
     assert root.status_code==200 and 'QuantAgent' in root.text
     config=client.get('/config').json()
     tabs=[c['props'].get('label') for c in config['components'] if c['type'] in ('tab','tabitem')]
-    assert tabs==['首页','仪表盘','对话','分析','回测','多Agent','配置','平台扩展'],tabs
+    assert set(['总览','行情与研究','策略实验','账户与复盘','Agent 工作室','任务与成果','设置','市场仪表盘','K线与经典分析','对话','经典多Agent研判','原功能模型配置']).issubset(tabs),tabs
+    assert '首页与快讯' not in tabs and '任务摘要与快捷研究' not in tabs
+    assert any(c['props'].get('value')=='分析所选快讯' for c in config['components'] if c['type']=='button')
+    assert '经典回测' not in tabs and '可追溯实验' not in tabs
+    assert '平台扩展' not in tabs
     assert '#0D1117' in config['css'] and '#39D353' in config['css']
     frames=[c['props'].get('value','') for c in config['components'] if c['type']=='html']
     assert any('/studio/?embedded=1' in value and '<iframe' in value for value in frames)

@@ -32,14 +32,14 @@ def extract_claims(source):
     return claims
 
 
-def extract_materials(store, articles):
+def extract_materials(store, articles, demo=False):
     facts, selected_events, seen, brief = [], {}, set(), []
     for article in articles:
         evidence_id=article['evidence_id']
         if evidence_id in seen:continue
         seen.add(evidence_id)
         source=store.get('evidence',evidence_id)
-        if source['kind']!='news' or source['quality']!='collected':
+        if source['kind']!='news' or source['quality']!=('demo' if demo else 'collected'):
             raise ValueError('事实摘录只能来自已采集的新闻原文')
         extraction_id='extract_'+evidence_id
         try:
@@ -47,12 +47,12 @@ def extract_materials(store, articles):
         except KeyError:
             claims=extract_claims(source)
             extraction=store.save('news_extractions',{'evidence_id':evidence_id,'claims':claims,
-                'method':'exact_source_spans_v1','created_at':now(),
+                'demo':demo, 'method':'exact_source_spans_v1','created_at':now(),
                 'note':'来源陈述摘录，保留原文字句，不代表事实已经独立核实。最多选取20句，不能替代阅读全文。'},extraction_id)
         facts.extend(extraction['claims'])
         brief.extend(extraction['claims'][:2])
         body=source['normalized']['text']
-        event_id='news_'+digest(normalized(body) if source['normalized'].get('text_complete') else evidence_id)[:24]
+        event_id=('demo_news_' if demo else 'news_')+digest(normalized(body) if source['normalized'].get('text_complete') else evidence_id)[:24]
         all_events=store.list('financial_events')
         previous=next((e for e in all_events if e['id']==event_id),None)
         records=list((previous or {}).get('source_records',[]))
@@ -60,7 +60,7 @@ def extract_materials(store, articles):
             records.append({'evidence_id':evidence_id,'source':source['source'],'url':source['url'],
                 'title':source['normalized']['title'],'published_at':source.get('published_at'),'fetched_at':source['fetched_at']})
             quote_hashes=sorted({c['quote_hash'] for c in extraction['claims'] if len(c['quote'])>=40})
-            event=store.save('financial_events',{'title':source['normalized']['title'],'excerpt':body[:2500],
+            event=store.save('financial_events',{'demo':demo,'title':source['normalized']['title'],'excerpt':body[:2500],
                 'evidence_ids':[r['evidence_id'] for r in records],'source_records':records,
                 'tickers':source['normalized'].get('tickers',[]),'quote_hashes':quote_hashes,
                 'published_at':source.get('published_at'),'fetched_at':source['fetched_at'],
@@ -68,7 +68,7 @@ def extract_materials(store, articles):
                 'copy_status':'same_text_multiple_urls' if len({r['url'] for r in records})>1 else 'single_document'},event_id)
             # Similarity is only a review candidate. It never silently merges events.
             for other in all_events:
-                if other['id']==event_id or not other.get('source_records'):continue
+                if other.get('demo',False)!=demo or other['id']==event_id or not other.get('source_records'):continue
                 same_url=any(r['url']==source['url'] for r in other['source_records'])
                 common=set(quote_hashes)&set(other.get('quote_hashes',[]))
                 if not same_url and not common:continue

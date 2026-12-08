@@ -117,7 +117,7 @@ def run_agent(store, run, node_id='agent', persist=None, reserve=None):
         usage['model_calls'] += 1
         usage['calls'] += 1
         metadata = {'kind':'model','connection_id':connection['id'],'version':connection['version'],
-                    'pricing':connection.get('pricing')}
+                    'pricing':connection.get('pricing'), 'simulation':bool(run['snapshot'].get('demo'))}
         if cached:
             call_id, saved = cached
             message, tokens = saved['message'], saved['usage']
@@ -128,7 +128,11 @@ def run_agent(store, run, node_id='agent', persist=None, reserve=None):
             store.event(run['id'], 'model_started', node_id=node_id, call_id=call_id)
             persist(run)
             try:
-                message, tokens = model.complete({**connection, 'timeout': min(connection.get('timeout', 30), max(.1, deadline-time.monotonic()))}, messages, definitions)
+                if run['snapshot'].get('demo'):
+                    from .cases import demo_complete
+                    message, tokens = demo_complete(run, messages)
+                else:
+                    message, tokens = model.complete({**connection, 'timeout': min(connection.get('timeout', 30), max(.1, deadline-time.monotonic()))}, messages, definitions)
             except Exception:
                 finish(store, call_id, fingerprint, {**metadata,'error':'模型请求失败或结果不明，不自动重发'}, 'unknown')
                 raise ValueError('模型请求失败或结果不明，不自动重发') from None

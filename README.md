@@ -1,6 +1,8 @@
 # TradeAI 本地金融 Agent 平台
 
-当前默认页面延续 main 的 QuantAgent 深色界面：保留首页、仪表盘、对话、分析、回测、多Agent、配置七个页面；新增能力合并到“平台扩展”页。扩展部分使用 React、FastAPI、SQLite 与独立任务进程。支持配置 Agent、导入 Skill/HTTP/OpenAPI/MCP、可视化流程、金融证据与风险校验、历史策略研究。计划与逐阶段验收见 [交付记录](docs/DELIVERY.md)，完整使用说明见 [平台说明](docs/PLATFORM.md)，逐项完成度见 [计划核查](docs/PLAN2_AUDIT.md)。
+当前默认页面延续 QuantAgent 深色界面，按“总览、行情与研究、策略实验、账户与复盘、Agent 工作室、任务与成果、设置”组织功能。原页面继续保留，新增能力按业务嵌入，不再集中在“平台扩展”。四个 Agent 案例支持离线演示和真实运行。当前功能地图、案例操作、数据覆盖及后续阶段见 [阶段 A 交付说明](docs/PHASE_A.md)。历史交付见 [交付记录](docs/DELIVERY.md)，底层平台说明见 [平台说明](docs/PLATFORM.md)。
+
+本轮导航调整、研究能力和数据口径见 [本轮变更总结](docs/CHANGE_SUMMARY.md)。
 
 ## 安装与启动（macOS / Linux，Python 3.12+，Node 20.19+）
 
@@ -24,10 +26,11 @@ npm run build --prefix frontend
 ## 平台测试
 
 ```sh
-.venv/bin/python -m pytest tests/test_platform.py tests/test_platform_model.py tests/test_capabilities.py tests/test_agents.py tests/test_workflows.py tests/test_finance.py tests/test_operations.py tests/test_http_drafts.py tests/test_news_events.py tests/test_classic_integration.py tests/test_reliability.py tests/test_llm_compat.py -q
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests -q
 ```
 
 测试使用隔离数据库和本地模拟服务，包含真实独立进程中断/恢复与统一启动，不调用付费模型。
+完整功能验收分层、优先级和人工检查案例见 [功能验收测试案例](docs/TEST_CASES.md)；服务启动后也可运行 `.venv/bin/python scripts/smoke_acceptance.py` 检查四个离线案例。
 
 ---
 
@@ -288,6 +291,6 @@ python main.py --web    # Web
 
 ## 新平台（plan2 重构）
 
-React 工作台与 FastAPI 服务正在分阶段交付。安装、启动与验证见 [平台指南](docs/PLATFORM.md)，阶段状态见 [交付记录](docs/DELIVERY.md)。新平台与旧 Gradio 入口独立运行。
+React 工作台与 FastAPI 服务已接入同源业务界面。安装、启动与验证见 [平台指南](docs/PLATFORM.md)，阶段状态见 [交付记录](docs/DELIVERY.md)。默认统一启动 Gradio、平台 API 与工作进程；`/studio/` 可独立查看平台界面。
 
 原终端交互可使用 `python main.py --interactive`；`--ticker`、`--multi-agent`、`--backtest-only` 等分析命令保留。原 `--web --share` 模式仍使用原 Gradio 分享入口；本次新旧功能合并入口面向本机使用。

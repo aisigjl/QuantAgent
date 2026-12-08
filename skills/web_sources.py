@@ -174,14 +174,16 @@ def _fetch_text(url: str, timeout: float = 8.0) -> str:
     with urlopen(req, timeout=timeout) as resp:
         raw = resp.read(2_000_000)
         content_type = resp.headers.get("content-type", "")
-    charset = "utf-8"
-    match = re.search(r"charset=([\w-]+)", content_type, flags=re.I)
-    if match:
-        charset = match.group(1)
-    try:
-        return raw.decode(charset, errors="ignore")
-    except LookupError:
-        return raw.decode("utf-8", errors="ignore")
+    declared = re.search(r"charset\s*=\s*[\"']?([\w-]+)", content_type, flags=re.I)
+    meta = re.search(rb"charset\s*=\s*[\"']?([\w-]+)", raw[:4096], flags=re.I)
+    encodings = [declared.group(1) if declared else None, meta.group(1).decode('ascii') if meta else None,
+                 'utf-8-sig', 'gb18030']
+    for charset in filter(None, encodings):
+        try:
+            return raw.decode(charset)
+        except (LookupError, UnicodeError):
+            continue
+    return raw.decode('utf-8', errors='replace')
 
 
 def _extract_links(url: str, source_name: str) -> list[dict[str, Any]]:

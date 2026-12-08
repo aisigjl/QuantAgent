@@ -105,7 +105,11 @@ def create_app(db_path=None, classic=False):
         connection = store.get('connections', connection_id)
         if connection['kind'] != 'model':
             raise ValueError('该连接尚不支持测试')
-        return test_model(connection)
+        result = test_model(connection)
+        if result.get('success') and connection.get('model') in result.get('models', []):
+            from .store import now
+            store.save('connections', {**connection, 'verified_at':now()}, connection_id)
+        return result
 
     @app.put('/api/v1/credentials/{ref}')
     def credential(ref: str, body: SecretInput):
@@ -180,12 +184,28 @@ def create_app(db_path=None, classic=False):
     app.include_router(agent_router(store))
     from .workflows import router as workflow_router
     app.include_router(workflow_router(store))
+    from .finance.product import router as product_router
+    app.include_router(product_router(store))
     from .finance.service import router as finance_router
     app.include_router(finance_router(store))
     from .recovery import router as recovery_router
     app.include_router(recovery_router(store))
     from .migration import router as migration_router
     app.include_router(migration_router(store))
+    from .classic_bridge import router as binding_router
+    app.include_router(binding_router(store))
+    from .finance.research import router as research_router
+    from .finance.forward import router as forward_router
+    from .finance.associations import router as associations_router
+    from .finance.evaluation import router as evaluation_router
+    app.include_router(research_router(store))
+    app.include_router(forward_router(store))
+    app.include_router(associations_router(store))
+    app.include_router(evaluation_router(store))
+    from .cases import router as case_router
+    app.include_router(case_router(store))
+    from .finance.quality import router as quality_router
+    app.include_router(quality_router(store))
     from .http_drafts import router as http_draft_router
     app.include_router(http_draft_router(store))
 

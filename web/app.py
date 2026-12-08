@@ -13,7 +13,6 @@ from web.pages.home import build_home_page
 from web.pages.dashboard import build_dashboard_page
 from web.pages.chat import build_chat_page
 from web.pages.analysis import build_analysis_page
-from web.pages.backtest import build_backtest_page
 from web.pages.settings import build_settings_page
 from web.pages.multi_agent import build_multi_agent_page
 
@@ -34,35 +33,50 @@ def create_app(platform_url: str | None = None) -> gr.Blocks:
         </div>
         """)
 
-        # ---- Tab 页面 ----
-        with gr.Tabs() as tabs:
-            with gr.TabItem("首页", id="home"):
-                build_home_page(session_state)
+        # Business navigation preserves the original components and their state.
+        def studio(page, section='', kind=''):
+            if not platform_url:
+                gr.Markdown('此功能需要统一启动入口：`python -m platform_app`。')
+                return
+            from html import escape
+            from urllib.parse import urlencode
+            url = platform_url + '&' + urlencode({'page': page, 'section': section, 'kind': kind})
+            gr.HTML('<iframe title="' + escape(section or page) + '" src="' + escape(url, quote=True) +
+                    '" loading="lazy" style="width:100%;height:85vh;min-height:560px;border:0;background:#0D1117"></iframe>')
 
-            with gr.TabItem("仪表盘", id="dashboard"):
-                dashboard_load_fn, dashboard_outputs = build_dashboard_page(session_state)
-
-            with gr.TabItem("对话", id="chat"):
-                build_chat_page(session_state)
-
-            with gr.TabItem("分析", id="analysis"):
-                build_analysis_page(session_state)
-
-            with gr.TabItem("回测", id="backtest"):
-                build_backtest_page(session_state)
-
-            with gr.TabItem("多Agent", id="multi-agent"):
-                build_multi_agent_page()
-
-            with gr.TabItem("配置", id="settings"):
-                build_settings_page(session_state)
-
-            if platform_url:
-                # Add capabilities inside the existing shell; all seven original pages stay intact.
-                from html import escape
-                with gr.TabItem("平台扩展", id="platform"):
-                    gr.HTML('<iframe title="Agent 与流程扩展工作台" src="' + escape(platform_url, quote=True) +
-                            '" loading="lazy" style="width:100%;height:1000px;border:0;border-radius:8px;background:#0D1117"></iframe>')
+        with gr.Tabs():
+            with gr.TabItem('总览', id='home'):
+                build_home_page(session_state, app)
+            with gr.TabItem('行情与研究', id='research'):
+                with gr.Tabs():
+                    with gr.TabItem('市场仪表盘'):
+                        dashboard_load_fn, dashboard_outputs = build_dashboard_page(session_state)
+                    with gr.TabItem('K线与经典分析'):
+                        build_analysis_page(session_state)
+                    with gr.TabItem('证据研究'):
+                        studio('行情与研究')
+            with gr.TabItem('策略实验', id='strategy'):
+                gr.Markdown('## 策略实验')
+                gr.Markdown('冻结证据与研究窗口，记录全部参数尝试、走步验证、费用压力测试和最终留出结果。')
+                studio('策略实验', '策略实验', 'strategy')
+            with gr.TabItem('账户与复盘', id='portfolio'):
+                studio('账户与复盘', '账户与自选', 'portfolio')
+            with gr.TabItem('Agent 工作室', id='agents'):
+                with gr.Tabs():
+                    with gr.TabItem('对话'):
+                        build_chat_page(session_state)
+                    with gr.TabItem('经典多Agent研判'):
+                        build_multi_agent_page()
+                    with gr.TabItem('案例与编排'):
+                        studio('Agent 工作室')
+            with gr.TabItem('任务与成果', id='runs'):
+                studio('任务与成果')
+            with gr.TabItem('设置', id='settings'):
+                with gr.Tabs():
+                    with gr.TabItem('原功能模型配置'):
+                        build_settings_page(session_state)
+                    with gr.TabItem('平台连接与数据'):
+                        studio('设置')
 
         # ---- 底部声明 ----
         gr.HTML("""

@@ -5,7 +5,11 @@ Live News Flash + Event Agent + Skill Manager.
 面向演示场景，突出实时事件流、按需挂载技能和可审计分析过程。
 """
 
+import re
 import shutil
+from concurrent.futures import ThreadPoolExecutor
+from itertools import zip_longest
+from urllib.parse import urlsplit, urlunsplit
 import time
 from datetime import datetime
 from html import escape
@@ -15,47 +19,19 @@ from typing import Any
 import gradio as gr
 
 from skills.book_knowledge import search_finance_books
-from skills.web_sources import search_financial_web
+from skills.web_sources import _search_public_source
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 from web.utils.persistence import get_data_dir
 UPLOADED_SKILLS_DIR = get_data_dir() / "uploaded_skills"
 
-FALLBACK_NEWS = [
-    {
-        "time": "09:31:08",
-        "source": "财联社",
-        "title": "半导体板块盘中走强，市场关注国产替代与先进封装方向",
-        "summary": "半导体、先进封装、AI 算力链相关标的活跃。",
-        "url": "https://www.cls.cn/",
-        "impact": "HIGH",
-    },
-    {
-        "time": "09:42:26",
-        "source": "新浪财经",
-        "title": "人民币汇率震荡，出口链与外资流向受到关注",
-        "summary": "汇率波动可能影响外资风险偏好和出口企业估值。",
-        "url": "https://finance.sina.com.cn/",
-        "impact": "MED",
-    },
-    {
-        "time": "10:05:47",
-        "source": "Quantpedia",
-        "title": "Momentum and trend-following factors remain sensitive to volatility shifts",
-        "summary": "趋势因子在波动率切换阶段可能出现信号滞后。",
-        "url": "https://quantpedia.com/QuantPedia",
-        "impact": "MED",
-    },
-    {
-        "time": "10:18:33",
-        "source": "财联社",
-        "title": "消费电子概念异动，资金回流高景气细分赛道",
-        "summary": "市场短线风险偏好回升，但持续性仍需成交量确认。",
-        "url": "https://www.cls.cn/",
-        "impact": "LOW",
-    },
-]
+HEADLINES_PER_SOURCE = 12
+NEWS_PATHS = {
+    "cls": re.compile(r"/detail/\d+/?"),
+    "sina": re.compile(r"/(?:[^/]+/)*\d{4}-\d{2}-\d{2}/doc-[\w-]+\.shtml"),
+    "quantpedia": re.compile(r"/(?:blog/)?[a-z0-9]+(?:-[a-z0-9]+)+/?"),
+}
 
 BASE_SKILLS = [
     {"name": "RAG 知识库", "tool": "search_finance_books", "desc": "本地金融书籍片段检索"},
@@ -67,11 +43,9 @@ BASE_SKILLS = [
 ]
 
 
-def build_home_page(session_state: gr.State) -> None:
+def build_home_page(session_state: gr.State, app: gr.Blocks) -> None:
     """构建金融终端首页。"""
 
-    initial_news = _load_live_news()
-    initial_rows = _news_rows(initial_news)
 
     custom_skills: list[dict[str, Any]] = []
 
@@ -81,12 +55,13 @@ def build_home_page(session_state: gr.State) -> None:
         with gr.Column(scale=5):
             with gr.Row():
                 refresh_btn = gr.Button("刷新快讯", variant="primary", size="sm", scale=1)
-                news_status = gr.Markdown(_news_status(initial_news), scale=4)
+                news_status = gr.Markdown("正在加载公开快讯…", scale=4)
 
             news_table = gr.Dataframe(
-                headers=["时间", "来源", "影响", "快讯"],
+                headers=["来源日期", "来源", "关注度", "快讯"],
                 datatype=["str", "str", "str", "str"],
-                value=initial_rows,
+                value=[],
+                max_height=560,
                 interactive=False,
                 wrap=True,
                 elem_classes=["news-flash-table"],
@@ -117,19 +92,21 @@ def build_home_page(session_state: gr.State) -> None:
 
         with gr.Column(scale=7):
             event_header = gr.HTML(_event_header_html(None))
+            analyze_btn = gr.Button("分析所选快讯", interactive=False, size="sm")
             trace_panel = gr.HTML(_empty_trace_html())
             report_panel = gr.Markdown(
-                "点击左侧任意快讯，Event Agent 将立即展开事件拆解、技能调用、证据增强和交易影响研判。",
+                "选择一条快讯预览，再按需开始分析。",
                 elem_classes=["event-report"],
             )
 
-    news_state = gr.State(initial_news)
+    news_state = gr.State([])
+    selected_news = gr.State(None)
     custom_skills_state = gr.State(custom_skills)
 
-    refresh_btn.click(
-        _on_refresh_news,
-        outputs=[news_table, news_state, news_status],
-    )
+    refresh_outputs = [news_table, news_state, news_status, selected_news,
+                       analyze_btn, event_header, trace_panel, report_panel]
+    app.load(_on_refresh_news, outputs=refresh_outputs)
+    refresh_btn.click(_on_refresh_news, outputs=refresh_outputs)
 
     skill_switchboard.change(
         _skill_panel_html,
@@ -148,8 +125,13 @@ def build_home_page(session_state: gr.State) -> None:
     )
 
     news_table.select(
-        _on_select_news,
-        inputs=[news_state, skill_switchboard],
+        _preview_news,
+        inputs=[news_state],
+        outputs=[selected_news, event_header, trace_panel, report_panel, analyze_btn],
+    )
+    analyze_btn.click(
+        _analyze_news,
+        inputs=[selected_news, skill_switchboard],
         outputs=[event_header, trace_panel, report_panel],
     )
 
@@ -178,31 +160,38 @@ def _hero_html(mounted_count: int = 6) -> str:
 """
 
 
-def _load_live_news() -> list[dict[str, Any]]:
-    """从白名单财经源抓取快讯；失败时使用演示级降级数据。"""
-    query = "A股 美股 宏观 半导体 汇率 消费电子 市场 快讯"
-    try:
-        payload = search_financial_web(query, sources=["cls", "sina", "quantpedia"], top_k=10)
-        results = payload.get("results", []) if payload.get("success") else []
-    except Exception:
-        results = []
-
-    news = []
-    now = datetime.now().strftime("%H:%M:%S")
-    for item in results:
+def _source_headlines(source: str) -> list[dict[str, Any]]:
+    """Keep article links and cap each publisher independently."""
+    news = {}
+    for item in _search_public_source(source, ""):
         title = str(item.get("title") or "").strip()
-        if not title or "抓取失败" in title:
+        link = urlsplit(item["url"])
+        if not title or not NEWS_PATHS[source].fullmatch(link.path):
             continue
-        news.append({
-            "time": str(item.get("published_at") or now)[-8:],
-            "source": item.get("source") or "财经源",
+        url = urlunsplit(("https", link.netloc, link.path.rstrip("/"), "", ""))
+        if url in news:
+            continue
+        source_date = re.search(r"/(\d{4}-\d{2}-\d{2})/", link.path)
+        news[url] = {
+            "time": item.get("published_at") or (source_date[1] if source_date else "时间未知"),
+            "source": item["source"],
             "title": title,
             "summary": item.get("summary") or title,
-            "url": item.get("url") or "",
+            "url": url,
             "impact": _estimate_impact(title),
-        })
+        }
+    # 财联社文章编号按发布顺序递增，新浪用文章链接中的日期。
+    if source == "cls":
+        return sorted(news.values(), key=lambda item: int(item["url"].rsplit("/", 1)[1]), reverse=True)[:HEADLINES_PER_SOURCE]
+    if source == "sina":
+        return sorted(news.values(), key=lambda item: item["time"], reverse=True)[:HEADLINES_PER_SOURCE]
+    return list(news.values())[:HEADLINES_PER_SOURCE]
 
-    return news[:10] or FALLBACK_NEWS
+
+def _load_live_news() -> list[dict[str, Any]]:
+    with ThreadPoolExecutor(max_workers=len(NEWS_PATHS)) as pool:
+        batches = list(pool.map(_source_headlines, NEWS_PATHS))
+    return [item for group in zip_longest(*batches) for item in group if item is not None]
 
 
 def _estimate_impact(text: str) -> str:
@@ -228,19 +217,33 @@ def _news_rows(news: list[dict[str, Any]]) -> list[list[str]]:
 
 
 def _news_status(news: list[dict[str, Any]]) -> str:
-    return f"`{len(news)}` 条快讯 · 点击任意行触发 Event Agent 秒级研判"
+    counts = {item["source"]: 0 for item in news}
+    for item in news:
+        counts[item["source"]] += 1
+    sources = " · ".join(f"{name} {count} 条" for name, count in counts.items())
+    missing = " · ".join(name for name in ("财联社", "新浪财经") if name not in counts)
+    message = f"{len(news)} 条快讯 · {sources}" if news else "暂未取得公开快讯，可点击刷新重试"
+    return f"{message} · 暂未取得 {missing}" if missing and news else message
 
 
 def _on_refresh_news() -> tuple:
     news = _load_live_news()
-    return _news_rows(news), news, _news_status(news)
+    return (_news_rows(news), news, _news_status(news), None, gr.update(interactive=False),
+            _event_header_html(None), _empty_trace_html(), "选择一条快讯预览，再按需开始分析。")
 
 
-def _on_select_news(
-    news: list[dict[str, Any]],
-    enabled_skills: list[str],
-    evt: gr.SelectData,
-):
+def _preview_news(news: list[dict[str, Any]], evt: gr.SelectData):
+    index = evt.index[0] if isinstance(evt.index, (tuple, list)) else evt.index
+    if not isinstance(index, int) or not 0 <= index < len(news):
+        return None, _event_header_html(None), _empty_trace_html(), "", gr.update(interactive=False)
+    item = news[index]
+    return (item, _event_header_html(item), _empty_trace_html(),
+            f"[查看{item['source']}原文]({item['url']})", gr.update(interactive=True))
+
+
+def _analyze_news(item: dict[str, Any] | None, enabled_skills: list[str]):
+    if item is None:
+        return
     enabled = set(enabled_skills or [])
     rag_enabled = "RAG 知识库" in enabled
     web_enabled = "财经网页检索" in enabled
@@ -248,11 +251,6 @@ def _on_select_news(
     risk_enabled = "风险框架" in enabled
     market_enabled = "行情获取" in enabled
     price_action_enabled = "价格行为" in enabled
-
-    idx = 0
-    if evt and evt.index is not None:
-        idx = evt.index[0] if isinstance(evt.index, (tuple, list)) else int(evt.index)
-    item = (news or FALLBACK_NEWS)[max(0, min(idx, len(news or FALLBACK_NEWS) - 1))]
 
     header = _event_header_html(item)
     steps = []
@@ -267,7 +265,7 @@ def _on_select_news(
     time.sleep(0.25)
 
     if market_enabled:
-        steps.append(_trace_step("MARKET_DATA_READY", "行情获取技能开启：可在后续联动标的历史 K 线与行情元数据。", "tool_result success"))
+        steps.append(_trace_step("MARKET_DATA_NOT_RUN", "已开启行情获取，本次未读取历史 K 线。", "thinking"))
     else:
         steps.append(_trace_step("MARKET_DATA_DISABLED", "行情获取技能关闭：本次事件研判不会拉取历史 K 线。", "tool_result failure"))
     yield header, _trace_html(steps), _brief_report(item, tags, rag_enabled, [], False)
@@ -275,8 +273,8 @@ def _on_select_news(
 
     web_note = ""
     if web_enabled:
-        web_note = f"已接入财经网页检索技能；当前事件源: {item.get('source', 'N/A')}。"
-        steps.append(_trace_step("WEB_CONTEXT", web_note, "tool_result success"))
+        web_note = f"本次使用快讯摘要，未额外检索正文。当前来源： {item.get('source', 'N/A')}。"
+        steps.append(_trace_step("WEB_CONTEXT", web_note, "thinking"))
     else:
         web_note = "财经网页检索技能关闭，仅使用快讯标题与摘要。"
         steps.append(_trace_step("WEB_CONTEXT_DISABLED", web_note, "tool_result failure"))
