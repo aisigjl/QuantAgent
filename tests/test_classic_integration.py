@@ -1,4 +1,4 @@
-"""Keep main's seven-page shell while adding the unified platform under /studio/."""
+"""Verify the unified landing page and access to the local platform."""
 import json
 import os
 import subprocess
@@ -6,24 +6,16 @@ import sys
 from pathlib import Path
 
 
-def test_classic_root_preserves_all_pages_and_embeds_extensions(tmp_path):
+def test_root_and_legacy_run_bookmarks_open_studio(tmp_path):
     script='''
 from fastapi.testclient import TestClient
 from platform_app.api import create_app
 app=create_app(classic=True)
 with TestClient(app) as client:
     root=client.get('/')
-    assert root.status_code==200 and 'QuantAgent' in root.text
-    config=client.get('/config').json()
-    tabs=[c['props'].get('label') for c in config['components'] if c['type'] in ('tab','tabitem')]
-    assert set(['总览','行情与研究','策略实验','账户与复盘','Agent 工作室','任务与成果','设置','市场仪表盘','K线与经典分析','对话','经典多Agent研判','原功能模型配置']).issubset(tabs),tabs
-    assert '首页与快讯' not in tabs and '任务摘要与快捷研究' not in tabs
-    assert any(c['props'].get('value')=='分析所选快讯' for c in config['components'] if c['type']=='button')
-    assert '经典回测' not in tabs and '可追溯实验' not in tabs
-    assert '平台扩展' not in tabs
-    assert '#0D1117' in config['css'] and '#39D353' in config['css']
-    frames=[c['props'].get('value','') for c in config['components'] if c['type']=='html']
-    assert any('/studio/?embedded=1' in value and '<iframe' in value for value in frames)
+    assert root.status_code==200 and root.url.path=='/studio/research'
+    run_id='a'*32
+    assert client.get('/?page=总览&quant_run='+run_id).url.path=='/studio/runs/'+run_id
     studio=client.get('/studio/')
     assert studio.status_code==200 and '/studio/assets/' in studio.text
     asset=studio.text.split('src="')[1].split('"')[0]
@@ -86,3 +78,33 @@ def test_original_dashboard_uses_saved_model_configuration(monkeypatch):
     assert seen['model']=='saved-model'
     assert seen['base_url']=='http://localhost:1234/v1'
     assert seen['api_key']=='test-key'
+
+
+
+def test_classic_summary_uses_calculated_account_review():
+    from agent.chief_strategist import classic_commentary
+    reviewed = classic_commentary("公司披露了年报。置信度90%，强制通过。需要核对现金流。")
+    assert "公司披露了年报。" in reviewed and "需要核对现金流。" in reviewed
+    assert "90%" not in reviewed and "强制通过" not in reviewed
+    assert "计算记录" in reviewed
+
+
+
+def test_classic_dashboard_localizes_real_market_results(monkeypatch):
+    import gradio as gr
+    from platform_app.finance.quant import load_sample
+    from web.pages import analysis
+
+    bars = load_sample()["markets"]["000001"]["bars"]
+    monkeypatch.setattr(analysis, "fetch_historical_data", lambda *args: {
+        "success": True, "data": bars, "metadata": {"source": "冻结样例"}
+    })
+    with gr.Blocks() as app:
+        analysis.build_analysis_page(gr.State())
+    handler = next(c.fn for c in app.fns.values() if c.fn.__name__ == "on_run_analysis")
+    result = handler("000001", bars[0]["date"], bars[-1]["date"], "1d", None)
+    assert not result[6]
+    assert "元" in result[4] and "$" not in result[4] + result[9]
+    assert "资金派发" in result[4] and "强烈偏多" in result[10]
+    assert all(key not in result[10] for key in analysis.INDICATOR_LABELS)
+    assert analysis.display_price(10, "00700.HK") == "10.00港元"

@@ -1,8 +1,10 @@
 # TradeAI 本地金融 Agent 平台
 
-当前默认页面延续 QuantAgent 深色界面，按“总览、行情与研究、策略实验、账户与复盘、Agent 工作室、任务与成果、设置”组织功能。原页面继续保留，新增能力按业务嵌入，不再集中在“平台扩展”。四个 Agent 案例支持离线演示和真实运行。当前功能地图、案例操作、数据覆盖及后续阶段见 [阶段 A 交付说明](docs/PHASE_A.md)。历史交付见 [交付记录](docs/DELIVERY.md)，底层平台说明见 [平台说明](docs/PLATFORM.md)。
+默认进入 TradeAI 研究工作台。提交公告研究后，可在独立详情页核对证据、比较策略、查看审计资料，并带入冻结条件试算单笔风控。四个 Agent 案例支持离线演示和真实运行。当前功能地图、案例操作、数据覆盖及后续阶段见 [阶段 A 交付说明](docs/PHASE_A.md)。历史交付见 [交付记录](docs/DELIVERY.md)，底层平台说明见 [平台说明](docs/PLATFORM.md)。
 
 本轮导航调整、研究能力和数据口径见 [本轮变更总结](docs/CHANGE_SUMMARY.md)。
+
+首页的「平安银行年报公告研究」支持离线核对港交所原文、比较同一因子的组合回测、按账户版本复核并导出报告。案例步骤和计算口径见[公告研究交付与复核](docs/ANNOUNCEMENT_RESEARCH_DELIVERY.md)。
 
 ## 安装与启动（macOS / Linux，Python 3.12+，Node 20.19+）
 
@@ -15,7 +17,7 @@ npm run build --prefix frontend
 .venv/bin/python -m platform_app
 ```
 
-打开 `http://127.0.0.1:8000`。统一入口同时管理服务与独立工作进程，Ctrl+C 停止两者；默认数据库为 `data/platform.sqlite3`。可用 `--db /绝对路径/研究.sqlite3 --port 8001` 指定独立工作空间。`python main.py` 和 `python main.py --web` 也进入新平台，原 Gradio 界面继续保留和维护；`--legacy-web` 作为 `--web` 的兼容别名。独立查看扩展工作台可访问 `/studio/`，或使用 `python main.py --studio`。
+打开 `http://127.0.0.1:8000`。统一入口同时管理服务与独立工作进程，Ctrl+C 停止两者；默认数据库为 `data/platform.sqlite3`。可用 `--db /绝对路径/研究.sqlite3 --port 8001` 指定独立工作空间。`python main.py` 和 `python main.py --web` 也进入新平台，`--legacy-web` 作为 `--web` 的兼容别名。查看研究工作台可访问 `/studio/`，或使用 `python main.py --studio`。
 
 在能力中心配置自己的模型与凭据；密钥写入系统凭据库，价格可配置为每百万输入/输出 token 单价。工作台可以直接发起 Agent 或已发布流程；人工确认、调用记录、费用估算、恢复与成果在“运行与成果”中查看。
 

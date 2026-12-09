@@ -151,6 +151,10 @@ def router(store):
         return [{**study,'previously_exposed':bool(prior_exposures(store,study))} for study in store.list('research_studies')]
     @api.post('')
     def create(body:Study): return prepare(store,body)
+    @api.get('/{study_id}')
+    def frozen_study(study_id: str):
+        return store.get('research_studies', study_id)
+
     @api.get('/{study_id}/results')
     def results(study_id:str):
         store.get('research_studies',study_id)

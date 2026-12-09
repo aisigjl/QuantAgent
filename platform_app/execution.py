@@ -18,6 +18,8 @@ def lookup(store, run_id, node_id, key):
         rows = db.execute('SELECT id,status,body FROM calls WHERE run_id=? AND node_id=? ORDER BY rowid', (run_id,node_id)).fetchall()
     for row in rows:
         body = json.loads(row['body'])
+        if row['status'] == 'interrupted_local':
+            continue
         if body.get('request_hash') == key:
             if row['status'] != 'completed':
                 raise ValueError('相同请求结果不明，禁止自动重发；请先核查服务方记录')

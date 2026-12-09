@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {api,openRun,type Item} from './main';
+import {api,openRun,type Item} from './api';
 import {EquityChart} from './EquityChart';
 
 const initial={

@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {api,type Item} from './main';
+import {api,type Item} from './api';
 export function ForwardBooks(){
  const [books,setBooks]=useState<Item[]>([]),[accounts,setAccounts]=useState<Item[]>([]),[histories,setHistories]=useState<Item[]>([]),[decisions,setDecisions]=useState<Item[]>([]),[selected,setSelected]=useState<Item|null>(null),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
  const [form,setForm]=useState({name:'前向观察',account_id:'',mode:'forward',initial_date:''}),[order,setOrder]=useState<Item>({branch:'user',proposal:{ticker:'600000',action:'hold',quantity:0,stop_price:null,reason:''},decision_id:null,alternative:null,note:''}),[day,setDay]=useState(''),[historyIds,setHistoryIds]=useState<string[]>([]);

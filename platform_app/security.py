@@ -20,6 +20,18 @@ def get_secret(ref):
     return value
 
 
+def use_environment_proxy(url):
+    """Keep local connectors local even when macOS supplies a system proxy."""
+    from ipaddress import ip_address
+    host = urlsplit(url).hostname or ''
+    if host.lower().rstrip('.') == 'localhost':
+        return False
+    try:
+        return not ip_address(host).is_loopback
+    except ValueError:
+        return True
+
+
 def validate_url(value):
     url = urlsplit(value)
     if url.scheme not in ('http', 'https') or not url.hostname or url.username or url.password or url.query or url.fragment:

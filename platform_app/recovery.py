@@ -40,6 +40,13 @@ def mark_interrupted(store, executor='worker'):
             run.update(status='interrupted', error='工作进程中断；请检查调用记录后选择恢复或重跑', interrupted_at=now())
             db.execute('UPDATE runs SET status=?,body=? WHERE id=?', ('interrupted',json.dumps(run,ensure_ascii=False),run['id']))
             db.execute("UPDATE calls SET status='unknown' WHERE run_id=? AND status='pending'",(run['id'],))
+            # A local pure research stage can be replayed from frozen inputs.
+            # Keep the interrupted attempt visible. Remote calls retain unknown status.
+            pure_tools = [k for k,v in run.get('snapshot',{}).get('tools',{}).items() if v.get('kind') == 'quant']
+            for tool_id in pure_tools:
+                db.execute("""UPDATE calls SET status='interrupted_local' WHERE run_id=? AND status='unknown'
+                           AND json_extract(body,'$.tool_id')=? AND json_extract(body,'$.kind')='tool'""",
+                           (run['id'], tool_id))
             ids.append(run['id'])
     for run_id in ids:
         store.event(run_id, 'interrupted')

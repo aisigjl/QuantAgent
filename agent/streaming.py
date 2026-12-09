@@ -385,8 +385,7 @@ class StreamingTradingAgent(TradingAgent):
             return result.get("summary", "价格分析完成")
         elif tool_name == "generate_trading_signal":
             signal = result.get("signal", "N/A")
-            confidence = result.get("confidence", 0)
-            return f"信号: {signal} (置信度: {confidence:.0%})"
+            return f"规则信号: {signal}"
         elif tool_name == "search_finance_books":
             return f"检索到 {result.get('count', 0)} 条书籍片段"
         elif tool_name == "search_financial_web":

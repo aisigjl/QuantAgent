@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
@@ -47,6 +48,14 @@ def create_app(db_path=None, classic=False):
     @app.exception_handler(RequestValidationError)
     async def domain_invalid(request, exc):
         from fastapi.responses import JSONResponse
+        if request.url.path == "/api/v1/finance/quant/datasets":
+            from .finance.quant_data import bundle_error
+            errors = []
+            for issue in exc.errors():
+                path = ".".join(str(k) for k in issue["loc"] if k != "body")
+                field = "announcement_pdf" if path == "document_base64" or "PDF" in issue["msg"] else path or "bundle"
+                errors.append({"field": field, "reason": issue["msg"].removeprefix("Value error, ")})
+            return bundle_error(errors)
         return JSONResponse(status_code=422, content={'detail': [{k:v for k,v in error.items() if k in ('loc','msg','type')} for error in exc.errors()]})
 
     @app.exception_handler(ValueError)
@@ -81,7 +90,7 @@ def create_app(db_path=None, classic=False):
 
     @app.post('/api/v1/connections')
     def connection(body: dict):
-        value = {k: body[k] for k in ('name', 'kind', 'base_url', 'credential_ref', 'model', 'timeout', 'auth_type', 'auth_name', 'pricing') if k in body}
+        value = {k: body[k] for k in ('name', 'kind', 'base_url', 'credential_ref', 'model', 'timeout', 'auth_type', 'auth_name', 'pricing', 'vision') if k in body}
         value['base_url'] = validate_url(value.get('base_url', ''))
         if value.get('kind') not in ('model', 'http', 'mcp'):
             raise ValueError('不支持的连接类型')
@@ -198,6 +207,8 @@ def create_app(db_path=None, classic=False):
     from .finance.forward import router as forward_router
     from .finance.associations import router as associations_router
     from .finance.evaluation import router as evaluation_router
+    from .finance.quant import router as quant_router
+    app.include_router(quant_router(store))
     app.include_router(research_router(store))
     app.include_router(forward_router(store))
     app.include_router(associations_router(store))
@@ -208,6 +219,27 @@ def create_app(db_path=None, classic=False):
     app.include_router(quality_router(store))
     from .http_drafts import router as http_draft_router
     app.include_router(http_draft_router(store))
+
+    from .finance import skills_center
+    app.include_router(skills_center.router(store))
+    from .finance import workshop, factor_dsl
+    app.include_router(workshop.router(store))
+    from .finance import personal, simulations
+    app.include_router(personal.router(store))
+    app.include_router(simulations.router(store))
+
+    @app.exception_handler(factor_dsl.FormulaError)
+    async def invalid_formula(request, exc):
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=422, content={"code":"LOOKAHEAD_BIAS_BLOCKED","message":str(exc),"offending_token":exc.token})
+
+    from .finance.sandbox import router as sandbox_router
+    app.include_router(sandbox_router(store))
+
+    @app.get("/api/v1/market/headlines")
+    def market_headlines():
+        from web.pages.home import _load_live_news
+        return [item for item in _load_live_news() if item["source"] in ("财联社", "新浪财经")]
 
     frontend = Path(__file__).resolve().parent.parent / 'frontend' / 'dist'
     def studio_file(path: str):
@@ -227,17 +259,14 @@ def create_app(db_path=None, classic=False):
     def studio(path: str):
         return studio_file(path)
 
-    if classic:
-        import gradio as gr
-        from web.app import create_app as create_classic
-        from web.components.styles import CUSTOM_CSS, QuantTerminalTheme
-        blocks = create_classic(platform_url='/studio/?embedded=1')
-        app = gr.mount_gradio_app(app, blocks, path='/', theme=QuantTerminalTheme(), css=CUSTOM_CSS,
-            js="function(){document.documentElement.classList.add('dark');document.body.classList.add('dark');}", ssr_mode=False)
-    else:
-        @app.get('/{path:path}')
-        def ui(path: str):
-            return studio_file(path)
+    @app.get("/")
+    def landing(request: Request):
+        from fastapi.responses import RedirectResponse
+        run_id = request.query_params.get("quant_run")
+        if run_id and re.fullmatch(r"[0-9a-f]{32}", run_id):
+            return RedirectResponse("/studio/runs/" + run_id)
+        return RedirectResponse("/studio/research")
+
     return app
 
 

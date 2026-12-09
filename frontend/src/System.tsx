@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {api,type Item} from './main';
+import {api,type Item} from './api';
 export function System(){
  const [binding,setBinding]=useState<Item>({}),[models,setModels]=useState<Item[]>([]),[agents,setAgents]=useState<Item[]>([]);
  useEffect(()=>{Promise.all([api('/classic-bindings'),api('/connections'),api('/agents')]).then(([b,c,a])=>{setBinding(b);setModels(c.filter((x:Item)=>x.kind==='model'));setAgents(a)}).catch(e=>setMessage(String(e)))},[]);

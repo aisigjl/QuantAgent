@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {api,type Item} from './main';
+import {api,type Item} from './api';
 export function HttpDrafts({connections,onImported}:{connections:Item[],onImported:()=>Promise<void>}){
  const [runs,setRuns]=useState<Item[]>([]),[runId,setRunId]=useState(''),[draft,setDraft]=useState<Item|null>(null),[connection,setConnection]=useState(''),[reviewed,setReviewed]=useState(false),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
  async function refresh(){setRuns(await api('/capabilities/http-drafts'))}

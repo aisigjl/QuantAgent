@@ -3,7 +3,7 @@ import os
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 
@@ -28,6 +28,9 @@ class Store:
               CREATE TABLE IF NOT EXISTS runs (
                 id TEXT PRIMARY KEY, status TEXT NOT NULL, body TEXT NOT NULL,
                 request_key TEXT UNIQUE, created_at TEXT NOT NULL);
+              CREATE TABLE IF NOT EXISTS research_requests (
+                request_key TEXT PRIMARY KEY, input_hash TEXT NOT NULL, run_id TEXT NOT NULL);
+              CREATE INDEX IF NOT EXISTS recent_research ON research_requests(input_hash,run_id);
               CREATE TABLE IF NOT EXISTS events (
                 seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, body TEXT NOT NULL);
               CREATE INDEX IF NOT EXISTS event_run ON events(run_id,seq);
@@ -50,10 +53,15 @@ class Store:
         finally:
             db.close()
 
-    def save(self, kind, body, object_id=None):
+    def save(self, kind, body, object_id=None, *, create_once=False):
         object_id = object_id or body.get('id') or uid()
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
+            if create_once:
+                existing = db.execute('SELECT body FROM objects WHERE kind=? AND id=? ORDER BY version LIMIT 1',
+                                      (kind, object_id)).fetchone()
+                if existing:
+                    return json.loads(existing['body'])
             version = db.execute('SELECT COALESCE(MAX(version),0)+1 FROM objects WHERE kind=? AND id=?', (kind, object_id)).fetchone()[0]
             value = {**body, 'id': object_id, 'version': version, 'updated_at': now()}
             db.execute('INSERT INTO objects VALUES (?,?,?,?)', (kind, object_id, version, json.dumps(value, ensure_ascii=False)))
@@ -82,15 +90,32 @@ class Store:
             rows = db.execute('SELECT seq,body FROM events WHERE run_id=? AND seq>? ORDER BY seq', (run_id, after)).fetchall()
         return [{'seq': row[0], **json.loads(row[1])} for row in rows]
 
-    def new_run(self, body, request_key=None, status="queued"):
+    def new_run(self, body, request_key=None, status="queued", *, reuse_hash=None, force_new=False):
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
             if request_key:
                 existing = db.execute('SELECT body FROM runs WHERE request_key=?', (request_key,)).fetchone()
+                if not existing:
+                    existing = db.execute(
+                        'SELECT r.body FROM research_requests q JOIN runs r ON r.id=q.run_id WHERE q.request_key=?',
+                        (request_key,),
+                    ).fetchone()
                 if existing:
                     return json.loads(existing[0])
+            if reuse_hash and not force_new:
+                cutoff = (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat()
+                recent = db.execute(
+                    "SELECT r.id,r.body FROM research_requests q JOIN runs r ON r.id=q.run_id "
+                    "WHERE q.input_hash=? AND r.created_at>=? AND r.status IN ('queued','running','succeeded') "
+                    "ORDER BY r.created_at DESC LIMIT 1", (reuse_hash, cutoff),
+                ).fetchone()
+                if recent:
+                    db.execute('INSERT INTO research_requests VALUES (?,?,?)', (request_key, reuse_hash, recent['id']))
+                    return json.loads(recent['body'])
             value = {**body, 'id': uid(), 'status': status, 'executor': 'api' if status == 'running' else None, 'created_at': now(), 'outputs': {}, 'usage': {'calls': 0, 'cost': 0}, 'completed': []}
             db.execute('INSERT INTO runs VALUES (?,?,?,?,?)', (value['id'], value['status'], json.dumps(value, ensure_ascii=False), request_key, value['created_at']))
+            if reuse_hash:
+                db.execute('INSERT INTO research_requests VALUES (?,?,?)', (request_key, reuse_hash, value['id']))
         self.event(value['id'], status)
         return value
 

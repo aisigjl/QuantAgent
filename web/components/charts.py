@@ -539,15 +539,15 @@ def create_equity_curve_chart(
 
 def create_signal_gauge(
     signal: str,
-    confidence: float,
+    coverage: float,
     height: int = 250,
 ) -> go.Figure:
     """
-    半圆形仪表盘显示交易信号与置信度。
+    半圆形仪表盘显示交易信号与行情字段完整度。
 
     Args:
         signal:      "BUY" / "SELL" / "HOLD"
-        confidence:  0.0 ~ 1.0
+        coverage:  0.0 ~ 1.0
     """
     signal_map = {
         "BUY": ("买入", COLORS["buy_green"]),
@@ -556,7 +556,7 @@ def create_signal_gauge(
     }
     label, color = signal_map.get(signal, (signal, "#888888"))
 
-    conf_pct = confidence * 100
+    conf_pct = coverage * 100
 
     fig = go.Figure()
 
@@ -569,7 +569,7 @@ def create_signal_gauge(
                 font=dict(size=32, color=color),
             ),
             title=dict(
-                text=f"<b>{label}</b>",
+                text=f"<b>{label} · 行情字段完整度</b>",
                 font=dict(size=22, color=color),
             ),
             gauge=dict(

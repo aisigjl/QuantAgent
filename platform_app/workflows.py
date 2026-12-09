@@ -193,7 +193,7 @@ def router(store):
         if previous['status'] not in ('succeeded', 'failed', 'cancelled', 'interrupted', 'paused_budget'):
             raise ValueError('请先等待任务结束或取消任务')
         return store.new_run({key: value for key, value in {
-            **{k: previous[k] for k in ('kind', 'snapshot', 'agent_id', 'tool_id', 'workflow_version_id', 'capability_draft_format', 'financial_kind', 'demo', 'case_id', 'case_version', 'case_template', 'context', 'origin', 'evaluation_id') if k in previous},
+            **{k: previous[k] for k in ('kind', 'snapshot', 'agent_id', 'tool_id', 'workflow_version_id', 'capability_draft_format', 'financial_kind', 'demo', 'case_id', 'case_version', 'case_template', 'context', 'origin', 'evaluation_id', 'nl_config', 'mounted_skills_snapshot') if k in previous},
             'title': body.title, 'input': body.input if 'input' in body.model_fields_set else previous['input'],
             'rerun_of': run_id}.items()}, body.request_key)
 

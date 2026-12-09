@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {api, openRun, Item} from './main';
+import {api, openRun, Item} from './api';
 import {researcherPresets} from './researcherPresets';
 
 const blank = {name:'新研究员', instructions:'根据工具结果回答，说明证据和缺失项。', connection_id:'', tool_ids:[] as string[], skill_ids:[] as string[], max_model_calls:6, max_tool_calls:10, timeout_seconds:180};

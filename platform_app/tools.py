@@ -32,7 +32,8 @@ DEFAULT_ACCOUNTS = [
 
 def seed(store):
     from .finance.service import BUILTINS as FINANCIAL_BUILTINS
-    for tool in BUILTINS + FINANCIAL_BUILTINS:
+    from .finance.quant import TOOLS as QUANT_TOOLS
+    for tool in BUILTINS + FINANCIAL_BUILTINS + QUANT_TOOLS:
         try:
             existing = store.get('tools', tool['id'])
             if any(existing.get(key) != value for key, value in tool.items()):
@@ -81,6 +82,9 @@ def execute(store, run, node_id, tool_id, arguments, reserve=None):
             offset, limit = arguments.get('offset', 0), arguments.get('limit', 4000)
             data = {'content':text[offset:offset+limit], 'total_characters':len(text), 'offset':offset,
                     'next_offset':offset+limit if offset+limit < len(text) else None}
+        elif tool['kind'] == 'quant':
+            from .finance.quant import run_stage
+            data = run_stage(store,run,tool_id,arguments)
         elif tool_id == 'research.oos':
             from .finance.research import execute as research_execute
             data = research_execute(store,run,arguments)
@@ -118,11 +122,11 @@ def execute(store, run, node_id, tool_id, arguments, reserve=None):
 
 def test_model(connection):
     import httpx
-    from .security import get_secret
+    from .security import get_secret, use_environment_proxy
     key = get_secret(connection.get('credential_ref'))
     headers = {'Authorization': f'Bearer {key}'} if key else {}
     try:
-        response = httpx.get(connection['base_url'] + '/models', headers=headers, timeout=connection.get('timeout', 30))
+        response = httpx.get(connection['base_url'] + '/models', headers=headers, trust_env=use_environment_proxy(connection['base_url']), timeout=connection.get('timeout', 30))
         response.raise_for_status()
         data = response.json()
         if not isinstance(data, dict) or not isinstance(data.get('data'), list):

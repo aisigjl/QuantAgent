@@ -67,7 +67,6 @@ class WorkingMemory(BaseModel):
 
         if self.trading_signal and self.trading_signal.get("success"):
             parts.append(f"### 交易信号: {self.trading_signal.get('signal', 'N/A')}")
-            parts.append(f"置信度: {self.trading_signal.get('confidence', 0)}")
             if self.trading_signal.get("reasons"):
                 parts.append("理由: " + "; ".join(self.trading_signal["reasons"]))
             if self.trading_signal.get("warnings"):

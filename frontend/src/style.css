@@ -75,3 +75,5 @@ fieldset{border:1px solid #dce3d6;border-radius:6px;margin:15px 0;padding:14px}l
 .shell :is(.case-warning,.studio-message) {background:#30291a;color:#f2daaa}
 .shell :is(.flow-canvas,.react-flow__node) {background:var(--surface);border-color:var(--line);color:var(--body-text)}
 .shell .panel :is(h2,h3,h4) {color:var(--body-text)}
+
+.quant-research pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28rem;overflow:auto}.quant-research code{overflow-wrap:anywhere}.quant-research details,.quant-research nav,.quant-research article{margin:1rem 0}.quant-research article{border-bottom:1px solid var(--line,#384457)}.quant-research .toolbar{flex-wrap:wrap}.quant-research [aria-pressed=true]{text-decoration:underline}

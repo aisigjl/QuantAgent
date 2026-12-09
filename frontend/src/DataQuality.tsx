@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {api,type Item} from './main';
+import {api,type Item} from './api';
 export function DataQuality(){
  const [data,setData]=useState<Item|null>(null),[text,setText]=useState(''),[kind,setKind]=useState('calendar'),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
  async function refresh(){setData(await api('/finance/data-quality'))}useEffect(()=>{refresh().catch(e=>setMessage(String(e)))},[]);

@@ -122,13 +122,17 @@ def validate_bars(bars):
         raise ValueError('历史行情不足')
     previous = ''
     for bar in bars:
+        if not isinstance(bar, dict) or not {'date', 'open', 'close', 'high', 'low', 'volume'} <= bar.keys():
+            raise ValueError('历史行情缺少日期或 OHLCV 字段')
+        if not isinstance(bar['date'], str):
+            raise ValueError('历史行情日期应采用 YYYY-MM-DD 格式')
         stamp = datetime.strptime(bar['date'], '%Y-%m-%d').date().isoformat()
         if stamp <= previous:
             raise ValueError('行情日期必须唯一并升序')
         previous = stamp
         for key in ('open', 'close', 'high', 'low', 'volume'):
             value = bar[key]
-            if not isinstance(value, (int, float)) or not __import__('math').isfinite(value) or value < 0 or (key != 'volume' and value == 0):
+            if type(value) not in (int, float) or not __import__('math').isfinite(value) or value < 0 or (key != 'volume' and value == 0):
                 raise ValueError('历史行情价格或成交量非法')
         if bar['low'] > min(bar['open'], bar['close']) or bar['high'] < max(bar['open'], bar['close']):
             raise ValueError('历史行情 OHLC 不一致')

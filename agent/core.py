@@ -828,7 +828,6 @@ class TradingAgent:
         if wm.trading_signal and wm.trading_signal.get("success"):
             ts = wm.trading_signal
             lines.append(f"**{wm.ticker}** 交易信号: **{ts.get('signal', 'N/A')}**")
-            lines.append(f"置信度: {ts.get('confidence', 0):.0%}")
             if ts.get("reasons"):
                 lines.append(f"理由: {'; '.join(ts['reasons'])}")
             if ts.get("warnings"):

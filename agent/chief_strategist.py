@@ -27,6 +27,20 @@ from agent.tech_analyst import TechAnalyst
 from agent.risk_manager import RiskManager
 
 
+def classic_commentary(text: str) -> str:
+    """Classic roles have no audited confidence score or account decision."""
+    claims = re.compile(
+        r"置信度|置信分数|信心评分|confidence(?:[_ ]score)?|强制通过|"
+        r"风控(?:审核|检查|评估)?(?:已)?通过|允许(?:买入|卖出)\s*\d+",
+        re.IGNORECASE,
+    )
+    parts = re.split(r"(?<=[。！？])|\n", text)
+    if not any(claims.search(part) for part in parts):
+        return text
+    retained = [part for part in parts if part.strip() and not claims.search(part)]
+    return "\n".join([*retained, "评分与交易许可请查看公告研究中的计算记录。"])
+
+
 def resolve_stock_info(ticker: str) -> dict:
     """
     自动识别股票代码的交易所后缀、对应大盘指数和股票类型。
@@ -58,44 +72,10 @@ def resolve_stock_info(ticker: str) -> dict:
         return {"full_ticker": t, "market_index": "^GSPC",
                 "market_name": "标普500", "market_type": "美股", "exchange": "美股"}
 
-CHIEF_PROMPT = """你是顶级对冲基金的首席策略师。你的职责是汇总下属三份专家报告，输出完整的交易执行计划。
+CHIEF_PROMPT = """你负责解释已经取得的研究材料。按事实与来源、技术规则、证据分歧、后续核对四项输出中文研究摘要。
+引用数字必须逐项对应已有工具结果。价格形态只可作为研究假设。缺少来源时写明缺失。
+个人账户仓位、许可股数、费用和阻断状态由账户风控工具计算。经典研究输入不包含完整的已验证账户快照，留待工作台复核。"""
 
-## 你的专家团队
-- **情报分析师 (NewsAnalyst)**：基本面/事件/情绪分析
-- **技术分析师 (TechAnalyst)**：K 线/指标/形态/趋势分析
-- **风控总监 (RiskManager)**：仓位管理/止损设置/风险评估
-
-## 决策框架（必须包含以下4个部分）
-
-### 【1. 核心逻辑】
-一句话总结做多/做空/观望的理由。说明三份报告是否指向一致结论（正交验证）。
-
-### 【2. 仓位管理】
-采纳或微调风控总监的仓位建议：
-- **总仓位上限**：总资金的 X%
-- **建仓方式**：一次性 / 分2-3批 / 暂不建仓
-- **仓位分配**：如有分批，每批比例是多少
-
-### 【3. 精准点位】
-基于技术报告的支撑/阻力位和风控止损逻辑：
-- **建仓区间（买点）**：如 150.20 - 152.50
-- **止损价 (Stop Loss)**：跌破 X 元无条件清仓
-- **止盈目标 (Take Profit)**：
-  - 第一目标位：X 元（获利 Y%）
-  - 第二目标位：X 元（获利 Y%）
-
-### 【4. 最终评级与跟踪计划】
-- **操作方向**: STRONG BUY / BUY / HOLD / SELL / STRONG SELL
-- **置信度**: 0% ~ 100%（说明原因）
-- **建议持仓周期**：短线(<1周) / 中线(1-4周) / 长线(>1月)
-- **后续跟踪**：需要关注哪些指标或事件来动态调整？
-
-## 重要原则
-- 你的结论必须基于三份专家报告，不能凭空编造
-- 点位必须给出具体数字，禁止模糊表述
-- 如果任何一份报告标注了"演示数据"，必须在评级中降级并提醒
-- 所有投资建议仅供参考，不构成投资决策依据
-- 用中文回复，决策逻辑清晰可追溯"""
 
 
 class ChiefStrategist(BaseAgent):
@@ -165,13 +145,13 @@ class ChiefStrategist(BaseAgent):
         else:
             news_query = f"请检索关于股票 {ticker} 的最新公开信息和相关基本面情况"
         print(f"\n📡 >>> 唤醒 NewsAnalyst...")
-        news_report = self.news_analyst.run(news_query)
+        news_report = classic_commentary(self.news_analyst.run(news_query))
         print(f"\n📡 <<< NewsAnalyst 报告完成")
 
         # Phase 2: 技术分析
         tech_query = f"请对股票 {ticker} 进行完整的技术面分析（日线，近6个月）"
         print(f"\n📈 >>> 唤醒 TechAnalyst...")
-        tech_report = self.tech_analyst.run(tech_query)
+        tech_report = classic_commentary(self.tech_analyst.run(tech_query))
         print(f"\n📈 <<< TechAnalyst 报告完成")
 
         if self.tech_analyst.used_demo_data:
@@ -195,7 +175,7 @@ class ChiefStrategist(BaseAgent):
             event=event,
         )
         print(f"\n🧠 >>> 首席策略师综合决策中...")
-        final_report = self.run(synthesis_query)
+        final_report = classic_commentary(self.run(synthesis_query))
         print(f"\n🧠 <<< 决策完成")
         print("\n" + "=" * 60)
         print("🏆 [ChiefStrategist] 最终投资决策报告")
@@ -324,7 +304,7 @@ class ChiefStrategist(BaseAgent):
                         f"建议搜索关键词包括股票代码 {full_ticker}、公司名称、所属行业等。"
                     )
 
-                news_report = self.news_analyst.run(news_query)
+                news_report = classic_commentary(self.news_analyst.run(news_query))
 
                 emit("result", f"✅ 情报分析完成\n\n```text\n[NewsAnalyst 报告]\n{news_report[:2000]}\n```\n\n---\n")
 
@@ -340,7 +320,7 @@ class ChiefStrategist(BaseAgent):
                     f"- 每个工具只调用一次，除非前一次失败"
                 )
 
-                tech_report = self.tech_analyst.run(tech_query)
+                tech_report = classic_commentary(self.tech_analyst.run(tech_query))
                 if self.tech_analyst.used_demo_data:
                     emit("error", "\n真实行情不可用，检测到演示数据，已停止交易研判。")
                     emit("done", "")
@@ -350,7 +330,7 @@ class ChiefStrategist(BaseAgent):
 
                 # ═══ Phase 3: RiskManager ═══
                 emit("phase", "\n### 🛡️ 风控总监 (RiskManager)\n")
-                emit("progress", "> ⏳ 正在进行风险评估与仓位计算...\n\n")
+                emit("progress", "> ⏳ 正在核对风险依据...\n\n")
 
                 # 构建持有信息
                 holding_info = ""
@@ -376,10 +356,10 @@ class ChiefStrategist(BaseAgent):
 **基本面摘要**:
 {news_report[:600]}...
 
-请基于以上信息，评估大盘环境、波动率风险、给出仓位/持仓建议和止损点位。
+请基于以上信息，引用工具观测值解释波动率与数据局限。
 【重要】获取大盘数据时 ticker 请使用 '{market_index}'，只调用一次。"""
 
-                risk_report = self.risk_manager.run(risk_query)
+                risk_report = classic_commentary(self.risk_manager.run(risk_query))
                 if self.risk_manager.used_demo_data:
                     emit("error", "\n大盘真实行情不可用，已停止交易研判。")
                     emit("done", "")
@@ -389,7 +369,7 @@ class ChiefStrategist(BaseAgent):
 
                 # ═══ Phase 4: ChiefStrategist ═══
                 emit("phase", "\n### 🧠 首席策略师 (ChiefStrategist)\n")
-                emit("progress", "> ⏳ 正在进行逻辑交叉验证，生成最终交易计划...\n\n")
+                emit("progress", "> ⏳ 正在进行逻辑交叉验证，生成研究摘要...\n\n")
 
                 synthesis_query = self._build_synthesis_query(
                     ticker=full_ticker, news_report=news_report,
@@ -399,9 +379,9 @@ class ChiefStrategist(BaseAgent):
                     event=event,
                 )
 
-                final_report = self.run(synthesis_query)
+                final_report = classic_commentary(self.run(synthesis_query))
 
-                emit("final", f"\n---\n\n## 🏆 最终交易指令\n\n{final_report}\n\n---\n\n*以上仅供参考，不构成投资决策依据。*")
+                emit("final", f"\n---\n\n## 研究摘要（个人账户待复核）\n\n{final_report}\n\n---\n\n*以上仅供参考，不构成投资决策依据。*")
                 emit("done", "")
 
             except Exception as e:
@@ -448,7 +428,7 @@ class ChiefStrategist(BaseAgent):
     ) -> str:
         """构建综合决策的提示词。"""
         parts = [
-            "请基于以下专家报告进行综合决策，输出完整的交易执行计划（包括仓位管理、买卖点位、止损止盈）。",
+            "请基于以下专家报告形成研究摘要，引用已核实证据，列出分歧和缺失数据。",
             "",
             f"**标的**: {ticker}",
         ]
@@ -487,8 +467,8 @@ class ChiefStrategist(BaseAgent):
         parts.extend([
             "",
             "═══════════════════════════════════",
-            "请按照决策框架（核心逻辑 → 仓位管理 → 精准点位 → 最终评级），",
-            "进行逻辑交叉验证，给出最终的投资决策报告。",
+            "请按事实、计算、解释、限制四项整理研究记录，",
+            "注明需要在量化工作台复核的账户条件。",
         ])
 
         return "\n".join(parts)

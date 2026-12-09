@@ -203,7 +203,7 @@ def test_launcher_starts_and_stops_both_processes(tmp_path):
     db=tmp_path/'launch.db'
     proc=subprocess.Popen([sys.executable,'main.py','--web','--db',str(db),'--port',str(port)],
         env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','QUANTAGENT_DATA_DIR':str(tmp_path/'classic-data'),'LLM_API_KEY':''},stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
-    client=httpx.Client(base_url=f'http://127.0.0.1:{port}',timeout=1)
+    client=httpx.Client(base_url=f'http://127.0.0.1:{port}',timeout=1,trust_env=False)
     try:
         deadline=time.monotonic()+30
         while True:
@@ -214,7 +214,7 @@ def test_launcher_starts_and_stops_both_processes(tmp_path):
             except httpx.HTTPError:pass
             assert time.monotonic()<deadline
             time.sleep(.05)
-        assert client.get('/').status_code==200
+        assert client.get('/', follow_redirects=True).url.path == '/studio/research'
         run=client.post('/api/v1/runs',json={'input':{'test':'launcher'}},headers={'Origin':f'http://127.0.0.1:{port}'}).json()
         while client.get('/api/v1/runs/'+run['id']).json()['status']!='succeeded':
             assert time.monotonic()<deadline
@@ -234,7 +234,7 @@ def test_launcher_starts_and_stops_both_processes(tmp_path):
         env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','QUANTAGENT_DATA_DIR':str(tmp_path/'classic-data'),'LLM_API_KEY':''},stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     try:
         deadline=time.monotonic()+30
-        with httpx.Client(base_url=f'http://127.0.0.1:{port}',timeout=1) as retry_client:
+        with httpx.Client(base_url=f'http://127.0.0.1:{port}',timeout=1,trust_env=False) as retry_client:
             while True:
                 assert restarted.poll() is None
                 try:

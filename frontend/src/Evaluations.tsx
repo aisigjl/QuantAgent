@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {api,openRun,type Item} from './main';
+import {api,openRun,type Item} from './api';
 export function Evaluations(){
  const [data,setData]=useState<Item>({benchmarks:[],results:[]}),[sources,setSources]=useState<Item[]>([]),[accounts,setAccounts]=useState<Item[]>([]),[models,setModels]=useState<Item[]>([]),[documents,setDocuments]=useState<Record<string,Item>>({}),[labels,setLabels]=useState<Item[]>([]),[quoteIds,setQuoteIds]=useState<string[]>([]),[form,setForm]=useState<Item>({name:'研究员增量评测',account_id:'',connection_id:'',as_of:new Date().toLocaleDateString('sv-SE'),model_budget:3}),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
  async function refresh(){const [d,s,a,m]=await Promise.all([api('/finance/evaluations'),api('/finance/evidence'),api('/finance/accounts'),api('/connections')]);setData(d);setSources(s);setAccounts(a);setModels(m.filter((x:Item)=>x.kind==='model'))}

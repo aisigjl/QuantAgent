@@ -1,4 +1,4 @@
-import type {Item} from './main';
+import type {Item} from './api';
 
 export function EquityChart({rows,label='扣费权益曲线'}:{rows:Item[];label?:string}){
   if(!rows?.length)return null;

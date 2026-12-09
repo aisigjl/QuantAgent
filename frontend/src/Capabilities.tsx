@@ -1,5 +1,5 @@
 import {useState,useEffect} from 'react';
-import {api,type Item} from './main';
+import {api,type Item} from './api';
 import {Connections} from './Connections';
 import {HttpDrafts} from './HttpDrafts';
 export function Capabilities(){

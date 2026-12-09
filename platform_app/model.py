@@ -1,5 +1,6 @@
 """OpenAI-compatible model transport; no provider error bodies enter logs."""
 import httpx
+from .security import use_environment_proxy
 from .capabilities import auth_headers, parse_json_response
 from .security import redact
 
@@ -12,7 +13,7 @@ def complete(connection, messages, tools=None):
     if tools:
         payload['tools'] = tools
     try:
-        with httpx.Client(timeout=connection.get('timeout', 30), follow_redirects=False) as client:
+        with httpx.Client(trust_env=use_environment_proxy(connection['base_url']), timeout=connection.get('timeout', 30), follow_redirects=False) as client:
             response = client.post(connection['base_url'] + '/chat/completions', headers=headers, json=payload)
         # Redact message content separately so numeric token counters remain intact.
         result = parse_json_response(response)

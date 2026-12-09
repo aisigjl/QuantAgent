@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {api,openRun,type Item} from './main';
+import {api,openRun,type Item} from './api';
 export function Cases(){
  const [cases,setCases]=useState<Item[]>([]),[drafts,setDrafts]=useState<Item[]>([]),[draft,setDraft]=useState<Item|null>(null),[connections,setConnections]=useState<Item[]>([]),[accounts,setAccounts]=useState<Item[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  async function refresh(){const [c,d,m,a]=await Promise.all([api('/cases'),api('/cases/drafts'),api('/connections'),api('/finance/accounts')]);setCases(c);setDrafts(d);setConnections(m.filter((x:Item)=>x.kind==='model'));setAccounts(a)}

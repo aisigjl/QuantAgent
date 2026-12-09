@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {api,type Item} from './main';
+import {api,type Item} from './api';
 const blankEntity={id:'',kind:'company',name:'',ticker:'',aliases:[] as string[],valid_from:'2026-01-01',valid_to:'',source_url:'',note:''};
 const blankMapping={id:'',source_id:'',target_id:'',valid_from:'2026-01-01',valid_to:'',source_url:'',note:''};
 const kinds:Item={company:'公司',sector:'行业',index:'指数',etf:'ETF'};

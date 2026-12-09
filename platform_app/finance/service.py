@@ -286,17 +286,17 @@ def router(store):
                                          'policy': body.get('policy', {})}).model_dump()
         return store.save('accounts', {'account': account})
 
-    @api.get('/watchlist')
+    @api.get('/legacy-watchlist')
     def watchlist():
         return [item for item in store.list('watchlist') if not item.get('removed')]
 
-    @api.post('/watchlist')
+    @api.post('/legacy-watchlist')
     def save_watchlist(body: dict):
         ticker = body.get('ticker', '')
         instrument(ticker, body.get('name', ''))
         return store.save('watchlist', {'ticker': ticker, 'name': str(body.get('name',''))[:100]}, ticker)
 
-    @api.patch('/watchlist/{ticker}')
+    @api.patch('/legacy-watchlist/{ticker}')
     def update_watch(ticker: str, body: dict):
         current = store.get('watchlist', ticker)
         return store.save('watchlist', {**current, 'paused':body.get('paused',current.get('paused',False)),

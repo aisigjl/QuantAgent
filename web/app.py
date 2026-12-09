@@ -46,6 +46,8 @@ def create_app(platform_url: str | None = None) -> gr.Blocks:
 
         with gr.Tabs():
             with gr.TabItem('总览', id='home'):
+                if platform_url:
+                    gr.Markdown("[打开平安银行年报公告研究](/studio/?page=总览)")
                 build_home_page(session_state, app)
             with gr.TabItem('行情与研究', id='research'):
                 with gr.Tabs():

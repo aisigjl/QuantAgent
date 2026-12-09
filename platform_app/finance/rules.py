@@ -166,29 +166,47 @@ def evaluate(account, proposal, quotes, expected_date, *, commission_multiplier=
         risk_budget = equity * D(policy['risk_per_trade_pct']) / 100
         per_share_risk = price - D(stop)
         max_size = min(proposal['quantity'], max(0, int(limit_value / price)), int(risk_budget / per_share_risk))
+        def buy_limits(size):
+            notional = price * size
+            charge = fees(notional, 'buy', rule, policy, commission_multiplier)
+            exit_charge = fees(D(stop) * size, 'sell', rule, policy, commission_multiplier)
+            post_equity = equity - charge
+            return {
+                'cash': ('可用现金', notional + charge, cash),
+                'stop_loss': ('含费用止损风险', per_share_risk * size + charge + exit_charge, risk_budget),
+                'position': ('单标的仓位', price * position['quantity'] + notional, post_equity * D(policy['max_position_pct']) / 100),
+                'exposure': ('总仓位', invested + notional, post_equity * D(policy['max_exposure_pct']) / 100),
+            }
+
         low, high = 0, max_size // rule['lot']
         while low < high:
             lots = (low + high + 1) // 2
-            quantity = lots * rule['lot']
-            charge = fees(price * quantity, 'buy', rule, policy, commission_multiplier)
-            exit_charge = fees(D(stop) * quantity, 'sell', rule, policy, commission_multiplier)
-            post_equity = equity - charge
-            feasible = (price * quantity + charge <= cash
-                and per_share_risk * quantity + charge + exit_charge <= risk_budget
-                and price * (position['quantity'] + quantity) <= post_equity * D(policy['max_position_pct']) / 100
-                and invested + price * quantity <= post_equity * D(policy['max_exposure_pct']) / 100)
-            if feasible:
+            if all(used <= budget for _, used, budget in buy_limits(lots * rule['lot']).values()):
                 low = lots
             else:
                 high = lots - 1
         quantity = low * rule['lot']
+        reasons = []
+        if quantity < proposal['quantity']:
+            next_size = quantity + rule['lot']
+            next_limits = buy_limits(next_size)
+            base['next_lot_check'] = {
+                'quantity': next_size,
+                'checks': {key: {'label': label, 'amount': money(used), 'limit': money(budget), 'passed': used <= budget}
+                           for key, (label, used, budget) in next_limits.items()},
+            }
+            reasons = [f'{next_size} 股的{label}为 {money(used):,.2f} 元，超过上限 {money(budget):,.2f} 元'
+                       for label, used, budget in next_limits.values() if used > budget]
+            if next_size > proposal['quantity']:
+                reasons.append(f'买入按每手 {rule["lot"]} 股取整')
         if quantity <= 0:
-            raise ValueError('现金、仓位上限或风险预算不足一个交易单位')
+            base.update(reasons=reasons or ['申请数量不足一个交易单位'], risk_budget=money(risk_budget))
+            return base
         charge = fees(price * quantity, 'buy', rule, policy, commission_multiplier)
-        exit_charge = fees(D(stop) * quantity, 'sell', rule, policy, commission_multiplier)
+        planned_loss = buy_limits(quantity)['stop_loss'][1]
         base.update(status='eligible', quantity=quantity, estimated_fees=money(charge),
-                    cash_change=-money(price * quantity + charge), planned_loss=money(per_share_risk * quantity + charge + exit_charge),
-                    risk_budget=money(risk_budget), reasons=['数量已受现金、单标的仓位、总仓位和含费用止损风险约束'])
+                    cash_change=-money(price * quantity + charge), planned_loss=money(planned_loss),
+                    risk_budget=money(risk_budget), reasons=reasons or ['申请数量满足现金、仓位及含费用止损预算'])
         return base
     except (ValueError, KeyError, TypeError) as exc:
         base['reasons'] = [str(exc)]

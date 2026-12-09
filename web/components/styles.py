@@ -344,7 +344,7 @@ tbody tr:nth-child(even) td {{
 /* === 指标卡片 === */
 .metrics-row {{
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
     gap: 1px;
     background: {T["bg_surface"]};
     border: 1px solid {T["bg_surface"]};
@@ -353,6 +353,8 @@ tbody tr:nth-child(even) td {{
     margin-bottom: 16px;
 }}
 .metric-card {{
+    min-width: 0;
+    overflow-wrap: anywhere;
     background: {T["bg_elevated"]};
     padding: 14px 16px;
     text-align: center;
@@ -372,7 +374,7 @@ tbody tr:nth-child(even) td {{
     font-family: {T["font_display"]};
     font-size: 22px;
     font-weight: 600;
-    tabular-nums: true;
+    font-variant-numeric: tabular-nums;
     color: {T["text_primary"]};
 }}
 .metric-value.positive {{ color: {T["accent"]}; }}

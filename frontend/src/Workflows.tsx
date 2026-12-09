@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useState, type DragEvent} from 'react';
 import {ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, addEdge, useNodesState, useEdgesState, useReactFlow, type Connection, type Node, type Edge} from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import {api, type Item} from './main';
+import {api, type Item} from './api';
 
 const kinds:Record<string,string>={input:'输入',agent:'Agent',tool:'工具',condition:'条件',join:'并行汇总',approval:'人工确认',output:'成果输出'};
 const configs:Record<string,Item>={input:{},agent:{agent_id:'',arguments:{$ref:'input'}},tool:{tool_id:'builtin.echo',arguments:{$ref:'input'}},condition:{left:{$ref:'input.score'},op:'gte',right:5},join:{},approval:{prompt:'请核对上游结果，确认后继续。'},output:{}};

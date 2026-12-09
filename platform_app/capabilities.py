@@ -6,6 +6,7 @@ import re
 import zipfile
 from pathlib import PurePosixPath
 import httpx
+from .security import use_environment_proxy
 import yaml
 from jsonschema import Draft202012Validator
 from .security import get_secret, redact
@@ -127,7 +128,7 @@ def http_call(connection, tool, arguments):
         query[connection['auth_name']] = secret
     body = {k: v for k, v in arguments.items() if k not in set(tool.get('query_params', {}).values()) | set(tool.get('path_params', {}).values())} if tool['method'] == 'POST' else None
     try:
-        with httpx.Client(timeout=connection.get('timeout', 30), follow_redirects=False) as client:
+        with httpx.Client(trust_env=use_environment_proxy(connection['base_url']), timeout=connection.get('timeout', 30), follow_redirects=False) as client:
             response = client.request(tool['method'], connection['base_url'] + path, params=query, json=body, headers={**tool.get('headers', {}), **headers})
         value = redact(parse_json_response(response), [secret])
         for part in tool.get('response_path', '').split('.'):
@@ -151,7 +152,7 @@ class MCPClient:
         import time
         self.deadline = time.monotonic() + connection.get('timeout', 30)
         self.counter = 0
-        self.client = httpx.Client(timeout=connection.get('timeout', 30), follow_redirects=False)
+        self.client = httpx.Client(trust_env=use_environment_proxy(connection['base_url']), timeout=connection.get('timeout', 30), follow_redirects=False)
 
     def __enter__(self):
         try:
