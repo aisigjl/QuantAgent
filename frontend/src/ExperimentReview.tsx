@@ -254,7 +254,7 @@ export function RunDiff({
     mode: "策略",
     factor: "因子",
     count: "选股数",
-    news_filter: "新闻过滤",
+    news_filter: "新闻过滤",strategy_template:"策略模板",execution_constraints:"撮合约束",max_weight:"单票上限",drawdown_threshold:"回撤阈值",defensive_exposure:"防御仓位",
   };
   return (
     <section id="run-diff" className="panel">
@@ -272,7 +272,7 @@ export function RunDiff({
             (k) =>
               labels[k] +
               "　" +
-              items.map((r) => String(r.parameters[k])).join(" / "),
+              items.map((r) => typeof r.parameters[k]==="object"?JSON.stringify(r.parameters[k]):String(r.parameters[k])).join(" / "),
           )
           .join("　") || "主要参数一致"}
       </p>
@@ -291,6 +291,7 @@ export function RunDiff({
             </tr>
           </thead>
           <tbody>
+            {items.some(r=>r.metrics.total_transaction_cost!=null)&&[["gross_annual_return","毛年化收益"],["net_annual_return","净年化收益"],["cost_ratio","成本占比"],["total_transaction_cost","交易成本（元）"],["blocked_orders_summary","涨停 / 跌停 / 停牌拦截"]].map(([k,n])=><tr key={k}><th>{n}</th>{items.map(r=><td key={r.id}>{r.metrics[k]==null?"—":k==="blocked_orders_summary"?["blocked_limit_up","blocked_limit_down","blocked_suspended"].map(b=>r.metrics[k][b]).join(" / "):k==="total_transaction_cost"?r.metrics[k].toFixed(2):pct(r.metrics[k])}</td>)}</tr>)}
             {metrics.map(([k, l, h]) => {
               const vals = items
                 .map((r) => r.metrics[k])

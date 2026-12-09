@@ -1,3 +1,4 @@
+import {confirmAction} from "./DeskTools";
 import { useEffect, useState } from "react";
 import { api, type Item } from "./api";
 export function ClosingJobs() {
@@ -11,8 +12,10 @@ export function ClosingJobs() {
     L(await api(base + "runs?limit=5"));
   }
   useEffect(() => {
+    if(new URLSearchParams(location.search).has("eod")){history.replaceState(null,"",location.pathname);B(true);api(base+"run-now",{}).then(refresh).catch(e=>M(e.message)).finally(()=>B(false));return}
     refresh().catch((e) => M(e.message));
   }, []);
+  useEffect(()=>{if(!busy)return;const timer=setInterval(()=>{api(base+"runs?limit=5").then(L).catch(()=>{})},600);return ()=>clearInterval(timer)},[busy]);
   async function run(manual: boolean) {
     B(true);
     try {
@@ -66,7 +69,7 @@ export function ClosingJobs() {
           </div>
         </>
       )}
-      <p role="status">{msg}</p>
+      <p role="status">{busy?"盘后同步进行中 · "+(["同步日线","刷新组合估值","准备调仓提示","生成收盘简报"][logs[0]?.status==="running"?logs[0]?.summary.steps?.length||0:0]):msg}</p>
       <h3>最近运行记录</h3>
       {logs.map((r) => (
         <article className="impact" key={r.id}>
@@ -87,6 +90,7 @@ export function ClosingJobs() {
             {new Date(r.started_at).toLocaleString("zh-CN")} · 同步{" "}
             {r.summary.synced_count ?? 0} 只
           </small>
+          <p>跳过 {r.summary.skipped_count??0} 只　{r.summary.steps?.map((s:Item)=>({market_sync:"行情同步",portfolio_refresh:"组合估值",rebalance_plan_hint:"调仓提示"}[s.name as string]||s.name)+" "+(s.duration_ms/1000).toFixed(2)+"s").join(" · ")}</p>
           {r.summary.portfolios?.map((p: Item) => (
             <p key={p.id}>
               {p.name} · {p.date}　净值 {p.nav.toFixed(5)}（变化{" "}
@@ -142,6 +146,7 @@ export function WorkspaceBackup() {
           <button
             onClick={async () => {
               try {
+                if(!await confirmAction("合并备份中的工作空间记录？"))return;
                 const r = await api("/finance/workspace/restore", {
                   mode: "merge",
                   backup,

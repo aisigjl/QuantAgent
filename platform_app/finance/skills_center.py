@@ -161,7 +161,8 @@ def router(store):
     @api.get("")
     def listing():
         items = rows(store)
-        return {"items": items, "enabled_count": sum(s["enabled"] for s in items)}
+        from .contracts import skill_catalog
+        return {"items": items, "research_tools":skill_catalog(), "enabled_count": sum(s["enabled"] for s in items)}
 
     @api.post("")
     def create(body: Skill):

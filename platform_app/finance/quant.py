@@ -143,7 +143,9 @@ def parse_strategy_description(text):
     }
 
 
-class StudyRequest(StrictModel):
+from .execution import Options, freeze
+
+class StudyRequest(Options):
     request_key: str | None = Field(
         default=None, min_length=1, max_length=100, exclude=True
     )
@@ -785,11 +787,12 @@ def router(store):
         )
         if selected.id != body.factor:
             registry["factors"].append(selected.model_dump())
+        freeze(data,body.model_dump())
         locked = {
             "active_factor": "multi.weighted_rank" if body.weights else selected.id,
             "bundle": data,
             "account": acct,
-            "settings": body.model_dump(),
+            "settings": {k:v for k,v in body.model_dump().items() if k not in Options.model_fields or "execution_options" in data},
             "catalog": registry["factors"],
             "strategy_catalog": registry["strategy_specs"],
             "code": registry["code"],
@@ -801,6 +804,9 @@ def router(store):
             locked["active_factor"] = "workshop.selection"
             from .fundamentals import align,FIELDS
             if any(any(k in (p["expression"] or "") for k in FIELDS) for p in locked["workshop_parts"]):align(store,data)
+            if any("news_driven_score" in (p["expression"] or "") for p in locked["workshop_parts"]):
+                from .company_graph import align as align_events
+                align_events(store,data)
         nl_config = None
         if body.user_raw_prompt:
             parsed = parse_strategy_description(body.user_raw_prompt)
@@ -828,7 +834,15 @@ def router(store):
         hashes = {k: stage["output_hash"] for k, stage in outputs.items()}
         if hashes != summary["stages"] or fingerprint([study["fingerprint"], hashes]) != summary["fingerprint"]:
             raise ValueError("报告摘要与阶段指纹不一致")
+        from .confidence import report_evidence
+        cfg=study["settings"]
+        chosen=study.get("active_factor") or next(iter(outputs["factor.evaluate"]["value"]))
+        ev=outputs["factor.evaluate"]["value"][chosen]["test"][0]
+        folds=outputs["strategy.backtest"]["value"]["rank"]["development_folds"]
+        ratios=[f["return_pct"]/5/(f["candidates"][f["selected"]]/20) for f in folds if isinstance(f,dict) and f.get("candidates",{}).get(f.get("selected"),0)>0]
+        evidence=report_evidence(study["bundle"],[r["rank_ic"] for r in ev["daily"]],sum(ratios)/len(ratios) if ratios else None,study.get("workshop_parts") or [{"id":chosen}],cfg)
         return {
+            **evidence,
             "summary": {**summary, "disclosure_scope": DISCLOSURE_SCOPE},
             "mounted_skills_snapshot": run.get("mounted_skills_snapshot"),
             "data_package": {"limitations": [*study["bundle"]["limitations"], DISCLOSURE_SCOPE]},

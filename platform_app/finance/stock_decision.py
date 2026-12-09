@@ -71,12 +71,26 @@ def decision(store,body):
         (bull if level>0 else risk).append(f"覆盖 {len(metrics)} 个指数，平均涨跌 {macro:+.2f}%。"+(f"同行业 {len(peers)} 只平均 {mean(peers):+.2f}%。" if peers else "行业同步报价不足。"))
         sources.extend(dict(title=r["name"],as_of_time=r["as_of_time"]) for r in metrics)
     fresh=bool(latest and latest["date"]>=(date.today()-timedelta(days=5)).isoformat())
-    coverage=10*bool(factors and fresh)+8*bool(metrics)+7*bool(related)+10*(account["equity"] is not None and fresh)
-    agreement=15*max(signals.count(1),signals.count(-1)) if fresh and factors else 0
-    events=min(20,len(related)*4)
-    breakdown=[dict(label="数据完整度",score=coverage,max=35,reason="检查近期日线、指数、事件与账户估值"),
-               dict(label="维度一致性",score=agreement,max=45,reason=f"看多 {signals.count(1)} 维，偏空 {signals.count(-1)} 维，其余中性或缺失"),
-               dict(label="事件覆盖",score=events,max=20,reason=f"近30日有核验时间且去重的证据 {len(related)} 条")]
+    from .confidence import confidence as grade, pit_signal, retention
+    today=date.today().isoformat()
+    pit,stamp=pit_signal(store,symbol,today)
+    # Use observed momentum ranks across recently cached peers for the IC series.
+    with store.db() as db:
+        rows=db.execute("SELECT symbol,trade_date,close FROM market_bars_daily WHERE adjust_type=? AND trade_date BETWEEN ? AND ? ORDER BY trade_date",("hfq",(date.today()-timedelta(days=160)).isoformat(),today)).fetchall()
+    ic=[]; kept=None
+    if rows:
+        import pandas as pd
+        frame=pd.DataFrame([tuple(r) for r in rows],columns=["symbol","date","close"]).pivot(index="date",columns="symbol",values="close")
+        mom=frame.pct_change(20,fill_method=None)
+        forward=frame.shift(-5)/frame-1
+        for d in frame.index[:-5]:
+            pair=pd.concat([mom.loc[d],forward.loc[d]],axis=1).dropna()
+            if len(pair)>=3 and (pair.nunique()>1).all():ic.append(float(pair.rank().corr().iloc[0,1]))
+        top=mom.rank(axis=1,pct=True).ge(.8).shift(1,fill_value=False)
+        returns=frame.pct_change(fill_method=None).where(top).mean(axis=1).dropna()
+        if len(returns):kept=retention((1+returns).cumprod().tolist())
+    evidence=grade(ic,kept,[factors.get("momentum_20d"),pit,sentiment if related else None],[latest["date"] if latest else None,stamp,max((n["published_at"] for n,_ in related.values()),default=None)],today)
+    transparency=dict(formula="ts_return(close,20)",parameters={"window":20,"neutralize_industry":False,"neutralize_size":False,"execution_constraints":None},code="momentum = close / close.shift(20) - 1",process="同日截面排名 → 已成熟 5 日收益 IC → 四维加权")
     stop=round(latest["close"]*(1-max(.03,min(.15,2*factors.get("volatility_20d",.025)))),2) if latest else None
     allowed=0
     if stop and fresh:
@@ -95,18 +109,18 @@ def decision(store,body):
     if (position.get("weight") or 0)>=account["max_single_position_pct"]:
         risk.append("已达到单票仓位上限，请控制仓位。")
     if not fresh:risk.append("近期报价不足，等待行情更新。")
-    confidence=coverage+agreement+events
+    confidence=evidence["confidence_score"]
     label={"buy":"买入参考","hold":"持有观察","sell":"减仓警惕","wait":"暂观望"}[action]
     context=dict(price=latest["close"] if latest else None,market_date=latest["date"] if latest else None,held=held,sellable=position.get("sellable",0),weight=position.get("weight"),cash=account["account"]["cash"],
                  stop_price=stop,max_quantity=allowed,max_single_trade_risk=account["max_single_trade_risk"],account_id=body.account_id)
     narrative=f"{label}。"+(bull+risk or ["证据不足。"])[0]
     if body.use_model:
         model=model_text(store,"依据给定裁决与事实解释判断。返回 explanation、bull_points 和 risk_points，禁止改变风控数值或裁决。",
-                         dict(action=label,factors=factors,account=context,bull_points=bull,risk_points=risk))
+                         dict(action=label,factors=factors,account=context,confidence=evidence,bull_points=bull,risk_points=risk))
         if isinstance(model.get("explanation"),str): narrative=model["explanation"]
         for key,target in [("bull_points",bull),("risk_points",risk)]:
             target.extend(s[:240] for s in model.get(key,[])[:3] if isinstance(s,str)) if isinstance(model.get(key),list) else None
-    return dict(symbol=symbol,action=action,action_label=label,confidence=confidence,confidence_breakdown=breakdown,
+    return dict(symbol=symbol,action=action,action_label=label,confidence=confidence,**evidence,transparency=transparency,
                 confidence_level="高" if confidence>=85 else "中高" if confidence>=65 else "中" if confidence>=40 else "低",
                 factors=factors,account_context=context,sources=sources,bull_points=bull,risk_points=risk,explanation=narrative,disclaimer=NOTICE)
 

@@ -59,13 +59,14 @@ export function ResearchSkills({
 }
 export function Playbooks() {
   const [open, O] = useState(false);
+  useEffect(()=>{if(!open)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")O(false)};window.addEventListener("keydown",close);return ()=>window.removeEventListener("keydown",close)},[open]);
   return (
     <div className="playbooks">
       <button aria-expanded={open} onClick={() => O(!open)}>
         新手演练剧本
       </button>
       {open && (
-        <section className="panel playbook-list">
+        <div className="play-overlay" onClick={()=>O(false)}><section role="dialog" aria-label="新手演练剧本" className="panel playbook-list" onClick={e=>e.stopPropagation()}>
           {[
             [
               "research?playbook=announcement",
@@ -88,7 +89,7 @@ export function Playbooks() {
               <small>{text}</small>
             </a>
           ))}
-        </section>
+        </section></div>
       )}
     </div>
   );

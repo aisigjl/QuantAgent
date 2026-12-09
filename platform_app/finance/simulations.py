@@ -3,6 +3,9 @@
 import json
 from fastapi import APIRouter
 from pydantic import Field
+from datetime import date
+from typing import Literal
+from . import ledger
 from ..store import now, uid
 from .workshop import Selection, resolve, scores, bundle_for
 from .personal import snapshot, protection, DISCLAIMER
@@ -20,7 +23,22 @@ from .news_factors import trace_event
 from .quant import load_sample, stage_result
 
 
-class PaperConfig(StrictModel):
+from .execution import Constraints
+
+class Advance(StrictModel):
+    execution_constraints: Constraints | None = None
+    steps: int = Field(default=1,ge=1,le=20,strict=True)
+    as_of_date: date | None = None
+    trade_date: date | None = None
+    advance_to_latest: bool = False
+
+
+from .execution import Options, freeze
+
+class PaperConfig(Options):
+    portfolio_mode: Literal["strategy_paper","manual_ledger"] = "strategy_paper"
+    initial_date: date | None = None
+    benchmark_portfolio_id: str | None = None
     name: str = Field(default="动量模拟组合", min_length=1, max_length=100)
     initial_cash: float = Field(default=100000, gt=0, le=1e10)
     source_run_id: str | None = None
@@ -61,7 +79,15 @@ class PaperService:
         """)
 
     def create(self, body):
-        cfg = body.model_dump()
+        cfg = body.model_dump(mode="json")
+        if body.portfolio_mode == "manual_ledger":
+            with self.store.db() as db:
+                db.execute("BEGIN IMMEDIATE")
+                if body.benchmark_portfolio_id and not db.execute("SELECT 1 FROM paper_portfolios WHERE id=?", (body.benchmark_portfolio_id,)).fetchone():
+                    raise ValueError("对标策略不存在")
+                ident=uid()
+                db.execute("INSERT INTO manual_ledgers VALUES(?,?,?,?,?,?)",(ident,body.name,body.initial_cash,cfg["initial_date"],body.benchmark_portfolio_id,now()))
+                return ledger.details(db,ident)
         limits = PortfolioLimits()
         if body.source_run_id:
             r = self.store.run(body.source_run_id)
@@ -87,8 +113,10 @@ class PaperService:
             limits = PortfolioLimits.model_validate(study["settings"]["limits"])
         else:
             selection = body.selection or Selection(factor_id="tech.return_20d")
-            data = bundle_for(self.store, body.dataset_id or selection.dataset_id, selection.industry, adjust="raw")
+            data = bundle_for(self.store, body.dataset_id or selection.dataset_id, selection.industry, adjust="raw",union_calendar=body.execution_constraints is not None)
             align(self.store, data)
+            from .company_graph import align as align_events
+            align_events(self.store,data)
             graph = graphs(data)
             parts = resolve(self.store, selection)
             panel = scores(data, parts)
@@ -112,6 +140,7 @@ class PaperService:
                 rebalance=body.rebalance,
                 factor="paper.selection",
             )
+        freeze(data,cfg)
         ident = uid()
         frozen = dict(
             data=data,
@@ -144,10 +173,12 @@ class PaperService:
                 "SELECT * FROM paper_portfolios WHERE id=?", (ident,)
             ).fetchone()
             if not p:
+                if db.execute("SELECT 1 FROM manual_ledgers WHERE id=?",(ident,)).fetchone():return ledger.details(db,ident)
                 raise KeyError("模拟组合不存在")
             row = dict(p)
             cfg = json.loads(row.pop("strategy_config_json"))
             data = cfg["data"]
+            row["execution_diagnostics"]=cfg.get("execution_diagnostics")
             dates = [
                 d
                 for d in data["calendar"]
@@ -170,9 +201,18 @@ class PaperService:
                 ]
             for position in row["positions"]:
                 position["name"]=data["markets"][position["symbol"]]["name"]
+                market=data["markets"][position["symbol"]]
+                price=next(b["close"] for b in reversed(market["bars"]) if b["date"]<=row["last_run_date"])
+                cost=position["avg_cost"]
+                position.update(latest_price=price,unrealized_pnl=(price-cost)*position["shares"],unrealized_pct=price/cost-1 if cost else 0)
+            h=row["history"]
+            assets=h[-1]["total_equity"] if h else row["initial_cash"]
+            previous=h[-2]["total_equity"] if len(h)>1 else row["initial_cash"]
+            row.update(portfolio_mode="strategy_paper",total_assets=assets,total_pnl=assets-row["initial_cash"],total_return=assets/row["initial_cash"]-1,
+                       daily_pnl=assets-previous,daily_return=assets/previous-1,exposure=sum(p["latest_price"]*p["shares"] for p in row["positions"])/assets if assets else 0)
             return row
 
-    def run_paper_portfolio_step(self, portfolio_id, as_of_date):
+    def run_paper_portfolio_step(self, portfolio_id, as_of_date, constraints=None):
         with self.store.db() as db:
             db.execute("BEGIN IMMEDIATE")
             p = db.execute(
@@ -187,6 +227,10 @@ class PaperService:
                 return self.detail(portfolio_id)
             cfg = json.loads(p["strategy_config_json"])
             data = cfg["data"]
+            if constraints is not None:
+                if p["last_run_date"] and data.get("execution_options",{}).get("execution_constraints")!=constraints.model_dump():
+                    raise ValueError("已有结算记录，撮合参数已冻结")
+                freeze(data,{**cfg["config"],"execution_constraints":constraints.model_dump()})
             start, end = data["windows"]["test"]
             day = next(
                 (
@@ -207,6 +251,9 @@ class PaperService:
                 p["initial_cash"],
                 PortfolioLimits.model_validate(cfg["limits"]),
             )
+            if "total_transaction_cost" in result:
+                cfg["execution_diagnostics"]={k:result[k] for k in ("gross_annual_return","net_annual_return","cost_ratio","total_transaction_cost","cost_breakdown","blocked_orders_summary")}
+                db.execute("UPDATE paper_portfolios SET strategy_config_json=? WHERE id=?",(json.dumps(cfg),portfolio_id))
             last = result["equity"][-1]
             costs = {
                 r["symbol"]: (r["shares"], r["avg_cost"])
@@ -476,6 +523,7 @@ def what_if(store, body):
 
 def router(store):
     api = APIRouter(prefix="/api/v1/finance")
+    ledger.init(store)
     paper = PaperService(store)
 
     @api.post("/portfolio/what-if")
@@ -492,7 +540,7 @@ def router(store):
             return [
                 dict(r)
                 for r in db.execute(
-                    "SELECT id,name,status,last_run_date,current_cash FROM paper_portfolios ORDER BY created_at DESC"
+                    """SELECT id,name,status,last_run_date,current_cash,'strategy_paper' portfolio_mode,created_at FROM paper_portfolios UNION ALL SELECT id,name,'active',NULL,NULL,'manual_ledger',created_at FROM manual_ledgers ORDER BY created_at DESC"""
                 )
             ]
 
@@ -501,9 +549,69 @@ def router(store):
         return paper.detail(ident)
 
     @api.post("/paper/portfolios/{ident}/step")
-    def step(ident: str, body: dict):
-        return paper.run_paper_portfolio_step(
-            ident, body.get("as_of_date") or body.get("trade_date")
-        )
+    def step(ident: str, body: Advance):
+        detail=paper.detail(ident)
+        if detail["portfolio_mode"]!="strategy_paper":raise ValueError("实盘账本不能推进策略")
+        anchor=body.as_of_date or body.trade_date
+        start=str(anchor) if anchor else detail["next_date"]
+        with store.db() as db:
+            cfg=json.loads(db.execute("SELECT strategy_config_json FROM paper_portfolios WHERE id=?",(ident,)).fetchone()[0])
+        lo,hi=cfg["data"]["windows"]["test"]
+        days=[d for d in cfg["data"]["calendar"] if lo<=d<=hi]
+        if start and start not in days:raise ValueError("请选择有效交易日")
+        target=days[days.index(start):] if start else []
+        if not body.advance_to_latest:target=target[:body.steps]
+        before={r["date"] for r in detail["history"]}
+        for day in target:
+            if day not in before:detail=paper.run_paper_portfolio_step(ident,day,body.execution_constraints)
+        if "steps" in body.model_fields_set or "advance_to_latest" in body.model_fields_set:
+            changes=[r for r in detail["history"] if r["date"] in target and r["date"] not in before]
+            detail.update(advanced_days=len(changes),settlements=changes,at_latest=detail["next_date"] is None)
+        return detail
 
+    @api.post("/paper/portfolios/{ident}/trades")
+    def trade(ident:str,body:ledger.Trade):
+        with store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            return ledger.record(db,ident,body)[1]
+
+    @api.post("/paper/portfolios/{ident}/transfers")
+    def transfer(ident:str,body:ledger.Transfer):
+        if body.amount==0 or body.date>date.today():raise ValueError("请检查划转日期与金额")
+        with store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("INSERT INTO ledger_events(id,ledger_id,day,kind,amount) VALUES(?,?,?,'TRANSFER',?)",(uid(),ident,str(body.date),body.amount))
+            return ledger.details(db,ident)
+
+    @api.delete("/paper/portfolios/{ident}/trades/{tid}")
+    def reverse(ident:str,tid:str):
+        with store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            event=db.execute("SELECT journal_id FROM ledger_events WHERE ledger_id=? AND id=?",(ident,tid)).fetchone()
+            if not event:raise KeyError("成交不存在")
+            db.execute("DELETE FROM ledger_events WHERE id=?",(tid,))
+            db.execute("DELETE FROM trade_journals WHERE id=?",tuple(event))
+            db.execute("UPDATE rebalance_items SET execution_status='pending',trade_id=NULL,journal_id=NULL WHERE trade_id=?",(tid,))
+            return ledger.details(db,ident)
+
+    @api.post("/paper/portfolios/{ident}/refresh-valuation")
+    def refresh(ident:str):
+        from .market import sync_one
+        with store.db() as db: positions=ledger.details(db,ident)["positions"]
+        for pos in positions:sync_one(store,pos["symbol"],120)
+        with store.db() as db:return ledger.refresh(db,ident)
+
+    @api.delete("/paper/portfolios/{ident}")
+    def remove(ident:str):
+        with store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM manual_ledgers WHERE benchmark_portfolio_id=?",(ident,)).fetchone():raise ValueError("请先解除对标关联")
+            if db.execute("SELECT 1 FROM rebalance_plans WHERE portfolio_id=? OR ledger_id=?",(ident,ident)).fetchone():raise ValueError("已有调仓清单关联此组合")
+            for table in ("paper_nav_history","paper_orders","paper_positions"):
+                db.execute(f"DELETE FROM {table} WHERE portfolio_id=?",(ident,))
+            for table in ("ledger_events","ledger_marks"):
+                db.execute(f"DELETE FROM {table} WHERE ledger_id=?",(ident,))
+            db.execute("DELETE FROM paper_portfolios WHERE id=?",(ident,))
+            db.execute("DELETE FROM manual_ledgers WHERE id=?",(ident,))
+        return {"deleted":ident}
     return api

@@ -1,5 +1,8 @@
 """Local daily job with a transactional claim and per-step audit trail."""
-import asyncio,json
+import asyncio,json,time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from . import ledger
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter,HTTPException,Query
@@ -30,7 +33,7 @@ def config(store):
     with store.db() as db:return Config.model_validate(dict(db.execute("SELECT * FROM scheduler_config").fetchone())).model_dump()
 
 
-def execute(store,trigger="manual",day=None):
+def execute(store,trigger="manual",day=None,force_refresh=False):
     config_row=config(store)
     ident=uid()
     with store.db() as db:
@@ -40,13 +43,33 @@ def execute(store,trigger="manual",day=None):
             if day:return
             raise HTTPException(409,"已有收盘任务在运行")
         db.execute("INSERT INTO scheduler_runs VALUES(?,?,?,NULL,'running','{}',?)",(ident,trigger,now(),day))
-    summary=dict(synced_count=0,symbols=[],portfolios=[],errors=[])
+    summary=dict(synced_count=0,skipped_count=0,symbols=[],portfolios=[],errors=[],steps=[])
+    started=time.monotonic()
+    def stage(name,succeeded,skipped,failed):
+        nonlocal started
+        summary["steps"].append(dict(name=name,duration_ms=round((time.monotonic()-started)*1000),succeeded=succeeded,skipped=skipped,failed=failed))
+        started=time.monotonic()
+        with store.db() as db:db.execute("UPDATE scheduler_runs SET summary_json=? WHERE id=?",(json.dumps(summary,ensure_ascii=False),ident))
     try:
         if config_row["sync_bars_enabled"]:
-            for symbol in personal_symbols(store):
-                row=sync_one(store,symbol,120)
-                summary["symbols"].append(row)
-                summary["synced_count"]+=row["data_freshness"]=="live"
+            local=datetime.now(ZoneInfo("Asia/Shanghai"))
+            target=local.date() if local.hour>=15 else local.date()-timedelta(days=1)
+            while target.weekday()>=5:target-=timedelta(days=1)
+            with store.db() as db:
+                ledger_symbols=[r[0] for r in db.execute("SELECT DISTINCT symbol FROM ledger_events WHERE symbol IS NOT NULL")]
+            symbols=list(dict.fromkeys([*personal_symbols(store),*ledger_symbols]))
+            def sync(symbol):
+                with store.db() as db:
+                    rows=db.execute("SELECT adjust_type,max(trade_date) FROM market_bars_daily WHERE symbol=? GROUP BY adjust_type",(symbol,)).fetchall()
+                latest=dict(rows)
+                if not force_refresh and all(latest.get(k,"")>=str(target) for k in ("raw","hfq")):
+                    return dict(symbol=symbol,latest_trade_date=latest["raw"],data_freshness="current")
+                try:return sync_one(store,symbol,120)
+                except Exception as exc:return dict(symbol=symbol,data_freshness="failed",error=str(exc))
+            with ThreadPoolExecutor(max_workers=4) as pool:summary["symbols"]=list(pool.map(sync,symbols))
+            summary["synced_count"]=sum(r["data_freshness"]=="live" for r in summary["symbols"])
+            summary["skipped_count"]=sum(r["data_freshness"]=="current" for r in summary["symbols"])
+        stage("market_sync",summary["synced_count"],summary["skipped_count"],len(summary["symbols"])-summary["synced_count"]-summary["skipped_count"])
         if config_row["step_paper_enabled"]:
             service=PaperService(store)
             with store.db() as db:ids=[r[0] for r in db.execute("SELECT id FROM paper_portfolios WHERE status='active'")]
@@ -54,15 +77,23 @@ def execute(store,trigger="manual",day=None):
                 try:
                     previous=service.detail(portfolio)
                     if previous["next_date"]:
-                        before=previous["history"][0]["nav"] if previous["history"] else 1
-                        after=service.run_paper_portfolio_step(portfolio,previous["next_date"])["history"][0]
+                        before=previous["history"][-1]["nav"] if previous["history"] else 1
+                        after=service.run_paper_portfolio_step(portfolio,previous["next_date"])["history"][-1]
                         summary["portfolios"].append(dict(id=portfolio,name=previous["name"],date=after["date"],nav=after["nav"],change=after["nav"]-before))
                 except Exception as exc:summary["errors"].append(f"组合 {portfolio}：{exc}")
+        with store.db() as db:
+            lids=[r[0] for r in db.execute("SELECT id FROM manual_ledgers")]
+            for lid in lids:ledger.refresh(db,lid)
+        stage("portfolio_refresh",len(lids)+len(summary["portfolios"]),0,len(summary["errors"]))
+        summary["rebalance_plan_hint"]="可在每日调仓清单中生成信号"
+        stage("rebalance_plan_hint",1,0,0)
         if config_row["generate_briefing_enabled"]:
-            result=briefing(store,Brief(scene="post_market",refresh_market=True))
+            with store.db() as db:
+                cached=db.execute("SELECT id,headline FROM market_briefings WHERE scene='post_market' AND substr(as_of_time,1,10)=? ORDER BY as_of_time DESC LIMIT 1",(now()[:10],)).fetchone()
+            result=dict(cached) if cached and not summary["synced_count"] and not force_refresh else briefing(store,Brief(scene="post_market",refresh_market=bool(summary["synced_count"] or force_refresh)))
             summary.update(briefing_id=result["id"],headline=result["headline"])
     except Exception as exc:summary["errors"].append(str(exc))
-    status="partial" if summary["errors"] or any(r["data_freshness"]!="live" for r in summary["symbols"]) else "succeeded"
+    status="partial" if summary["errors"] or any(r["data_freshness"] not in ("live","current") for r in summary["symbols"]) else "succeeded"
     with store.db() as db:
         db.execute("UPDATE scheduler_runs SET status=?,finished_at=?,summary_json=? WHERE id=?",(status,now(),json.dumps(summary,ensure_ascii=False),ident))
     return dict(id=ident,status=status,summary=summary)
@@ -89,7 +120,7 @@ def router(store):
         with store.db() as db:db.execute("UPDATE scheduler_config SET enabled=?,run_time_local=?,sync_bars_enabled=?,step_paper_enabled=?,generate_briefing_enabled=?,updated_at=? WHERE id=1",(*body.model_dump().values(),now()))
         return config(store)
     @api.post("/run-now")
-    def manual():return execute(store)
+    def manual(body:dict|None=None):return execute(store,force_refresh=(body or {}).get("force_refresh") is True)
     @api.get("/runs")
     def runs(limit:int=Query(10,ge=1,le=100)):
         with store.db() as db:return [{**dict(r),"summary":json.loads(r["summary_json"])} for r in db.execute("SELECT * FROM scheduler_runs ORDER BY started_at DESC LIMIT ?",(limit,))]

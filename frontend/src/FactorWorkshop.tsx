@@ -1,3 +1,5 @@
+import {Evidence} from "./ResearchEvidence";
+import {useDraft,confirmAction} from "./DeskTools";
 import { useState, useEffect } from "react";
 import {
   Bar,
@@ -24,7 +26,7 @@ export function FactorWorkshop() {
     [group, G] = useState("全部分类"),
     [basket, B] = useState<Record<string, number>>({}),
     [prompt, P] = useState(examples[0]),
-    [draft, D] = useState<Item>(),
+    [draft, D] = useDraft<Item|undefined>("factor-draft",undefined),
     [report, R] = useState<Item>(),
     [period, H] = useState(0),
     [industry,Industry]=useState(""),[industries,Industries]=useState<string[]>([]),
@@ -219,7 +221,7 @@ export function FactorWorkshop() {
                             plain_explanation: draft.plain_explanation,
                           });
                           await refresh();
-                          T("我的因子库");
+                          D(undefined);T("我的因子库");
                         })
                       }
                     >
@@ -316,6 +318,7 @@ export function FactorWorkshop() {
                               <button
                                 onClick={() =>
                                   act(async () => {
+                                    if(!await confirmAction("删除自定义因子？"))return;
                                     await api(
                                       root + "/" + f.id,
                                       undefined,
@@ -442,7 +445,7 @@ export function FactorWorkshop() {
       {report?.needs_sync&&active&&<section id="factor-result" className="panel"><h2>当前池内尚未同步足够历史日线</h2><p>{report.symbols.length?"同步行情后可继续体检。":"该行业在此股票池内没有标的，请切换行业。"}</p><button disabled={busy||!report.symbols.length} onClick={()=>act(async()=>{await api("/finance/market/sync-bars",{symbols:report.symbols,lookback_days:180});await check(active.selection,active.label)})}>同步并继续体检</button></section>}
       {result && !report?.needs_sync && active && (
         <section id="factor-result" className="panel">
-          <h2>{active.label} · 因子体检</h2><article className="impact"><small>{result.security_count} 只证券 · 披露日校验 available_date ≤ t</small><h3>一句话看懂结果</h3><p>{result.plain_language}</p></article>
+          <Evidence trace={report?.transparency}/><h2>{active.label} · 因子体检</h2><article className="impact"><small>{result.security_count} 只证券 · 披露日校验 available_date ≤ t</small><h3>一句话看懂结果</h3><p>{result.plain_language}</p></article>
           <div className="toolbar">
             {report!.periods.map((v: Item, i: number) => (
               <button key={i} aria-pressed={period === i} onClick={() => H(i)}>

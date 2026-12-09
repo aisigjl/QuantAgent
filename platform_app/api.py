@@ -252,7 +252,15 @@ def create_app(db_path=None, classic=False):
     from .finance import skills_center
     app.include_router(skills_center.router(store))
     from .finance import workshop, factor_dsl
-    app.include_router(workshop.router(store))
+    from .finance import factor_lab,company_graph,contracts
+    for module in (company_graph,factor_lab,contracts):
+        routes=module.router(store)
+        app.include_router(routes,prefix="/api")
+        app.include_router(routes,prefix="/api/v1/finance")
+    factor_routes=workshop.router(store)
+    app.include_router(factor_routes)
+    for route in factor_routes.routes:
+        if route.path.endswith(("/catalog","/checkup")):app.add_api_route(route.path.replace("/api/v1/finance","/api"),route.endpoint,methods=list(route.methods))
     from .finance import personal, simulations
     app.include_router(personal.router(store))
     from .finance import market, live_events
@@ -264,7 +272,17 @@ def create_app(db_path=None, classic=False):
     fundamentals.init(store)
     for module in (scheduler,journals,workspace_backup,robustness):
         app.include_router(module.router(store))
-    app.include_router(simulations.router(store))
+    paper_routes=simulations.router(store)
+    app.include_router(paper_routes)
+    from .finance import rebalance
+    plans=rebalance.router(store)
+    app.include_router(plans,prefix="/api")
+    app.include_router(plans,prefix="/api/v1/finance")
+    for route in paper_routes.routes:
+        prefix="/api/v1/finance/paper/portfolios"
+        if route.path.startswith(prefix):
+            app.add_api_route("/api/paper-portfolios"+route.path[len(prefix):],route.endpoint,methods=list(route.methods))
+
 
     @app.exception_handler(factor_dsl.FormulaError)
     async def invalid_formula(request, exc):

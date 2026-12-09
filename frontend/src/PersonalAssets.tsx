@@ -1,3 +1,4 @@
+import {RebalancePlans} from "./RebalancePlans";
 import {JournalEntry} from "./ReviewJournal";
 import {StockDecision} from "./StockDecision";
 import { SecurityPicker } from "./MarketDesk";
@@ -150,7 +151,7 @@ function Importer({
   );
 }
 export function PersonalAssets() {
-  const [tab, T] = useState(new URLSearchParams(location.search).get("playbook")==="discipline"?"历史假设推演 What-If":"资产与自选"),
+  const [tab, T] = useState(new URLSearchParams(location.search).has("plans")?"每日调仓清单":new URLSearchParams(location.search).get("playbook")==="discipline"?"历史假设推演 What-If":"资产与自选"),
     [state, S] = useState<Item>(),
     [health, H] = useState<Item>(),
     [visible, V] = useState(false),
@@ -198,14 +199,14 @@ export function PersonalAssets() {
   return (
     <>
       <div className="toolbar tab-strip">
-        {["资产与自选", "历史假设推演 What-If"].map((t) => (
+        {["资产与自选", "每日调仓清单","历史假设推演 What-If"].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => T(t)}>
             {t}
           </button>
         ))}
       </div>
       {message && <p role="alert">{message}</p>}
-      {tab !== "资产与自选" ? (
+      {tab==="每日调仓清单"?<RebalancePlans/>:tab !== "资产与自选" ? (
         <WhatIf />
       ) : (
         state &&

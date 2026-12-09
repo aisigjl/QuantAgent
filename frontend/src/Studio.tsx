@@ -1,4 +1,5 @@
-import {ClosingJobs,WorkspaceBackup} from "./ClosingJobs";
+import { Commands, Preference } from "./DeskTools";
+import { ClosingJobs, WorkspaceBackup } from "./ClosingJobs";
 import { lazy, Suspense, useState, useRef } from "react";
 import { Playbooks } from "./ResearchSkills";
 import "./studio.css";
@@ -34,7 +35,17 @@ const DataQuality = lazy(() =>
 const System = lazy(() =>
   import("./System").then((m) => ({ default: m.System })),
 );
+import { QuantLab } from "./QuantLab";
+import { ContractResearch, ContractSkills } from "./ContractResearch";
+const GraphResearch = lazy(() => import("./GraphResearch"));
+const groups: Record<string, string[]> = {
+  知识层: ["market", "graph"],
+  指标层: ["factors"],
+  工具层: ["sandbox", "integrations"],
+  调度框架: ["research", "runs", "watchlist"],
+};
 const menu: Record<string, string> = {
+  graph: "事件传导图谱",
   research: "研究工作台",
   sandbox: "策略与风控沙盒",
   market: "行情与宏观简报",
@@ -48,17 +59,31 @@ export function Studio() {
   const [, , page = "research", id] = location.pathname.split("/");
   const navDialog = useRef<HTMLDialogElement>(null);
   const title = page === "runs" && id ? "研究详情" : menu[page];
+  const [mode, setMode] = useState(
+    new URLSearchParams(location.search).get("mode") ?? "single",
+  );
   const links = (
     <nav aria-label="工作空间导航">
-      {Object.entries(menu).map(([path, name]) => (
-        <a
-          key={path}
-          aria-current={page === path ? "page" : undefined}
-          href={"/studio/" + path}
-        >
-          {name}
-        </a>
+      {Object.entries(groups).map(([group, paths]) => (
+        <div className="navgroup" key={group}>
+          <small>{group}</small>
+          {paths.map((path) => (
+            <a
+              key={path}
+              aria-current={page === path ? "page" : undefined}
+              href={"/studio/" + path}
+            >
+              {menu[path]}
+            </a>
+          ))}
+        </div>
       ))}
+      <a
+        href="/studio/settings"
+        aria-current={page === "settings" ? "page" : undefined}
+      >
+        设置
+      </a>
     </nav>
   );
   return (
@@ -84,6 +109,7 @@ export function Studio() {
           <small>个人金融研究平台</small>
         </div>
         {links}
+        <Commands />
         <div className="aside-foot">
           <i /> 本机工作空间
         </div>
@@ -109,26 +135,62 @@ export function Studio() {
         >
           {page === "research" ||
           (page === "runs" && id && /^[0-9a-f]{32}$/.test(id)) ? (
-            <AnnouncementResearch />
+            <>
+              {page === "research" && (
+                <div className="toolbar tab-strip">
+                  {[
+                    ["single", "单步研究"],
+                    ["contract", "多 Agent 协作"],
+                    ["compare", "策略模板对比"],
+                  ].map(([k, n]) => (
+                    <button
+                      key={k}
+                      aria-pressed={mode === k}
+                      onClick={() => setMode(k)}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {page === "research" && mode === "contract" ? (
+                <ContractResearch />
+              ) : page === "research" && mode === "compare" ? (
+                <QuantLab strategy />
+              ) : (
+                <AnnouncementResearch />
+              )}
+            </>
           ) : page === "runs" && !id ? (
             <Runs />
           ) : page === "sandbox" ? (
             <SandboxTabs />
+          ) : page === "graph" ? (
+            <GraphResearch />
           ) : page === "market" ? (
             <Market />
           ) : page === "settings" ? (
             <>
               <Connections />
               <DataQuality />
-              <System /><ClosingJobs/><WorkspaceBackup/>
+              <Preference />
+              <System />
+              <ClosingJobs />
+              <WorkspaceBackup />
             </>
           ) : ["watchlist", "factors", "integrations"].includes(page) ? (
             page === "factors" ? (
-              <FactorWorkshop />
+              <>
+                <QuantLab />
+                <FactorWorkshop />
+              </>
             ) : page === "watchlist" ? (
               <PersonalAssets />
             ) : (
-              <SkillCenter />
+              <>
+                <ContractSkills />
+                <SkillCenter />
+              </>
             )
           ) : (
             <a href="/studio/research">返回研究工作台</a>

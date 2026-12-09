@@ -3,13 +3,14 @@
 from decimal import ROUND_HALF_UP
 from typing import Literal
 from pydantic import Field
+from . import execution
 from .rules import D, RiskPolicy, StrictModel, evaluate, instrument, money
 
 
 class StrategySpec(StrictModel):
     mode: Literal["timing", "rank", "reversal", "overlay", "equal"]
     factor: str = "tech.return_20d"
-    count: int = Field(default=2, ge=1, le=20)
+    count: int = Field(default=2, ge=1, le=30)
     rebalance: int = Field(default=5, ge=1, le=60)
     negative_threshold: float = Field(default=-0.01, le=0)
     version: int = 1
@@ -155,6 +156,8 @@ def quote(ticker, bar, prior_close, price, evidence):
 def backtest(
     bundle, panel, news, spec, window, initial_cash=100000, limits=None, stress=False
 ):
+    options = execution.Options(**bundle.get("execution_options", {}))
+    constraints = options.execution_constraints
     limits = limits or PortfolioLimits()
     policy = RiskPolicy().model_dump()
     if stress:
@@ -167,6 +170,16 @@ def backtest(
     shares = {t: 0 for t in markets}
     sectors = {t: m["sector"] for t, m in markets.items()}
     history = {t: {b["date"]: b for b in m["bars"]} for t, m in markets.items()}
+    if constraints:
+        for ticker, rows in history.items():
+            last = None
+            for day in dates:
+                if day in rows:
+                    last = rows[day]["close"]
+                elif last is not None:
+                    rows[day] = dict(date=day,open=last,close=last,volume=0,missing=True)
+                else:
+                    rows[day] = dict(date=day,open=0,close=0,volume=0,missing=True)
     ledger, curve, signals, action_ledger, receivables = [], [], [], [], []
     stops = {}
     actions = {}
@@ -212,13 +225,16 @@ def backtest(
         ]
         unpaid = sum(amount for _, amount in receivables)
         opening = {
-            t: quote(t, b, prev[t], b["open"], markets[t]["source"])
+            t: ({"price":b["open"]} if constraints else quote(t, b, prev[t], b["open"], markets[t]["source"]))
             for t, b in bars.items()
         }
         equity_open = (
             cash + unpaid + sum(D(bars[t]["open"]) * q for t, q in shares.items())
         )
         scheduled = (i - first) % spec.rebalance == 0
+        if options.strategy_template=="drawdown_guard_defensive" and len(curve)>=2:
+            threshold=options.drawdown_threshold*100
+            scheduled |= (curve[-1]["drawdown_pct"]>=threshold)!=(curve[-2]["drawdown_pct"]>=threshold)
         if scheduled or stopped:
             picks = (
                 selection(spec, panel[prior], news[prior]["values"])
@@ -236,6 +252,7 @@ def backtest(
             targets = {
                 t: (0 if scheduled or t in stopped else shares[t]) for t in shares
             }
+            custom_weights=execution.weights(picks,panel[prior],history,prior,curve[-1]["drawdown_pct"] if curve else 0,options) if options.strategy_template else {}
             for t in picks:
                 if t in stopped:
                     continue
@@ -246,6 +263,8 @@ def backtest(
                     )
                     / 100
                 )
+                weight=custom_weights.get(t,weight)
+                if not opening[t]["price"]:continue
                 targets[t] = (
                     int(equity_open * D(weight) / D(opening[t]["price"]) / 100) * 100
                 )
@@ -256,38 +275,42 @@ def backtest(
                     continue
                 side = "buy" if delta > 0 else "sell"
                 q = opening[t].copy()
-                slip = D("0.002" if stress else "0.001")
-                px = D(q["price"]) * (1 + slip if delta > 0 else 1 - slip)
-                px = min(D(q["limit_up"]), max(D(q["limit_down"]), px)).quantize(
-                    D(instrument(t)["tick"]), rounding=ROUND_HALF_UP
-                )
-                q["price"] = float(px)
-                acct = {
-                    "cash": float(cash),
-                    "positions": [
-                        {"ticker": k, "quantity": v, "sellable": v, "cost": 0}
-                        for k, v in shares.items()
-                        if v
-                    ],
-                    "policy": policy,
-                }
-                proposal = {
-                    "ticker": t,
-                    "action": side,
-                    "quantity": abs(delta),
-                    "stop_price": float(px * D(".92")) if delta > 0 else None,
-                }
-                risk = portfolio_risk(
-                    acct,
-                    proposal,
-                    {**opening, t: q},
-                    day,
-                    limits,
-                    sectors,
-                    history[t][prior]["volume"],
-                    curve[-1]["drawdown_pct"] if curve else 0,
-                    news[prior]["values"],
-                )
+                friction={}
+                if constraints:
+                    px,risk,friction=execution.match(t,markets[t].get("name",t),delta,bars[t],prev[t],cash,constraints,stress)
+                else:
+                    slip = D("0.002" if stress else "0.001")
+                    px = D(q["price"]) * (1 + slip if delta > 0 else 1 - slip)
+                    px = min(D(q["limit_up"]), max(D(q["limit_down"]), px)).quantize(
+                        D(instrument(t)["tick"]), rounding=ROUND_HALF_UP
+                    )
+                    q["price"] = float(px)
+                    acct = {
+                        "cash": float(cash),
+                        "positions": [
+                            {"ticker": k, "quantity": v, "sellable": v, "cost": 0}
+                            for k, v in shares.items()
+                            if v
+                        ],
+                        "policy": policy,
+                    }
+                    proposal = {
+                        "ticker": t,
+                        "action": side,
+                        "quantity": abs(delta),
+                        "stop_price": float(px * D(".92")) if delta > 0 else None,
+                    }
+                    risk = portfolio_risk(
+                        acct,
+                        proposal,
+                        {**opening, t: q},
+                        day,
+                        limits,
+                        sectors,
+                        history[t][prior]["volume"],
+                        curve[-1]["drawdown_pct"] if curve else 0,
+                        news[prior]["values"],
+                    )
                 reasons = list(risk["reasons"])
                 qty = risk["quantity"]
                 if delta > 0 and qty:
@@ -310,6 +333,7 @@ def backtest(
                         "price": float(px),
                         "fee": float(fee),
                         "cash_after": float(cash),
+                        **friction,
                         "constraints": reasons,
                         "risk": risk,
                     }
@@ -328,7 +352,16 @@ def backtest(
                 "drawdown_pct": dd,
             }
         )
+    diagnostics={}
+    if constraints:
+        costs={k:round(sum(r[k] for r in ledger),2) for k in ("commission","stamp_duty","slippage_cost")}
+        total=sum(costs.values())
+        net=curve[-1]["equity"]/initial_cash
+        diagnostics=dict(gross_annual_return=(net+total/initial_cash)**(252/len(curve))-1,
+                         net_annual_return=net**(252/len(curve))-1,total_transaction_cost=total,cost_ratio=total/initial_cash,
+                         cost_breakdown=costs,blocked_orders_summary={reason:sum(r["blocked_reason"]==reason for r in ledger) for reason in ("blocked_limit_up","blocked_limit_down","blocked_suspended")})
     return {
+        **diagnostics,
         "spec": spec.model_dump(),
         "window": window,
         "initial_cash": initial_cash,

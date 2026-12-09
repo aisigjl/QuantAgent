@@ -33,7 +33,7 @@ DESCRIPTIONS = {
 }
 
 
-def bundle_for(store, dataset_id, industry=None, *, adjust="hfq"):
+def bundle_for(store, dataset_id, industry=None, *, adjust="hfq", union_calendar=False):
     from .market import POOLS, pool_symbols
     from .market_providers import LocalCacheFallbackProvider
     if dataset_id == "builtin_pingan_frozen":
@@ -48,7 +48,7 @@ def bundle_for(store, dataset_id, industry=None, *, adjust="hfq"):
                 markets[symbol] = {"bars": bars}
         if not markets:
             raise ValueError("此证券池暂无日线，请先同步行情")
-        days = sorted(set.intersection(*({b["date"] for b in m["bars"]} for m in markets.values())))
+        days = sorted((set.union if union_calendar else set.intersection)(*({b["date"] for b in m["bars"]} for m in markets.values())))
         if not days:
             raise ValueError("证券间缺少共同交易日期")
         common = set(days)
@@ -61,6 +61,8 @@ def bundle_for(store, dataset_id, industry=None, *, adjust="hfq"):
         else load_sample()
     )
 
+
+from . import factor_lab
 
 def builtin():
     result = []
@@ -102,7 +104,7 @@ def builtin():
     for key,(name,expr,desc) in fundamentals.PRESETS.items():
         result.append(dict(factor_id=key,name=name,source="builtin",category="fundamental",category_label="基本面",params_schema={},default_weight=1,
                            direction_hint="高分优先",tags=["基本面","披露日对齐"],plain_description=desc,dsl_expression=expr))
-    return result
+    return result+factor_lab.catalog()
 
 
 def selected_symbols(store,pool,industry):
@@ -114,6 +116,10 @@ def selected_symbols(store,pool,industry):
 
 
 class Selection(StrictModel):
+    params:dict[str,int]=Field(default_factory=dict)
+    winsorize_mad:bool=True
+    neutralize_industry:bool=False
+    neutralize_size:bool=False
     industry: str | None=None
     factor_id: str | None = None
     dsl_expression: str | None = None
@@ -143,6 +149,8 @@ def resolve(store, sel):
         expr = None
         if key == "draft":
             expr = sel.dsl_expression
+        elif key in factor_lab.LIBRARY:
+            expr=factor_lab.expression(key,sel.params)
         elif key in fundamentals.PRESETS:
             expr=fundamentals.PRESETS[key][1]
         elif key == REV:
@@ -180,12 +188,10 @@ def scores(data, parts, half_life=5):
                 t: (
                     [graph[d].get(t, {}).get("news.event_impact", 0.0 if not data.get("event") else None) for d in days]
                     if col == "news_impact"
-                    else [
-                        b.get(
+                    else pd.Series({b["date"]:b.get(
                             col, b["close"] * b["volume"] if col == "amount" else None
                         )
-                        for b in m["bars"]
-                    ]
+                        for b in m["bars"]}).reindex(days)
                 )
                 for t, m in markets.items()
             },
@@ -210,7 +216,7 @@ def scores(data, parts, half_life=5):
                     for t, m in markets.items()
                 }
             panel = pd.DataFrame(
-                {t: [technical[t][d].get(key) for d in days] for t in markets},
+                {t: [technical[t].get(d,{}).get(key) for d in days] for t in markets},
                 index=days,
             )
         panels[key] = panel.astype(object).where(panel.notna(), None).to_dict("index")
@@ -396,8 +402,9 @@ def router(store):
             if dynamic:return dict(needs_sync=True,periods=[],symbols=selected_symbols(store,sel.dataset_id,sel.industry))
             raise
         days = data["calendar"]
-        fundamentals.align(store,data)
-        panel = scores(data, resolve(store, sel))
+        factor_lab.prepare(store,data)
+        parts=resolve(store,sel)
+        panel=factor_lab.preprocess(scores(data,parts),data,sel.winsorize_mad,sel.neutralize_industry,sel.neutralize_size)
         reports = []
         for h in sel.horizons:
             if not 1 <= h <= 120:
@@ -456,6 +463,6 @@ def router(store):
             top,bottom=report["quantile_returns"]
             spread=top["avg_return"]-bottom["avg_return"] if top["avg_return"] is not None and bottom["avg_return"] is not None else None
             report["plain_language"]=(f"过去 {report['metrics']['valid_dates']} 个有效截面日，每 {report['horizon']} 日高分组平均比低分组{'多赚' if spread>=0 else '少赚'} {abs(spread):.2%}。" if spread is not None else "暂无有效分组收益。")+f"本次覆盖 {len(data['markets'])} 只证券。"+("样本较少，建议扩充到15只以上再验证。" if len(data["markets"])<15 else "")
-        return {**reports[0],"periods":reports,"needs_sync":dynamic and not any(r["metrics"]["valid_dates"] for r in reports),"symbols":selected_symbols(store,sel.dataset_id,sel.industry) if dynamic else []}
+        return {**reports[0],"transparency":{"code":"panel = preprocess(scores(data, parts), data, mad, industry, size)","formula":" + ".join(p["expression"] or p["id"] for p in parts),"factors":parts,"parameters":sel.model_dump(),"process":"按可用日对齐 → 每日截面预处理 → 排名 → 分层收益与 Rank IC"},"periods":reports,"needs_sync":dynamic and not any(r["metrics"]["valid_dates"] for r in reports),"symbols":selected_symbols(store,sel.dataset_id,sel.industry) if dynamic else []}
 
     return api

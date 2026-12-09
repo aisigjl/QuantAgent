@@ -80,7 +80,7 @@ export function MarketDesk() {
                         maximumFractionDigits: 2,
                       }) ?? "—"}
                     </strong>
-                    <span>
+                    <span className={r.change_pct>0?"gain":r.change_pct<0?"loss":""}>
                       {r.change_pct == null
                         ? "待更新"
                         : (r.change_pct >= 0 ? "+" : "") + r.change_pct + "%"}
@@ -135,7 +135,7 @@ export function MarketDesk() {
               {brief.macro_pillars.map((p: Item) => (
                 <article key={p.pillar}>
                   <small>{p.pillar}</small>
-                  <strong>{p.status}</strong>
+                  <strong className={p.status==="上涨"?"gain":p.status==="下跌"?"loss":""}>{p.status}</strong>
                   <p>{p.summary}</p>
                   {p.news_links?.map((n: Item) => (
                     <a
@@ -323,7 +323,7 @@ export function SecurityPicker({
                 <small>
                   {r.exchange} · {r.industry || "行业待分类"} ·{" "}
                   {r.latest_price ?? "待补行情"}{" "}
-                  {r.change_pct != null && r.change_pct + "%"}
+                  <span className={r.change_pct>0?"gain":r.change_pct<0?"loss":""}>{r.change_pct != null && r.change_pct + "%"}</span>
                 </small>
               </div>
               <div>

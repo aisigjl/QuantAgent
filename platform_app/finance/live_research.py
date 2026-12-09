@@ -65,6 +65,8 @@ def launch(store, body, key):
     sel=Selection.model_validate(body.workshop_selection or ({"composite_factors":body.weights} if body.weights else {"factor_id":body.factor}))
     from .fundamentals import align
     align(store,data)
+    from .company_graph import align as align_events
+    align_events(store,data)
     panel=scores(data,resolve(store,sel))
     if body.factor_parameters and not body.workshop_selection and not body.weights:
         from .factors import point_in_time_technicals, factor_spec
@@ -81,12 +83,19 @@ def launch(store, body, key):
     selection=dict(type=source,ingest_id=body.event_ingest_id,pool_id=pool,title=title,symbols=symbols)
     result=dict(active_research_source=selection,event_summary=interpretation,evidence_items=evidence,rows=rows,trade_days=len(days),as_of_time=last,
                 valid_dates=stats["valid_dates"],rank_ic=stats["rank_ic_mean"],account_name=account["account"]["name"],factor=sel.model_dump())
+    from .confidence import report_evidence,retention
+    curve=[1.]
+    for r in stats["daily"]:
+        if r.get("top_return") is not None and (days.index(r["date"])%5==0):curve.append(curve[-1]*(1+r["top_return"]))
+    result.update(report_evidence(data,[r["rank_ic"] for r in stats["daily"]],retention(curve),resolve(store,sel),body.model_dump()))
     sig=fingerprint([selection,result,body.account_id,body.factor_parameters])
     run=store.new_run(dict(title=title,tool_id="research.live",input={"report":result,"request_input_hash":sig}),
                          (key or sig)[:100]+":"+sig,status="succeeded",reuse_hash=sig,force_new=body.force_new)
     for s,m in markets.items():
         m.update(source=m["bars"][-1]["source"],sector="未分类",name=s)
     data["windows"]={"test":[days[min(30,len(days)//2)],last]}
+    from .execution import freeze
+    freeze(data,body.model_dump())
     store.save("live_experiments",dict(data=data,settings=body.model_dump(),panel=panel,graph={d:{"values":{}} for d in days},
                                       parts=resolve(store,sel) if body.workshop_selection or body.weights else None,title=title,mode="rank"),run["id"],create_once=True)
     return run

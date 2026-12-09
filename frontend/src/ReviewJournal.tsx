@@ -1,3 +1,4 @@
+import {confirmAction} from "./DeskTools";
 import { useEffect, useRef, useState } from "react";
 import { api, type Item } from "./api";
 const tags = [
@@ -180,7 +181,7 @@ export function JournalList() {
           </p>
           <button
             onClick={async () => {
-              if (confirm("删除此条复盘记录？")) {
+              if (await confirmAction("删除此条复盘记录？")) {
                 await api("/finance/journals/" + r.id, undefined, "DELETE");
                 await read();
               }

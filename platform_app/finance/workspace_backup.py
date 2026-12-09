@@ -7,6 +7,9 @@ from .rules import Account
 TABLES=("watchlist_groups","watchlist_items","user_positions","user_risk_profile","research_accounts","custom_factors","user_skills","paper_portfolios","paper_positions","paper_orders","paper_nav_history","trade_journals")
 
 
+PACK_TABLES=("manual_ledgers","ledger_events","ledger_marks","rebalance_plans","rebalance_items")
+
+
 def checksum(payload):
     def normalize(v):
         if isinstance(v,float) and v.is_integer():return int(v)
@@ -19,7 +22,7 @@ def checksum(payload):
 def export(store):
     with store.db() as db:
         db.execute("BEGIN")
-        tables={t:[dict(r) for r in db.execute(f"SELECT * FROM {t}")] for t in TABLES}
+        tables={t:[dict(r) for r in db.execute(f"SELECT * FROM {t}")] for t in TABLES+PACK_TABLES}
         # Versioned account bodies live in objects alongside credentials and connections.
         tables["account_versions"]=[{"id":r["id"],"version":r["version"],"account":Account.model_validate(json.loads(r["body"])["account"]).model_dump()}
                                     for r in db.execute("SELECT * FROM objects WHERE kind='accounts' ORDER BY id,version")]
@@ -33,11 +36,12 @@ def restore(store,archive,preview=False):
     if body.get("version")!=1 or set(body)!={"version","created_at","tables"} or checksum(body)!=archive.get("checksum"):
         raise ValueError("备份版本或校验和无效")
     tables=body["tables"]
-    if not isinstance(tables,dict) or set(tables)!=set(TABLES)|{"account_versions"}:raise ValueError("备份表结构不完整")
+    if not isinstance(tables,dict) or set(tables) not in (set(TABLES)|{"account_versions"},set(TABLES+PACK_TABLES)|{"account_versions"}):raise ValueError("备份表结构不完整")
     counts={}
     with store.db() as db:
         db.execute("BEGIN IMMEDIATE")
-        for t in TABLES:
+        for t in TABLES+PACK_TABLES:
+            if t not in tables:continue
             columns=[r["name"] for r in db.execute(f"PRAGMA table_info({t})")]
             rows=tables[t]
             if not isinstance(rows,list) or not all(isinstance(r,dict) and set(r)==set(columns) for r in rows):raise ValueError(t+" 字段不匹配")

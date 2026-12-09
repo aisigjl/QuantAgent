@@ -1,5 +1,5 @@
 """Out-of-sample diagnostics on the run's captured panel, using the portfolio simulator."""
-import ast
+import ast,json
 from math import sqrt
 from statistics import mean,stdev
 from pydantic import BaseModel,Field
@@ -31,7 +31,7 @@ def settings(e):
     cfg=e["settings"]
     return dict(window=cfg.get("factor_parameters",{}).get("window",factor_spec(cfg["factor"].removeprefix("tech.")).parameters.get("window",20)),
                 rebalance=cfg["rebalance"],factor=cfg["factor"],count=cfg["top_n"],mode=e["mode"],
-                news_filter=e["mode"]=="overlay")
+                news_filter=e["mode"]=="overlay",**e["data"].get("execution_options",{}))
 
 
 def vary(e,n):
@@ -61,10 +61,11 @@ def vary(e,n):
     return {d:{s:v[d][spec.id] for s,v in series.items()} for d in data["calendar"]}
 
 
-def simulate(e,panel,rebalance,window):
+def simulate(e,panel,rebalance,window,full=False):
     cfg=e["settings"]
     spec=StrategySpec(mode=e["mode"],count=cfg["top_n"],rebalance=rebalance,factor=cfg["factor"])
     bt=backtest(e["data"],panel,e["graph"],spec,window,limits=PortfolioLimits.model_validate(cfg.get("limits") or {}))
+    if full:return bt
     return [dict(date=r["date"],nav=r["equity"]/bt["initial_cash"]) for r in bt["equity"]]
 
 
@@ -86,7 +87,8 @@ def performance(store,e):
     cfg=settings(e)
     data=e["data"]
     period=data["windows"]["test"]
-    series=simulate(e,e["panel"],cfg["rebalance"],period)
+    bt=simulate(e,e["panel"],cfg["rebalance"],period,True)
+    series=[dict(date=r["date"],nav=r["equity"]/bt["initial_cash"]) for r in bt["equity"]]
     days=[r["date"] for r in series]
     before=data["calendar"][data["calendar"].index(days[0])-1]
     with store.db() as db:
@@ -107,6 +109,7 @@ def performance(store,e):
         basis="等权股票池（期初等权持有）"
     for r,b in zip(series,benchmark):r["benchmark"]=b
     stats=metrics(series)
+    stats.update({k:bt[k] for k in ("gross_annual_return","net_annual_return","total_transaction_cost","cost_ratio","blocked_orders_summary") if k in bt})
     stats["alpha"]=series[-1]["nav"]-benchmark[-1]
     return dict(id=e["id"],title=e["title"],parameters=cfg,series=series,metrics=stats,benchmark_basis=basis)
 
@@ -145,7 +148,7 @@ def router(store):
     def compare(body:Compare):
         if len(set(body.run_ids))!=len(body.run_ids):raise ValueError("请选择不同任务")
         items=[performance(store,experiment(store,i)) for i in body.run_ids]
-        return dict(items=items,differences=[k for k in items[0]["parameters"] if len({r["parameters"][k] for r in items})>1])
+        return dict(items=items,differences=[k for k in sorted(set().union(*(r["parameters"] for r in items))) if len({json.dumps(r["parameters"].get(k),sort_keys=True) for r in items})>1])
     @api.post("/{ident}/robustness")
     def evaluate(ident:str):return robustness(store,ident)
     @api.get("/{ident}/performance")

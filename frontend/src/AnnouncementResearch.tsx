@@ -1,3 +1,5 @@
+import {Costs,ExecutionSettings,Evidence} from "./ResearchEvidence";
+import {useDraft} from "./DeskTools";
 import {Robustness} from "./ExperimentReview";
 import {incoming} from "./handoff";
 import {ResearchSkills} from "./ResearchSkills";
@@ -129,6 +131,7 @@ function StrategyComparison({
 export function AnnouncementResearch() {
   const training=new URLSearchParams(location.search).get("playbook")==="announcement";
   const [activeSource,setSource]=useState<Item>();
+  const [execution,setExecution]=useState<Item>({});
   const [liveReport,setLiveReport]=useState<Item>();
   const [skillIds,setSkills]=useState<string[]>();
   const [workshop,setWorkshop]=useState(incoming);
@@ -155,15 +158,15 @@ export function AnnouncementResearch() {
   const pending = useRef<{ path: string; body: Item } | null>(null);
   const generation = useRef(0);
   const readFailed = useRef(false);
-  const [factorParams, setFactorParams] = useState<Record<string, number>>({});
+  const [factorParams, setFactorParams] = useDraft<Record<string, number>>("research-params",{});
   const [tab, setTab] = useState(tabs[0]),
     [side, setSide] = useState("buy"),
     [qty, setQty] = useState(10000),
     [weights, setWeights] = useState<Record<string, number>>({}),
     [date, setDate] = useState(""),
-    [halfLife, setHalfLife] = useState(5),
-    [count, setCount] = useState(2),
-    [rebalance, setRebalance] = useState(5);
+    [halfLife, setHalfLife] = useDraft("research-half-life",5),
+    [count, setCount] = useDraft("research-count",2),
+    [rebalance, setRebalance] = useDraft("research-rebalance",5);
   useEffect(() => {
     let active = true;
     if (run) return;
@@ -306,6 +309,7 @@ export function AnnouncementResearch() {
       if (generation.current !== attempt) return;
       if (typeof result?.id !== "string" || !/^[0-9a-f]{32}$/.test(result.id))
         throw Error("未收到完整的研究编号，请重新同步。");
+      for(const key of ["research-params","research-half-life","research-count","research-rebalance"])localStorage.removeItem(key);
       location.assign("/studio/runs/" + result.id+(training?"?playbook=announcement":""));
       pending.current = null;
       sessionStorage.removeItem("pending_submit_key");
@@ -325,6 +329,7 @@ export function AnnouncementResearch() {
       return;
     }
     return submit("/finance/quant/runs", {
+      ...execution,
       user_raw_prompt: rawPrompt,
       mounted_skill_ids:skillIds,
       workshop_selection:workshop?.selection,
@@ -406,6 +411,9 @@ export function AnnouncementResearch() {
   );
   return (
     <section className="panel quant-research">
+      {!run&&<ExecutionSettings value={execution} onChange={setExecution}/>}
+      {report?.confidence_breakdown&&<Evidence data={report} trace={report.transparency}/>}
+      {liveReport?.confidence_breakdown&&<Evidence data={liveReport} trace={liveReport.transparency}/>}
       {liveReport&&<article><small>动态研究结果 · 截至 {liveReport.as_of_time}</small><h2>{liveReport.active_research_source.title}</h2><Robustness run={run}/><p>{liveReport.event_summary}</p><p>{liveReport.account_name} · {liveReport.trade_days} 个共同交易日 · {liveReport.valid_dates} 个有效截面日</p>{liveReport.rows.map((r:Item)=><p key={r.symbol}>{r.name} {r.symbol}　因子值 {r.factor_value?.toFixed(4)??"预热不足"}</p>)}{liveReport.evidence_items.map((n:Item)=><p key={n.url}><a href={n.url}>{n.title}</a> · {n.source}</p>)}<a href="/studio/research">新建研究</a></article>}
       {run && !liveReport && (
         <div className="section-title">
@@ -743,6 +751,7 @@ export function AnnouncementResearch() {
               {report.previously_exposed && (
                 <p>这个测试区间已在本工作区查看过，调整后的对照属于复盘。</p>
               )}
+              <Costs bt={stages["strategy.backtest"].rank}/>
               <StrategyChart results={stages["strategy.backtest"]} />
               <Robustness run={run}/>
               <StrategyComparison
