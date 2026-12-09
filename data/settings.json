@@ -1,8 +1,0 @@
-{
-  "llm_base_url": "https://api.modelarts-maas.com/openai/v1",
-  "llm_api_key": "**********",
-  "llm_model": "deepseek-v3",
-  "max_react_steps": 10,
-  "temperature": 0.3,
-  "updated_at": "2026-07-16T21:41:01"
-}

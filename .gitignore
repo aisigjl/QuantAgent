@@ -14,3 +14,17 @@ frontend/dist/
 .pytest_cache/
 /artifacts/persona_simulation/
 /docs/validation/paper-portfolios/screenshots/
+
+# Local work and personal data
+/docs/
+/doc/
+/outputs/
+/output/
+/artifacts/
+/tests/
+/scripts/
+/.claude/
+/*.md
+/*.pdf
+/data/*.json
+/data/uploaded_skills/
