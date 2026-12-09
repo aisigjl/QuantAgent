@@ -8,9 +8,11 @@ Live News Flash + Event Agent + Skill Manager.
 import shutil
 import time
 from datetime import datetime
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import gradio as gr
 
@@ -66,120 +68,138 @@ BASE_SKILLS = [
 ]
 
 
+IMPACT_LABELS = {"HIGH": "高关注", "MED": "中关注", "LOW": "低关注"}
+THEMES = {
+    "macro": ("宏观与利率", "对照利率、汇率和股指的变动幅度与时序。"),
+    "industry": ("行业与公司", "对照行业指数、代表标的与相对成交量。"),
+    "flow": ("市场与资金", "核对资金流、市场宽度与成交量变化。"),
+    "strategy": ("量化策略", "按市场状态检验因子表现、回撤和交易成本。"),
+}
+THEME_TERMS = {
+    "strategy": ("量化", "因子", "回测", "动量策略", "momentum", "trend-following", "backtest", "factor"),
+    "macro": ("利率", "央行", "美联储", "汇率", "降息", "加息", "通胀", "cpi", "财政", "国债", "非农", "关税", "federal reserve"),
+    "industry": ("板块", "行业", "个股", "半导体", "消费电子", "财报", "业绩", "营收", "芯片", "公司", "earnings", "semiconductor"),
+}
+
+NEWS_FEED_JS = """
+function filterNews(theme) {
+    element.querySelectorAll("[data-theme-filter]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.themeFilter === theme));
+    });
+    element.querySelectorAll(".news-list [data-theme]").forEach((row) => {
+        row.hidden = theme !== "all" && row.dataset.theme !== theme;
+    });
+    element.querySelectorAll(".market-map-zone").forEach((zone) => {
+        zone.classList.toggle("is-muted", theme !== "all" && zone.dataset.theme !== theme);
+    });
+}
+
+element.addEventListener("click", (event) => {
+    const filter = event.target.closest("button[data-theme-filter]");
+    if (filter) {
+        filterNews(filter.dataset.themeFilter);
+        return;
+    }
+
+    const button = event.target.closest("button[data-news-key]");
+    if (!button) return;
+    const key = button.dataset.newsKey;
+    const selectedEntry = Array.from(element.querySelectorAll(".news-entry")).find(
+        (entry) => entry.dataset.newsKey === key
+    );
+    const selectedRow = selectedEntry?.closest("li");
+    if (selectedRow?.hidden) {
+        filterNews(selectedRow.dataset.theme);
+    }
+    element.querySelectorAll("button[data-news-key]").forEach((entry) => {
+        entry.setAttribute("aria-pressed", String(entry.dataset.newsKey === key));
+    });
+    trigger("select", {index: key, value: key});
+    if (matchMedia("(max-width: 940px)").matches) {
+        document.getElementById("event-panel")?.scrollIntoView({block: "start"});
+    }
+});
+"""
+
+
 def build_home_page(session_state: gr.State) -> None:
-    """构建金融终端首页。"""
-
+    """构建市场快讯与事件研判工作台。"""
     initial_news = _load_live_news()
-    initial_rows = _news_rows(initial_news)
-
     custom_skills: list[dict[str, Any]] = []
+    enabled_skills = _skill_choices(custom_skills)
 
-    gr.HTML(_hero_html(6))
+    gr.HTML("""
+        <header class="qa-page-heading">
+          <h1>市场脉搏</h1>
+          <p>浏览财经快讯，研判事件对行业与资产的潜在影响。</p>
+        </header>
+        """, elem_id="home-heading")
 
-    with gr.Row(equal_height=False):
-        with gr.Column(scale=5):
-            with gr.Row():
-                refresh_btn = gr.Button("刷新快讯", variant="primary", size="sm", scale=1)
-                news_status = gr.Markdown(_news_status(initial_news), scale=4)
+    with gr.Row(elem_id="news-toolbar"):
+        news_status = gr.Markdown(_news_status(initial_news), scale=3, min_width=150)
+        refresh_btn = gr.Button("刷新快讯", variant="secondary", size="sm", scale=0, min_width=96)
 
-            news_table = gr.Dataframe(
-                headers=["时间", "来源", "影响", "快讯"],
-                datatype=["str", "str", "str", "str"],
-                value=initial_rows,
-                interactive=False,
-                wrap=True,
-                elem_classes=["news-flash-table"],
-            )
+    with gr.Row(equal_height=False, elem_id="home-workspace"):
+        news_feed = gr.HTML(
+            _news_feed_html(initial_news), js_on_load=NEWS_FEED_JS, elem_id="news-feed"
+        )
 
-            gr.HTML('<div id="skill-manager" class="terminal-section-title">Skill Manager · 按需挂载工具包</div>')
-            skill_switchboard = gr.CheckboxGroup(
-                label="Skill Switchboard",
-                info="勾选表示启用；取消勾选表示禁用。上传的 SKILL.md 会自动加入此列表。",
-                choices=_skill_choices(custom_skills),
-                value=_skill_choices(custom_skills),
-                elem_classes=["skill-switchboard"],
-            )
+        with gr.Column(elem_id="event-panel", elem_classes=["qa-panel"]):
+            gr.HTML("<h2>事件研判</h2>", elem_classes=["qa-panel-heading"])
+            event_header = gr.HTML(_event_header_html(None), elem_id="event-header")
+            trace_panel = gr.HTML(_empty_trace_html(), elem_id="event-trace")
 
-            skill_panel = gr.HTML(
-                _skill_panel_html(_skill_choices(custom_skills), custom_skills),
-                elem_classes=["skill-manager-panel"],
-            )
-            gr.HTML(_skill_upload_rules_html())
-            skill_md_file = gr.File(
-                label="上传 SKILL.md",
-                file_count="single",
-                type="filepath",
-            )
-            with gr.Row():
-                mount_skill_btn = gr.Button("挂载 Skill", variant="primary", size="sm")
-                skill_upload_status = gr.Markdown("", scale=3)
+    report_panel = gr.Markdown("", elem_id="market-event-report", elem_classes=["event-report"])
 
-        with gr.Column(scale=7):
-            event_header = gr.HTML(_event_header_html(None))
-            trace_panel = gr.HTML(_empty_trace_html())
-            report_panel = gr.Markdown(
-                "点击左侧任意快讯，Event Agent 将立即展开事件拆解、技能调用、证据增强和交易影响研判。",
-                elem_classes=["event-report"],
-            )
+    with gr.Accordion("技能管理", open=False, elem_id="skill-manager"):
+        skill_switchboard = gr.CheckboxGroup(
+            label="用于事件研判的技能",
+            choices=enabled_skills,
+            value=enabled_skills,
+        )
+        skill_panel = gr.HTML(_skill_panel_html(enabled_skills, custom_skills))
+        gr.HTML(_skill_upload_rules_html())
+        skill_md_file = gr.File(
+            label="上传 SKILL.md",
+            file_count="single",
+            type="filepath",
+        )
+        with gr.Row():
+            mount_skill_btn = gr.Button("挂载技能", variant="primary", size="sm")
+            skill_upload_status = gr.Markdown("", scale=3)
 
     news_state = gr.State(initial_news)
     custom_skills_state = gr.State(custom_skills)
-
-    refresh_btn.click(
-        _on_refresh_news,
-        outputs=[news_table, news_state, news_status],
-    )
 
     skill_switchboard.change(
         _skill_panel_html,
         inputs=[skill_switchboard, custom_skills_state],
         outputs=[skill_panel],
     )
-
     mount_skill_btn.click(
         _on_mount_custom_skill,
-        inputs=[
-            skill_md_file,
-            custom_skills_state,
-            skill_switchboard,
-        ],
+        inputs=[skill_md_file, custom_skills_state, skill_switchboard],
         outputs=[custom_skills_state, skill_panel, skill_upload_status, skill_md_file, skill_switchboard],
     )
-
-    news_table.select(
+    selection = news_feed.select(
         _on_select_news,
         inputs=[news_state, skill_switchboard],
         outputs=[event_header, trace_panel, report_panel],
+        trigger_mode="always_last",
+        concurrency_id="home-news",
+        show_progress="hidden",
     )
-
-
-def _hero_html(mounted_count: int = 6) -> str:
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    return f"""
-<div class="terminal-hero">
-  <div class="terminal-hero-topline">
-    <span>QUANTAGENT TERMINAL</span>
-    <span>LIVE SESSION · {escape(now)}</span>
-  </div>
-  <div class="terminal-hero-main">
-    <div>
-      <div class="terminal-kicker">AI-NATIVE MARKET INTELLIGENCE</div>
-      <h2>Live News Flash · Skill-Orchestrated Event Agent</h2>
-      <p>实时事件流、按需挂载技能、可审计分析过程，将市场快讯直接转化为交易影响判断。</p>
-    </div>
-    <div class="terminal-hero-metrics">
-      <a href="#skill-manager" class="terminal-metric-link"><b>{mounted_count}</b><span>Mounted Skills</span></a>
-      <div><b>2</b><span>Tool Modes</span></div>
-      <div><b>RAG</b><span>On Demand</span></div>
-    </div>
-  </div>
-</div>
-"""
+    refresh_btn.click(
+        _on_refresh_news,
+        outputs=[news_feed, news_state, news_status, event_header, trace_panel, report_panel],
+        cancels=[selection],
+        concurrency_id="home-news",
+    )
 
 
 def _load_live_news() -> list[dict[str, Any]]:
     """从白名单财经源抓取快讯；失败时使用演示级降级数据。"""
-    query = "A股 美股 宏观 半导体 汇率 消费电子 市场 快讯"
+    query = "A股 美股 股指 行业 财报 宏观 利率 汇率 资金 波动率 量化 因子 momentum backtest"
     try:
         payload = search_financial_web(query, sources=["cls", "sina", "quantpedia"], top_k=10)
         results = payload.get("results", []) if payload.get("success") else []
@@ -187,17 +207,22 @@ def _load_live_news() -> list[dict[str, Any]]:
         results = []
 
     news = []
-    now = datetime.now().strftime("%H:%M:%S")
+    seen = set()
     for item in results:
         title = str(item.get("title") or "").strip()
         if not title or "抓取失败" in title:
             continue
+        source = str(item.get("source") or "财经源")
+        identity = (source, title)
+        if identity in seen:
+            continue
+        seen.add(identity)
         news.append({
-            "time": str(item.get("published_at") or now)[-8:],
-            "source": item.get("source") or "财经源",
+            "time": str(item.get("published_at") or "").strip(),
+            "source": source,
             "title": title,
-            "summary": item.get("summary") or title,
-            "url": item.get("url") or "",
+            "summary": str(item.get("summary") or title),
+            "url": str(item.get("url") or ""),
             "impact": _estimate_impact(title),
         })
 
@@ -214,25 +239,103 @@ def _estimate_impact(text: str) -> str:
     return "LOW"
 
 
-def _news_rows(news: list[dict[str, Any]]) -> list[list[str]]:
-    return [
-        [
-            item.get("time", ""),
-            item.get("source", ""),
-            item.get("impact", "LOW"),
-            item.get("title", ""),
-        ]
-        for item in news
-    ]
+def _news_key(index: int, item: dict[str, Any]) -> str:
+    identity = "\n".join(str(item.get(field, "")) for field in ("source", "title", "url"))
+    return f"{index}-{sha256(identity.encode()).hexdigest()[:16]}"
+
+
+def _event_theme(item: dict[str, Any]) -> str:
+    text = f"{item.get('title', '')} {item.get('summary', '')}".lower()
+    return next(
+        (theme for theme, terms in THEME_TERMS.items() if any(term in text for term in terms)),
+        "flow",
+    )
+
+
+def _impact_level(item: dict[str, Any]) -> str:
+    level = str(item.get("impact", "LOW"))
+    return level if level in IMPACT_LABELS else "LOW"
+
+
+def _news_feed_html(news: list[dict[str, Any]]) -> str:
+    entries = []
+    nodes: dict[str, list[str]] = {theme: [] for theme in THEMES}
+    for index, item in enumerate(news):
+        key = _news_key(index, item)
+        title = escape(item["title"])
+        theme = _event_theme(item)
+        impact = _impact_level(item)
+        level = impact.lower()
+        priority = IMPACT_LABELS[impact]
+        published = f'<time>{escape(item["time"])}</time>' if item.get("time") else ""
+        controls = f'data-news-key="{key}" aria-pressed="false" aria-controls="event-panel"'
+
+        entries.append(f"""
+        <li data-theme="{theme}">
+          <button type="button" class="news-entry" {controls}>
+            <span class="news-entry-number">{index + 1:02}</span>
+            <span class="news-entry-text">
+              <span class="news-entry-title">{title}</span>
+              <span class="news-entry-meta">
+                <span>{escape(item["source"])}</span>{published}
+              </span>
+            </span>
+            <span class="impact-pill impact-{level}">{priority}</span>
+          </button>
+        </li>
+        """)
+        node_label = f'{index + 1:02} · {THEMES[theme][0]} · {priority} · {title}'
+        nodes[theme].append(f"""
+          <button type="button" class="market-map-node priority-{level}" {controls}
+                  aria-label="{node_label}" title="{title}">{index + 1:02}</button>
+        """)
+
+    zones = []
+    filters = ['<button type="button" data-theme-filter="all" aria-pressed="true">全部</button>']
+    for theme, (name, _) in THEMES.items():
+        count = len(nodes[theme])
+        zones.append(f"""
+          <section class="market-map-zone" data-theme="{theme}">
+            <h3>{name}<span>{count}</span></h3>
+            <div class="market-map-nodes">{"".join(nodes[theme])}</div>
+          </section>
+        """)
+        disabled = "" if count else " disabled"
+        filters.append(f"""
+          <button type="button" data-theme-filter="{theme}" data-theme="{theme}"
+                  aria-pressed="false"{disabled}>{name}</button>
+        """)
+
+    return f"""
+    <div class="market-news-grid">
+      <section class="market-news-panel" aria-labelledby="market-feed-heading">
+        <h2 id="market-feed-heading">市场快讯</h2>
+        <ul class="news-list">{"".join(entries)}</ul>
+      </section>
+      <section class="market-map" aria-labelledby="market-map-heading">
+        <div class="market-map-heading">
+          <h2 id="market-map-heading">事件地图</h2>
+          <p>点选事件查看研判 · 点越大，关键词关注优先级越高</p>
+        </div>
+        <div class="market-map-plot">{"".join(zones)}</div>
+        <div class="market-map-filters" role="group" aria-label="按主题筛选快讯">
+          {"".join(filters)}
+        </div>
+      </section>
+    </div>
+    """
 
 
 def _news_status(news: list[dict[str, Any]]) -> str:
-    return f"`{len(news)}` 条快讯 · 点击任意行触发 Event Agent 秒级研判"
+    if news is FALLBACK_NEWS:
+        return f"演示数据 · {len(news)} 条 · 暂无可用的来源快讯"
+    collected = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%m-%d %H:%M")
+    return f"{len(news)} 条来源快讯 · 北京时间 {collected} 采集"
 
 
 def _on_refresh_news() -> tuple:
     news = _load_live_news()
-    return _news_rows(news), news, _news_status(news)
+    return _news_feed_html(news), news, _news_status(news), "", _empty_trace_html(), ""
 
 
 def _on_select_news(
@@ -248,10 +351,12 @@ def _on_select_news(
     market_enabled = "行情获取" in enabled
     price_action_enabled = "价格行为" in enabled
 
-    idx = 0
-    if evt and evt.index is not None:
-        idx = evt.index[0] if isinstance(evt.index, (tuple, list)) else int(evt.index)
-    item = (news or FALLBACK_NEWS)[max(0, min(idx, len(news or FALLBACK_NEWS) - 1))]
+    item = next(
+        (item for index, item in enumerate(news) if _news_key(index, item) == evt.index),
+        None,
+    )
+    if item is None:
+        return
 
     header = _event_header_html(item)
     steps = []
@@ -347,32 +452,36 @@ def _extract_tags(item: dict[str, Any]) -> list[str]:
 
 def _event_header_html(item: dict[str, Any] | None) -> str:
     if not item:
-        title = "等待快讯触发"
-        meta = "SELECT A LIVE NEWS ITEM"
-        impact = "IDLE"
-    else:
-        title = item.get("title", "")
-        meta = f"{item.get('time', '')} · {item.get('source', '')} · {item.get('url', '')}"
-        impact = item.get("impact", "LOW")
+        return ""
+    impact = _impact_level(item)
+    metadata = " · ".join(part for part in (item.get("source"), item.get("time")) if part)
+    theme_name, verification = THEMES[_event_theme(item)]
+    summary = item.get("summary", "")
+    summary_html = (
+        f'<p class="event-summary">{escape(summary)}</p>'
+        if summary and summary != item.get("title")
+        else ""
+    )
+    url = item.get("url", "")
+    source_link = (
+        f' · <a href="{escape(url)}" target="_blank" rel="noopener noreferrer">查看来源</a>'
+        if url.startswith(("https://", "http://"))
+        else ""
+    )
     return f"""
 <div class="event-agent-header">
-  <div>
-    <div class="terminal-section-title">Event Agent · 秒级分析全过程</div>
-    <h3>{escape(title)}</h3>
-    <p>{escape(meta)}</p>
-  </div>
-  <span class="impact-pill impact-{escape(impact.lower())}">{escape(impact)}</span>
+  <h3>{escape(item.get("title", ""))}</h3>
+  <span class="impact-pill impact-{escape(impact.lower())}">{escape(IMPACT_LABELS[impact])}</span>
+  <p>{escape(metadata)}{source_link}</p>
+  {summary_html}
+  <div class="event-verification"><strong>{theme_name} · 验证口径</strong><p>{verification}</p></div>
+  <a class="event-report-link" href="#market-event-report">查看研判报告 ↓</a>
 </div>
 """
 
 
 def _empty_trace_html() -> str:
-    return """
-<div class="event-trace-empty">
-  <b>EVENT TRACE</b>
-  <span>等待左侧快讯触发...</span>
-</div>
-"""
+    return '<div class="event-trace-empty">从快讯列表或地图点选事件。</div>'
 
 
 def _trace_step(label: str, body: str, css_class: str) -> str:
@@ -416,7 +525,7 @@ def _final_report(
     price_action_enabled: bool = True,
 ) -> str:
     title = item.get("title", "")
-    impact = item.get("impact", "LOW")
+    impact = _impact_level(item)
 
     lines = [
         f"## 事件研判报告",
@@ -424,7 +533,7 @@ def _final_report(
         f"**快讯**：{title}",
         "",
         f"**来源**：{item.get('source', 'N/A')}  ",
-        f"**影响等级**：`{impact}`  ",
+        f"**关键词关注度**：{IMPACT_LABELS[impact]}  ",
         f"**主题标签**：{', '.join(tags)}",
         "",
         "### 1. 秒级判断",
@@ -515,7 +624,7 @@ def _skill_panel_html(
         ))
     items = []
     for name, tool, enabled, desc in skills:
-        status = "ENABLED" if enabled else "DISABLED"
+        status = "已启用" if enabled else "已停用"
         cls = "on" if enabled else "off"
         items.append(
             f"""
@@ -528,8 +637,7 @@ def _skill_panel_html(
         )
     count = len(skills)
     return (
-        f'<div class="skill-count-bar"><b>{count}</b> Mounted Skills · '
-        '上传 SKILL.md 后会挂载到当前首页演示会话</div>'
+        f'<div class="skill-count-bar">共 <b>{count}</b> 项技能</div>'
         '<div class="skill-grid">' + "\n".join(items) + "</div>"
     )
 

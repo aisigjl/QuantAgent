@@ -1,7 +1,7 @@
 """
 Gradio Web 应用入口 (App Entry)
 -------------------------------
-金融交易终端风格的 AI 量化分析面板。
+QuantAgent 量化研究工作台。
 通过 main.py --web 启动。
 """
 
@@ -26,43 +26,40 @@ def create_app() -> gr.Blocks:
         # ---- 全局会话状态 ----
         session_state = gr.State(AgentSession())
 
-        # ---- 顶部标题 ----
         gr.HTML("""
-        <div class="app-title">
-            <h1><span class="accent">Quant</span>Agent</h1>
-            <p>LLM 驱动 · 多因子分析 · 策略回测</p>
-        </div>
-        """)
+        <header class="qa-masthead">
+            <span class="qa-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="qa-brand">QuantAgent</span>
+            <span class="qa-product">量化研究工作台</span>
+        </header>
+        """, elem_id="quant-masthead")
 
-        # ---- Tab 页面 ----
-        with gr.Tabs() as tabs:
+        with gr.Tabs(elem_id="quant-shell", overflow_behavior="wrap"):
             with gr.TabItem("首页", id="home"):
                 build_home_page(session_state)
 
-            with gr.TabItem("仪表盘", id="dashboard"):
+            with gr.TabItem("行情仪表盘", id="dashboard"):
                 dashboard_load_fn, dashboard_outputs = build_dashboard_page(session_state)
 
-            with gr.TabItem("对话", id="chat"):
+            with gr.TabItem("研究对话", id="chat"):
                 build_chat_page(session_state)
 
-            with gr.TabItem("分析", id="analysis"):
+            with gr.TabItem("技术分析", id="analysis"):
                 build_analysis_page(session_state)
 
-            with gr.TabItem("回测", id="backtest"):
+            with gr.TabItem("策略回测", id="backtest"):
                 build_backtest_page(session_state)
 
-            with gr.TabItem("多Agent", id="multi-agent"):
+            with gr.TabItem("多智能体", id="multi-agent"):
                 build_multi_agent_page()
 
-            with gr.TabItem("配置", id="settings"):
+            with gr.TabItem("模型配置", id="settings"):
                 build_settings_page(session_state)
 
         # ---- 底部声明 ----
         gr.HTML("""
-        <div class="app-footer">
-            QuantAgent &nbsp;·&nbsp; 以上分析仅供参考，不构成投资建议
-        </div>
-        """)
+        <div class="qa-footer">QuantAgent · 以上分析仅供参考，不构成投资建议</div>
+        """, elem_id="quant-footer")
 
         # ---- 页面加载事件：仪表盘自动加载市场数据 ----
         app.load(
@@ -86,12 +83,6 @@ def launch(host: str = "127.0.0.1", port: int = 7860, share: bool = False) -> No
                 share=share,
                 theme=QuantTerminalTheme(),
                 css=CUSTOM_CSS,
-                js="""
-                function() {
-                    document.documentElement.classList.add('dark');
-                    document.body.classList.add('dark');
-                }
-                """,
             )
             return
         except OSError as exc:

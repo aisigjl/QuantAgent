@@ -21,7 +21,7 @@ ta>=0.10.0                # Technical Analysis Library (MACD, RSI, 布林带等)
 
 # ---------- 可视化 ----------
 matplotlib>=3.7.0         # 回测结果绘图（CLI 模式保留）
-gradio>=4.0.0             # Web 可视化界面框架
+gradio>=6.32.0             # Web 可视化界面框架
 plotly>=5.18.0            # 交互式金融图表（K线/指标/权益曲线）
 
 # ---------- 工具 ----------
