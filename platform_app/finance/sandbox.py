@@ -19,6 +19,9 @@ def router(store):
 
     @api.post("/risk/evaluate")
     def trial(body: RiskTrial):
+        if not body.source_run_id and not body.account_id.startswith("preset-"):
+            from .research_accounts import trial as live_trial
+            return live_trial(store,body.account_id,body.proposal.model_dump())
         account = store.get("accounts", body.account_id, body.account_version)
         proposal = body.proposal.model_dump()
         if body.source_run_id:

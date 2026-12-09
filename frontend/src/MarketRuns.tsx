@@ -1,3 +1,5 @@
+import {RunDiff} from "./ExperimentReview";
+import {JournalList} from "./ReviewJournal";
 import { useEffect, useState } from "react";
 import { api, type Item } from "./api";
 function useData(path: string, refresh = 0) {
@@ -19,67 +21,10 @@ function useData(path: string, refresh = 0) {
   }, [path, refresh]);
   return { value, error };
 }
-export function Market() {
-  const [rev, setRev] = useState(0);
-  const news = useData("/market/headlines", rev),
-    market = useData("/product/overview", rev);
-  return (
-    <>
-      <section className="panel">
-        <h2>市场指数</h2>
-        <p>
-          {market.value?.market_updated_at}{" "}
-          {market.value?.market_stale && "· 缓存已过期"} {market.error}
-        </p>
-        <div className="market-strip">
-          {(market.value?.indices?.length
-            ? market.value.indices
-            : ["上证指数", "深证成指", "创业板指", "沪深300"].map((name) => ({
-                name,
-              }))
-          ).map((r: Item) => (
-            <article key={r.name}>
-              {r.name}
-              <strong>{r.price ?? "暂无报价"}</strong>
-              <small>{r.change_pct != null ? r.change_pct + "%" : ""}</small>
-            </article>
-          ))}
-        </div>
-      </section>
-      <section className="panel">
-        <div className="section-title">
-          <h2>财联社与新浪财经快讯</h2>
-          <button onClick={() => setRev((n) => n + 1)}>刷新快讯</button>
-        </div>
-        {news.error ||
-          (!news.value
-            ? "正在读取公开快讯…"
-            : !news.value.length
-              ? "暂未取得快讯"
-              : "")}
-        {news.value?.map((r: Item) => (
-          <a
-            className="run-row"
-            key={r.url}
-            href={r.url}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <div>
-              <b>{r.title}</b>
-              <small>
-                {r.source} · {r.time}
-              </small>
-            </div>
-          </a>
-        ))}
-      </section>
-    </>
-  );
-}
 export function Runs() {
   const { value, error } = useData("/runs"),
     [filter, setFilter] = useState("");
+  const [tab,T]=useState("研究任务"),[selected,S]=useState<string[]>([]),[compare,C]=useState<Item>(),[msg,M]=useState("");
   const status: Record<string, string> = {
     succeeded: "已完成",
     queued: "排队中",
@@ -89,7 +34,9 @@ export function Runs() {
     interrupted: "已中断",
   };
   return (
-    <section className="panel">
+    <><div className="toolbar">{["研究任务","交易复盘日记"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>T(t)}>{t}</button>)}</div>{tab==="交易复盘日记"?<JournalList/>:<><section className="panel">
+      {selected.length>=2&&<button onClick={async()=>{try{C(await api("/finance/runs/compare",{run_ids:selected}));requestAnimationFrame(()=>document.getElementById("run-diff")?.scrollIntoView())}catch(e){M((e as Error).message)}}}>并排对比已选任务（{selected.length}）</button>}{msg&&<p>{msg}</p>}
+
       <label>
         搜索任务
         <input
@@ -104,9 +51,9 @@ export function Runs() {
           (r.title + r.id + (status[r.status] || r.status)).includes(filter),
         )
         .map((r: Item) => {
-          const research = r.tool_id === "research.announcement";
+          const research = ["research.announcement","research.live"].includes(r.tool_id);
           return (
-            <a
+            <div key={r.id} className="compare-row">{research&&r.status==="succeeded"&&<input type="checkbox" aria-label={"选择 "+r.title+" "+r.id} checked={selected.includes(r.id)} disabled={selected.length>=3&&!selected.includes(r.id)} onChange={e=>{C(undefined);S(e.target.checked?[...selected,r.id]:selected.filter(s=>s!==r.id))}}/>}<a
               className="run-row"
               key={r.id}
               href={
@@ -122,15 +69,15 @@ export function Runs() {
                   {r.id.slice(0, 8)}
                 </small>
               </div>
-              {research && r.status === "succeeded" && (
+              {r.tool_id==="research.announcement" && r.status === "succeeded" && (
                 <span className="pill">
                   {r.input?.source_run_id ? "冻结复算完成" : "可独立复算"}
                 </span>
               )}
               <span>{status[r.status] || r.status}</span>
-            </a>
+            </a></div>
           );
         })}
-    </section>
+    </section>{compare&&<RunDiff items={compare.items} differences={compare.differences}/>}</>}</>
   );
 }

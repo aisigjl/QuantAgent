@@ -31,7 +31,12 @@ def create_app(db_path=None, classic=False):
         from .recovery import worker_lock, mark_interrupted
         with worker_lock(store, owner='api'):
             mark_interrupted(store, executor='api')
-            yield
+            task=asyncio.create_task(scheduler.watch(store))
+            try:
+                yield
+            finally:
+                task.cancel()
+                await asyncio.gather(task,return_exceptions=True)
 
     app = FastAPI(title='TradeAI 本地 Agent 平台', version='0.1.0', lifespan=lifespan)
     app.state.store = store
@@ -86,15 +91,38 @@ def create_app(db_path=None, classic=False):
 
     @app.get('/api/v1/connections')
     def connections():
-        return store.list('connections')
+        tails={r['id']:r['suffix'] for r in store.list('credential_status')}
+        return [{**c,'credential_suffix':tails.get(c.get('credential_ref'))} for c in store.list('connections')]
+
+    @app.get('/api/v1/connections/default')
+    def default_connection():
+        from .model import default_model
+        c=default_model(store)
+        return {"active_model_connection_id":c["id"] if c else None}
+
+    @app.post('/api/v1/connections/{ident}/default')
+    def choose_connection(ident:str):
+        c=store.get("connections",ident)
+        if c["kind"]!="model" or not c.get("model"):
+            raise ValueError("请先选择模型名称")
+        return store.save("settings",{"active_model_connection_id":ident},"model")
 
     @app.post('/api/v1/connections')
     def connection(body: dict):
         value = {k: body[k] for k in ('name', 'kind', 'base_url', 'credential_ref', 'model', 'timeout', 'auth_type', 'auth_name', 'pricing', 'vision') if k in body}
+        if body.get('id') and not value.get('credential_ref') and not body.get('clear_credential'):
+            try:
+                prior=store.get('connections',body['id'])
+                if prior.get('base_url')==value.get('base_url'):
+                    value['credential_ref']=prior.get('credential_ref','')
+            except KeyError:
+                pass
+        if value.get('auth_type')=='none' or body.get('clear_credential'):
+            value['credential_ref']=''
         value['base_url'] = validate_url(value.get('base_url', ''))
         if value.get('kind') not in ('model', 'http', 'mcp'):
             raise ValueError('不支持的连接类型')
-        if value.get('auth_type', 'bearer') not in ('bearer', 'header', 'query'):
+        if value.get('auth_type', 'bearer') not in ('bearer', 'header', 'query', 'none'):
             raise ValueError('不支持的认证方式')
         if value.get('auth_type') == 'query' and value['kind'] != 'http':
             raise ValueError('查询参数认证仅支持 HTTP 连接；模型/MCP 请使用请求头认证')
@@ -124,6 +152,7 @@ def create_app(db_path=None, classic=False):
     def credential(ref: str, body: SecretInput):
         try:
             set_secret(ref, body.value)
+            store.save("credential_status",{"suffix":body.value[-4:] if len(body.value)>4 else ""},ref)
         except ValueError:
             raise
         except Exception:
@@ -226,6 +255,15 @@ def create_app(db_path=None, classic=False):
     app.include_router(workshop.router(store))
     from .finance import personal, simulations
     app.include_router(personal.router(store))
+    from .finance import market, live_events
+    app.include_router(market.router(store))
+    app.include_router(live_events.router(store))
+    from .finance import stock_decision
+    app.include_router(stock_decision.router(store))
+    from .finance import scheduler,journals,workspace_backup,robustness,fundamentals
+    fundamentals.init(store)
+    for module in (scheduler,journals,workspace_backup,robustness):
+        app.include_router(module.router(store))
     app.include_router(simulations.router(store))
 
     @app.exception_handler(factor_dsl.FormulaError)

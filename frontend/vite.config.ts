@@ -4,6 +4,11 @@ export default defineConfig({
   server: { proxy: { "/api": "http://127.0.0.1:8000" } },
   build: {
     rollupOptions: {
+      // The React Flow entry declares a Next.js client boundary. Studio is a client-only SPA.
+      onwarn(warning, warn) {
+        if (warning.code === "MODULE_LEVEL_DIRECTIVE" && warning.id?.includes("/@xyflow/react/") && warning.message.includes("use client")) return;
+        warn(warning);
+      },
       output: {
         manualChunks(id) {
           if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id))

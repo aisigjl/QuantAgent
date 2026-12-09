@@ -26,4 +26,4 @@
 - 已启动的本地服务需要重启，再刷新浏览器加载新版导航。安装、构建和启动步骤见 [README](../README.md)。
 - 本轮前端生产构建通过。将 `127.0.0.1` 和 `localhost` 加入代理例外后，130 项测试和 6 项子测试全部通过。
 - 场景操作与复核步骤见 [功能验收测试案例](TEST_CASES.md)。离线案例可用 `scripts/smoke_acceptance.py` 验证。
-- 改版前期的浏览器验收、公开报价样本及模型试跑记录见 [网页改版验收](validation/product/ACCEPTANCE.md) 和 [公开报价样本](validation/source-probe-2026-11-26.json)。
+- 改版前期的公开报价样本见 [公开报价样本](validation/source-probe-2026-11-26.json)。

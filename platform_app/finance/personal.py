@@ -163,11 +163,22 @@ def health(store):
         a["cost"] += p["shares"] * p["avg_cost"]
     for w in state["items"]:
         assets.setdefault(w["symbol"], dict(name=w["name"], shares=0, cost=0))
+    from .market_providers import LocalCacheFallbackProvider
+    cache = LocalCacheFallbackProvider(store)
+    live_prices = {}
+    for symbol in assets:
+        raw = cache.bars(symbol, "raw")
+        if raw and (symbol not in latest or raw[-1]["date"] >= latest[symbol][2]):
+            bars = cache.bars(symbol) or raw
+            latest[symbol] = (None, {"markets": {symbol: {"bars": bars}}, "actions": []}, bars[-1]["date"], {"values": {}, "paths": []})
+            live_prices[symbol] = raw[-1]
+            day = max(day, raw[-1]["date"])
     known = {
         s: latest[s][1]["markets"][s]["bars"][-1]["close"]
         for s in assets
         if s in latest
     }
+    known.update({s: b["close"] for s,b in live_prices.items()})
     value = sum(a["shares"] * known.get(s, 0) for s, a in assets.items())
     total = profile["total_cash"] + value
     complete_value = all(s in known or not a["shares"] for s, a in assets.items())
@@ -213,7 +224,12 @@ def health(store):
             factors = {k: tech[k] for k in ("tech.return_20d", "tech.volatility_20d")}
             impact = graph["values"].get(symbol, {}).get("news.event_impact")
             factors["news.event_impact"] = impact
-            evidence.append(f"{quote_day} 冻结收盘价 {price:.2f} 元")
+            if symbol in live_prices:
+                evidence.append(f"{live_prices[symbol]['date']} 同步收盘价 {price:.2f} 元")
+                if q:
+                    evidence.append(f"持仓浮动盈亏 {q*price-a['cost']:+,.2f} 元")
+            else:
+                evidence.append(f"{quote_day} 冻结收盘价 {price:.2f} 元")
             for path in graph["paths"]:
                 if path["ticker"] == symbol:
                     for edge in path["edges"]:

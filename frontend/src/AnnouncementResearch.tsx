@@ -1,3 +1,4 @@
+import {Robustness} from "./ExperimentReview";
 import {incoming} from "./handoff";
 import {ResearchSkills} from "./ResearchSkills";
 import React, { useEffect, useRef, useState } from "react";
@@ -127,9 +128,11 @@ function StrategyComparison({
 }
 export function AnnouncementResearch() {
   const training=new URLSearchParams(location.search).get("playbook")==="announcement";
+  const [activeSource,setSource]=useState<Item>();
+  const [liveReport,setLiveReport]=useState<Item>();
   const [skillIds,setSkills]=useState<string[]>();
   const [workshop,setWorkshop]=useState(incoming);
-  const [dataset, setDataset] = useState(workshop?.dataset||""),
+  const [dataset, setDataset] = useState(workshop?.dataset||new URLSearchParams(location.search).get("dataset_id")||""),
     [ticker, setTicker] = useState("000001"),
     [stop, setStop] = useState(8),
     [universe, setUniverse] = useState<string[]>([]);
@@ -164,7 +167,7 @@ export function AnnouncementResearch() {
   useEffect(() => {
     let active = true;
     if (run) return;
-    setSample(undefined);
+
     api(
       "/finance/quant/sample" +
         (dataset ? "?dataset_id=" + encodeURIComponent(dataset) : ""),
@@ -173,6 +176,7 @@ export function AnnouncementResearch() {
         if (active) {
           setSample(s);
           setUniverse(s.universe);
+          if(!new URLSearchParams(location.search).has("event"))setSource({type:s.windows&&Object.keys(s.windows).length?"frozen_bundle":"pool",pool_id:dataset,title:s.event.title,symbols:s.universe});
           const wanted=new URLSearchParams(location.search).get("ticker");
           setTicker(wanted || s.event.origin);
           if(wanted&&!s.universe.includes(wanted))setError("当前数据包未覆盖 "+wanted+"，请导入覆盖该标的的数据包。");
@@ -180,7 +184,7 @@ export function AnnouncementResearch() {
         }
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if(active){setError(dataset?"所选数据集不可用，已回到默认示例。 "+e.message:e.message);if(dataset){setDataset("");setWorkshop(null);setSource(undefined)}}
       });
     return () => {
       active = false;
@@ -191,7 +195,7 @@ export function AnnouncementResearch() {
       .then((a) => {
         setAccounts(a);
         const preferred =
-          a.find((r: Item) => r.id === "preset-balanced") || a[0];
+          a.find((r: Item) => r.id === "real_synced") || a[0];
         if (preferred)
           setAccount((current) => current || accountKey(preferred));
       })
@@ -207,6 +211,7 @@ export function AnnouncementResearch() {
         const r = await api("/runs/" + run);
         if (!active) return;
         if (r.status === "succeeded") {
+          if(r.tool_id==="research.live"){setLiveReport(r.input.report);setBusy(false);return}
           const result = await api("/finance/quant/runs/" + run);
           if (active) {
             const { bundle, settings, account: frozen } = result.study;
@@ -312,7 +317,8 @@ export function AnnouncementResearch() {
       }
     }
   }
-  function launch() {
+  function launch(override?:Item) {
+    const src=override||activeSource;
     const selected = accountOptions.find((a) => accountKey(a) === account);
     if (!selected) {
       setError("请选择研究账户及版本");
@@ -328,8 +334,9 @@ export function AnnouncementResearch() {
       weights,
       limits: report?.study.settings.limits,
       factor,
-      dataset_id: dataset || null,
-      tickers: universe,
+      dataset_id: src?.ingest_id?null:dataset || null,
+      source_type:src?.type||"frozen_bundle",event_ingest_id:src?.ingest_id,pool_id:src?.type==="pool"?dataset:null,
+      tickers:[...(src?.ingest_id?src.symbols:universe)].sort(),
       account_id: selected.id,
       account_version: selected.version,
       top_n: count,
@@ -399,7 +406,8 @@ export function AnnouncementResearch() {
   );
   return (
     <section className="panel quant-research">
-      {run && (
+      {liveReport&&<article><small>动态研究结果 · 截至 {liveReport.as_of_time}</small><h2>{liveReport.active_research_source.title}</h2><Robustness run={run}/><p>{liveReport.event_summary}</p><p>{liveReport.account_name} · {liveReport.trade_days} 个共同交易日 · {liveReport.valid_dates} 个有效截面日</p>{liveReport.rows.map((r:Item)=><p key={r.symbol}>{r.name} {r.symbol}　因子值 {r.factor_value?.toFixed(4)??"预热不足"}</p>)}{liveReport.evidence_items.map((n:Item)=><p key={n.url}><a href={n.url}>{n.title}</a> · {n.source}</p>)}<a href="/studio/research">新建研究</a></article>}
+      {run && !liveReport && (
         <div className="section-title">
           <h2>{event?.title || "公告量化研究"}</h2>
           {report && (
@@ -409,7 +417,7 @@ export function AnnouncementResearch() {
       )}
       {error && (
         <div role="alert">
-          {error}{" "}
+          {error} <button onClick={()=>setError("")}>关闭提示</button>{" "}
           {(interrupted || readFailed.current) && (
             <button
               onClick={() => {
@@ -438,13 +446,19 @@ export function AnnouncementResearch() {
           )}
         </div>
       )}
-      {!event && !error && (
+      {!event && !error && !liveReport && (
         <p role="status">{run ? progress : "正在加载研究数据…"}</p>
       )}
-      {event && !run && (
+      {!run && (
         <>
           {workshop&&<p className="notice">已带入因子 · {workshop.label} <button onClick={()=>setWorkshop(null)}>移除</button></p>}
           {training&&<p className="notice">已选平安银行年报、20 日动量与新闻过滤对照。运行后切换 3 月 14 日和 15 日，核对公告何时可用于收盘信号。</p>}
+          <ResearchDatasets
+            bind={setSource} launch={async s=>{await launch(s)}} fail={setError} clear={()=>setSource(undefined)} own={own}
+            setOwn={setOwn}
+            value={dataset}
+            onChange={selectDataset}
+          />
           <StrategyInput
             onConfirm={({
               spec,
@@ -539,12 +553,7 @@ export function AnnouncementResearch() {
               />
             </label>
           </div>
-          <ResearchDatasets
-            own={own}
-            setOwn={setOwn}
-            value={dataset}
-            onChange={selectDataset}
-          />
+
           <details>
             <summary>自定义证券池 / 研究账户</summary>
             <div className="toolbar">
@@ -598,19 +607,20 @@ export function AnnouncementResearch() {
             </div>
           </details>
           <ResearchSkills selected={skillIds} change={setSkills}/>
-          {universe.length < 3 && <p>请至少选择三只证券做横截面对照。</p>}
+          {!activeSource?.ingest_id && activeSource?.type!=="pool" && universe.length < 3 && <p>请至少选择三只证券做横截面对照。</p>}
+          <div className="notice">当前研究对象：{activeSource?.title||event?.title||"请选择数据源"}（{activeSource?.ingest_id?activeSource.symbols.length:universe.length} 只标的） <button onClick={()=>{setSource(undefined);setWorkshop(null);selectDataset("");document.querySelector(".datasets")?.scrollIntoView()}}>切换 / 清除</button></div>
           <button
             disabled={
               busy ||
               (own && !dataset) ||
-              !universe.includes(ticker) || !account ||
+              (!activeSource?.ingest_id && !universe.includes(ticker)) || !account ||
               !sample ||
-              universe.length < 3 ||
-              count > universe.length
+              (!activeSource?.ingest_id && activeSource?.type!=="pool" && universe.length < 3) ||
+              (!activeSource?.ingest_id && activeSource?.type!=="pool" && count > universe.length)
             }
-            onClick={launch}
+            onClick={()=>launch()}
           >
-            {busy ? "正在计算…" : "开始公告研究"}
+            {busy ? "正在同步行情并创建研究…" : activeSource?.ingest_id||activeSource?.type==="pool"?"开始研究":"开始公告研究"}
           </button>
         </>
       )}
@@ -734,6 +744,7 @@ export function AnnouncementResearch() {
                 <p>这个测试区间已在本工作区查看过，调整后的对照属于复盘。</p>
               )}
               <StrategyChart results={stages["strategy.backtest"]} />
+              <Robustness run={run}/>
               <StrategyComparison
                 results={stages["strategy.backtest"]}
                 graph={stages["graph.trace_event"]}

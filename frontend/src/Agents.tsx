@@ -11,13 +11,13 @@ export function Agents(){
  useEffect(()=>{refresh().catch(e=>setMessage(String(e)))},[]);
  async function act(fn:()=>Promise<void>){setBusy(true);setMessage('');try{await fn()}catch(e){setMessage(String(e))}finally{setBusy(false)}}
  function toggle(field:string,id:string){setDraft({...draft,[field]:draft[field].includes(id)?draft[field].filter((x:string)=>x!==id):[...draft[field],id]})}
- function usePreset(preset:Item){setDraft({...blank,name:preset.name,instructions:preset.instructions,connection_id:connections[0]?.id??''});setMessage(connections.length?'已载入模板并选择第一个模型连接。核对工具权限后保存。':'已载入模板，请先在设置中配置模型连接再保存。')}
+ function usePreset(preset:Item){setDraft({...blank,name:preset.name,instructions:preset.instructions,connection_id:'default'});setMessage(connections.length?'已载入模板并选择默认模型连接。核对工具权限后保存。':'已载入模板，请先在设置中配置模型连接再保存。')}
  return <><div className="toolbar"><button onClick={()=>{setDraft({...blank});setMessage('')}}>新建 Agent</button><span>运行会固定当前角色、Skill、工具及连接版本。</span></div>
  {message&&<p role="status">{message}</p>}
  {agents.length===0&&<section className="researcher-presets"><div className="section-title"><div><p className="eyebrow">DEFAULT RESEARCHERS</p><h2>从默认研究员开始</h2></div><span>模板不会自动获得工具权限</span></div><p>选择一个职责模板，设置名称并确认工具后保存。研究员运行时会固定当前版本。</p><div className="preset-grid">{researcherPresets.map(p=><article key={p.name}><h3>{p.name}</h3><p>{p.instructions}</p><button disabled={!connections.length} onClick={()=>usePreset(p)}>{connections.length?'载入模板':'先配置模型连接'}</button></article>)}</div></section>}
  <div className="form-grid"><section className="panel"><h2>{draft.id?'编辑研究员':'创建研究员'}</h2>
  <label>名称<input value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
- <label>模型连接<select value={draft.connection_id} onChange={e=>setDraft({...draft,connection_id:e.target.value})}><option value="">请选择模型连接</option>{connections.map(c=><option key={c.id} value={c.id}>{c.name} · {c.model}</option>)}</select></label>
+ <label>模型连接<select value={draft.connection_id} onChange={e=>setDraft({...draft,connection_id:e.target.value})}><option value="">请选择模型连接</option><option value="default">使用当前生效默认模型</option>{connections.map(c=><option key={c.id} value={c.id}>{c.name} · {c.model}</option>)}</select></label>
  <label>角色与分析要求<textarea value={draft.instructions} onChange={e=>setDraft({...draft,instructions:e.target.value})}/></label>
  <fieldset><legend>允许使用的工具</legend>{tools.map(t=><label className="check-option" key={t.id}><input type="checkbox" disabled={!t.enabled} checked={draft.tool_ids.includes(t.id)} onChange={()=>toggle('tool_ids',t.id)}/>{t.name}{!t.enabled?'（未启用）':''}</label>)}</fieldset>
  <fieldset><legend>参考 Skill</legend>{skills.length===0?<p>可先在能力中心导入并启用 Skill。</p>:skills.map(s=><label className="check-option" key={s.id}><input type="checkbox" disabled={s.status!=='enabled'} checked={draft.skill_ids.includes(s.id)} onChange={()=>toggle('skill_ids',s.id)}/>{s.name}{s.status!=='enabled'?'（未启用）':''}</label>)}<p>Skill 所需工具必须在上方单独勾选授权。</p></fieldset>

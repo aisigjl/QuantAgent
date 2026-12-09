@@ -123,8 +123,8 @@ def execute(store, run, node_id, tool_id, arguments, reserve=None):
 def test_model(connection):
     import httpx
     from .security import get_secret, use_environment_proxy
-    key = get_secret(connection.get('credential_ref'))
-    headers = {'Authorization': f'Bearer {key}'} if key else {}
+    from .capabilities import auth_headers
+    headers, _ = auth_headers(connection)
     try:
         response = httpx.get(connection['base_url'] + '/models', headers=headers, trust_env=use_environment_proxy(connection['base_url']), timeout=connection.get('timeout', 30))
         response.raise_for_status()

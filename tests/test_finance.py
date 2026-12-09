@@ -17,13 +17,13 @@ def test_default_research_accounts_are_seeded_once(tmp_path):
     path=tmp_path/'db'
     with TestClient(create_app(path)) as client:
         accounts=client.get('/api/v1/finance/accounts').json()
-        assert [item['account']['name'] for item in accounts]==['进取研究账户（示例）','平衡研究账户（示例）','稳健研究账户（示例）']
+        assert [item['account']['name'] for item in accounts]==['我的真实账户（同步资产与自选）','进取研究账户（示例）','平衡研究账户（示例）','稳健研究账户（示例）']
         policies={item['account']['name']:item['account']['policy'] for item in accounts}
         assert policies['稳健研究账户（示例）']['max_position_pct']==15
         assert policies['平衡研究账户（示例）']['risk_per_trade_pct']==1
         assert policies['进取研究账户（示例）']['max_exposure_pct']==90
     with TestClient(create_app(path)) as client:
-        assert len(client.get('/api/v1/finance/accounts').json())==3
+        assert len(client.get('/api/v1/finance/accounts').json())==4
 
 
 def quote(ticker='600000', price=10):

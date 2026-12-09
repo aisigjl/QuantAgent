@@ -1,3 +1,4 @@
+from . import fundamentals
 import json
 import re
 from math import prod, isfinite
@@ -32,7 +33,28 @@ DESCRIPTIONS = {
 }
 
 
-def bundle_for(store, dataset_id):
+def bundle_for(store, dataset_id, industry=None, *, adjust="hfq"):
+    from .market import POOLS, pool_symbols
+    from .market_providers import LocalCacheFallbackProvider
+    if dataset_id == "builtin_pingan_frozen":
+        return load_sample()
+    if dataset_id in POOLS:
+        markets = {}
+        cache = LocalCacheFallbackProvider(store)
+        symbols=selected_symbols(store,dataset_id,industry)
+        for symbol in symbols:
+            bars = cache.bars(symbol, adjust)
+            if bars:
+                markets[symbol] = {"bars": bars}
+        if not markets:
+            raise ValueError("此证券池暂无日线，请先同步行情")
+        days = sorted(set.intersection(*({b["date"] for b in m["bars"]} for m in markets.values())))
+        if not days:
+            raise ValueError("证券间缺少共同交易日期")
+        common = set(days)
+        for m in markets.values():
+            m["bars"] = [b for b in m["bars"] if b["date"] in common]
+        return dict(markets=markets,calendar=days,actions=[],edges=[],event=None)
     return (
         store.get("quant_datasets", dataset_id)["bundle"]
         if dataset_id
@@ -77,10 +99,22 @@ def builtin():
                 tags=[category[1], "日频"],
             )
         )
+    for key,(name,expr,desc) in fundamentals.PRESETS.items():
+        result.append(dict(factor_id=key,name=name,source="builtin",category="fundamental",category_label="基本面",params_schema={},default_weight=1,
+                           direction_hint="高分优先",tags=["基本面","披露日对齐"],plain_description=desc,dsl_expression=expr))
     return result
 
 
+def selected_symbols(store,pool,industry):
+    from .market import pool_symbols
+    symbols=pool_symbols(store,pool)
+    if not industry:return symbols[:30]
+    with store.db() as db:
+        return [s for s in symbols if db.execute("SELECT 1 FROM security_master WHERE symbol=? AND industry=?",(s,industry)).fetchone()][:30]
+
+
 class Selection(StrictModel):
+    industry: str | None=None
     factor_id: str | None = None
     dsl_expression: str | None = None
     composite_factors: dict[str, float] = Field(default_factory=dict, max_length=8)
@@ -109,6 +143,8 @@ def resolve(store, sel):
         expr = None
         if key == "draft":
             expr = sel.dsl_expression
+        elif key in fundamentals.PRESETS:
+            expr=fundamentals.PRESETS[key][1]
         elif key == REV:
             expr = "-ts_return(close,5)"
         elif key not in registry:
@@ -135,14 +171,14 @@ def scores(data, parts, half_life=5):
             "values"
         ]
         for d in days
-    }
+    } if data["event"] else {d: {} for d in days}
     panels = {}
     fields = {}
     for col in dsl.FIELDS:
         fields[col] = pd.DataFrame(
             {
                 t: (
-                    [graph[d].get(t, {}).get("news.event_impact") for d in days]
+                    [graph[d].get(t, {}).get("news.event_impact", 0.0 if not data.get("event") else None) for d in days]
                     if col == "news_impact"
                     else [
                         b.get(
@@ -162,7 +198,7 @@ def scores(data, parts, half_life=5):
             panel = dsl.calculate(part["expression"], fields)
         elif key.startswith("news."):
             panel = pd.DataFrame(
-                {t: [graph[d].get(t, {}).get(key) for d in days] for t in markets},
+                {t: [graph[d].get(t, {}).get(key, 0.0 if not data.get("event") and key == "news.event_impact" else None) for d in days] for t in markets},
                 index=days,
             )
         else:
@@ -204,6 +240,8 @@ def draft_rules(prompt):
         m = re.search(r"(\d+)\s*(?:个交易|交易|天|日)*(?:的)?" + pattern, prompt)
         return int(m[1]) if m else default
 
+    for pattern,term,label in [("股息|红利","cs_rank(dividend_yield)","股息率排名"),("低估值|低市盈率","-cs_rank(pe_ttm)","低市盈率优先"),("低市净率","-cs_rank(pb)","低市净率优先"),("ROE|净资产收益","cs_rank(roe)","净资产收益率排名"),("营收增长|营收同比","cs_rank(revenue_yoy)","营收增长排名")]:
+        if re.search(pattern,prompt,re.I):terms.append(term);steps.append(label)
     if re.search("动量|涨幅|反转|回调", prompt):
         n = window("(?:动量|涨幅|缩量|反转)", 5 if "反转" in prompt else 20)
         terms.append(
@@ -268,14 +306,11 @@ def router(store):
     @api.post("/draft")
     def draft(body: dict):
         prompt = str(body.get("prompt", "")).strip()[:1000]
-        models = [
-            c
-            for c in store.list("connections")
-            if c.get("kind") == "model" and c.get("model")
-        ]
-        if body.get("use_model") and models:
+        from ..model import default_model
+        model=default_model(store)
+        if body.get("use_model") and model:
             msg, _ = complete(
-                models[0],
+                model,
                 [
                     {
                         "role": "system",
@@ -353,8 +388,15 @@ def router(store):
 
     @api.post("/checkup")
     def checkup(sel: Selection):
-        data = bundle_for(store, sel.dataset_id)
+        from .market import POOLS
+        dynamic=sel.dataset_id in POOLS and sel.dataset_id!="builtin_pingan_frozen"
+        try:
+            data = bundle_for(store, sel.dataset_id,sel.industry)
+        except ValueError:
+            if dynamic:return dict(needs_sync=True,periods=[],symbols=selected_symbols(store,sel.dataset_id,sel.industry))
+            raise
         days = data["calendar"]
+        fundamentals.align(store,data)
         panel = scores(data, resolve(store, sel))
         reports = []
         for h in sel.horizons:
@@ -385,7 +427,7 @@ def router(store):
             ]
             reports.append(
                 dict(
-                    horizon=h,
+                    horizon=h,security_count=len(data["markets"]),pit_rule="available_date <= t",
                     rating=(
                         "weak_or_insufficient"
                         if small or ic <= 0
@@ -410,6 +452,10 @@ def router(store):
                     quantile_returns=groups,
                 )
             )
-        return {**reports[0], "periods": reports}
+        for report in reports:
+            top,bottom=report["quantile_returns"]
+            spread=top["avg_return"]-bottom["avg_return"] if top["avg_return"] is not None and bottom["avg_return"] is not None else None
+            report["plain_language"]=(f"过去 {report['metrics']['valid_dates']} 个有效截面日，每 {report['horizon']} 日高分组平均比低分组{'多赚' if spread>=0 else '少赚'} {abs(spread):.2%}。" if spread is not None else "暂无有效分组收益。")+f"本次覆盖 {len(data['markets'])} 只证券。"+("样本较少，建议扩充到15只以上再验证。" if len(data["markets"])<15 else "")
+        return {**reports[0],"periods":reports,"needs_sync":dynamic and not any(r["metrics"]["valid_dates"] for r in reports),"symbols":selected_symbols(store,sel.dataset_id,sel.industry) if dynamic else []}
 
     return api

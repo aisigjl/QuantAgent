@@ -6,7 +6,7 @@ import math
 import numpy as np
 import pandas as pd
 
-FIELDS = set("open close high low volume amount news_impact".split())
+FIELDS = set("open close high low volume amount news_impact pe_ttm pb dividend_yield roe revenue_yoy".split())
 WINDOW = {"ts_mean": "mean", "ts_std": "std", "ts_min": "min", "ts_max": "max"}
 ARITY = {
     **dict.fromkeys((*WINDOW, "ts_return", "delay", "ts_ratio"), 2),

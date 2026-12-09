@@ -85,7 +85,7 @@ API：`GET/POST /api/v1/agents` 管理版本；`POST /api/v1/agents/{id}/runs` �
 
 技术分析通过 `finance.technical` 适配已有 `skills.indicators` 与 `skills.analyzer` 模块，只接受经校验的真实历史快照，至少 60 条日线。不足长窗口的均线返回空值，不用零值冒充有效指标。金融应用可直接发起历史技术分析。
 
-M4/M5 页面交互已于 2026-11-26 在 Firefox 完成验收。按用户最新要求，原 Gradio 界面继续作为默认维护入口，新能力整合为平台扩展。具体操作证据见 `BROWSER_ACCEPTANCE.md`。
+M4/M5 页面交互已于 2026-11-26 在 Firefox 完成验收。按用户最新要求，原 Gradio 界面继续作为默认维护入口，新能力整合为平台扩展。
 
 ## 主线核查补齐
 

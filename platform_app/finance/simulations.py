@@ -15,6 +15,7 @@ from .portfolio import (
     risk_decision,
 )
 from .rules import StrictModel, RiskPolicy
+from .fundamentals import align
 from .news_factors import trace_event
 from .quant import load_sample, stage_result
 
@@ -40,6 +41,8 @@ class Scenario(StrictModel):
 
 
 def graphs(data):
+    if not data.get("event"):
+        return {day: {"values": {}} for day in data["calendar"]}
     return {
         d: trace_event(data["event"], data["edges"], d + "T15:00:00+08:00")
         for d in data["calendar"]
@@ -83,12 +86,26 @@ class PaperService:
             }
             limits = PortfolioLimits.model_validate(study["settings"]["limits"])
         else:
-            data = bundle_for(self.store, body.dataset_id)
+            selection = body.selection or Selection(factor_id="tech.return_20d")
+            data = bundle_for(self.store, body.dataset_id or selection.dataset_id, selection.industry, adjust="raw")
+            align(self.store, data)
             graph = graphs(data)
-            parts = resolve(
-                self.store, body.selection or Selection(factor_id="tech.return_20d")
-            )
+            parts = resolve(self.store, selection)
             panel = scores(data, parts)
+            if "windows" not in data:
+                days = data["calendar"]
+                start = next((day for prior, day in zip(days, days[1:])
+                              if body.mode == "equal" or any(value is not None for value in panel[prior].values())), None)
+                if start is None:
+                    raise ValueError("股票池缺少可用于下一交易日结算的因子信号，请补充历史数据")
+                data["windows"] = {"test": [start, days[-1]]}
+                with self.store.db() as db:
+                    metadata = {r["symbol"]: r for r in db.execute("SELECT symbol,name,industry FROM security_master")}
+                for symbol, market in data["markets"].items():
+                    security = metadata.get(symbol)
+                    market.update(name=security["name"] if security else symbol,
+                                  sector=(security["industry"] if security else None) or "未分类",
+                                  source=market["bars"][-1]["source"])
             spec = StrategySpec(
                 mode=body.mode,
                 count=body.count,
@@ -184,7 +201,7 @@ class PaperService:
             result = backtest(
                 data,
                 cfg["panel"],
-                cfg["graph"],
+                cfg.get("graph") or graphs(data),
                 StrategySpec.model_validate(cfg["spec"]),
                 [start, day],
                 p["initial_cash"],

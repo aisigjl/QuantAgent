@@ -1,3 +1,6 @@
+import {JournalEntry} from "./ReviewJournal";
+import {StockDecision} from "./StockDecision";
+import { SecurityPicker } from "./MarketDesk";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, safeFetchJson } from "./api";
 import type { Item } from "./api";
@@ -70,11 +73,11 @@ function Importer({
   return (
     <dialog ref={dlg} className="audit" onClose={close}>
       <div className="section-title">
-        <h2>持仓导入</h2>
+        <h2>{row?.quick?"记录持仓":"持仓导入"}</h2>
         <button onClick={() => dlg.current?.close()}>关闭</button>
       </div>
       <div className="toolbar">
-        {["手动录入", "CSV 批量导入", "券商截图识别（Beta）"].map((t) => (
+        {!row?.quick && ["手动录入", "CSV 批量导入", "券商截图识别（Beta）"].map((t) => (
           <button
             key={t}
             aria-pressed={tab === t}
@@ -108,6 +111,7 @@ function Importer({
             <label key={k}>
               {labels[j]}
               <input
+                readOnly={row?.quick && j < 2}
                 value={r[k] ?? ""}
                 onChange={(e) =>
                   R(
@@ -140,7 +144,7 @@ function Importer({
           })
         }
       >
-        确认导入
+        {row?.quick?"保存持仓":"确认导入"}
       </button>
     </dialog>
   );
@@ -186,19 +190,8 @@ export function PersonalAssets() {
   function links(t: string) {
     return (
       <>
-        <a href={"/studio/research?ticker=" + t}>研究该股</a>　
-        <button
-          onClick={() =>
-            action(async () => {
-              const a = await api(root + "/account", {});
-              location.assign(
-                "/studio/sandbox?ticker=" + t + "&account_id=" + a.id,
-              );
-            })
-          }
-        >
-          风控试算
-        </button>
+        <JournalEntry symbol={t} name={[...(state?.positions||[]),...(state?.items||[])].find(r=>r.symbol===t)?.name}/><StockDecision symbol={t}/> <a href={"/studio/research?ticker=" + t}>研究该股</a>　
+        <a href={"/studio/sandbox?ticker="+t+"&account_id=real_synced"}>风控试算</a>
       </>
     );
   }
@@ -218,6 +211,7 @@ export function PersonalAssets() {
         state &&
         health && (
           <>
+            <SecurityPicker group={group} items={state.items} position={I} refresh={refresh}/>
             <section className="panel">
               <div className="section-title">
                 <h2>个人资产总览</h2>
@@ -239,7 +233,7 @@ export function PersonalAssets() {
                   </div>
                 ))}
               </div>
-              <p>行情截至 {health.date} · 本地冻结面板</p>
+              <p>行情截至 {health.date} · 本地行情面板</p>
               <details>
                 <summary>现金与个人风险预算设置</summary>
                 {[
@@ -279,7 +273,7 @@ export function PersonalAssets() {
             <section className="panel">
               <div className="section-title">
                 <h2>持仓明细</h2>
-                <button onClick={() => I(null)}>导入持仓</button>
+                <button onClick={() => I(null)}>更多导入方式 ▾</button>
               </div>
               <div className="table-scroll">
                 <table>

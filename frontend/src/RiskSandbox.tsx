@@ -1,3 +1,4 @@
+import {AccountManager,SecuritySearch} from "./AccountManager";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { Item } from "./api";
@@ -44,7 +45,7 @@ export function RiskSandbox() {
           data = study?.bundle || r,
           selected =
             study?.account || list.find((a:Item)=>a.id===new URLSearchParams(location.search).get("account_id")) ||
-            list.find((a: Item) => a.id === "preset-balanced") ||
+            list.find((a: Item) => a.id === "real_synced") ||
             list[0];
         setAccounts(
           selected && !list.some((a: Item) => key(a) === key(selected))
@@ -56,7 +57,7 @@ export function RiskSandbox() {
         if (selected) setAccount(key(selected));
         const proposal = study?.settings.proposal;
         const requested=new URLSearchParams(location.search).get("ticker");
-        if(requested&&!data.universe.includes(requested)){setError("冻结行情未覆盖所选标的，无法试算");setBundle(undefined)}
+        if(requested&&selected?.account_type==="builtin_demo"&&!data.universe.includes(requested)){setError("冻结行情未覆盖所选标的，无法试算");setBundle(undefined)}
         setTicker(proposal?.ticker || requested || data.event.origin);
         setSide(proposal?.action || "buy");
         setQty(proposal?.quantity ?? 10000);
@@ -69,17 +70,9 @@ export function RiskSandbox() {
   }, [source]);
   const selected = accounts.find((a) => key(a) === account),
     profile = selected?.account;
+  const live=selected?.account_type!=="builtin_demo"&&!source;
+  const [watchlist,W]=useState<Item[]>([]); useEffect(()=>{api("/finance/watchlist").then(v=>W(v.items)).catch(e=>setError(e.message))},[]);
   const positions: Item[] = profile?.positions || [];
-  const prices = positions.map(
-    (p) =>
-      bundle?.closing_prices?.[p.ticker] ??
-      bundle?.markets?.[p.ticker]?.bars?.at(-1)?.close,
-  );
-  const equity =
-    profile && prices.every(Number.isFinite)
-      ? profile.cash +
-        positions.reduce((v, p, i) => v + p.quantity * prices[i], 0)
-      : null;
   async function trial() {
     if (!selected) return;
     setBusy(true);
@@ -136,18 +129,9 @@ export function RiskSandbox() {
                   ))}
                 </select>
               </label>
-              {profile && (
-                <p>
-                  可用现金 {money(profile.cash)} 元 · 总资产{" "}
-                  {equity === null ? "待估值" : money(equity) + " 元"}
-                  <br />
-                  持仓{" "}
-                  {positions
-                    .map((p) => p.ticker + " " + p.quantity + " 股")
-                    .join("、") || "空仓"}
-                </p>
-              )}
-              <label>
+              <AccountManager accounts={accounts} refresh={async()=>{const v=await api("/finance/accounts");setAccounts(v);setAccount(key(v.find((a:Item)=>a.id===selected?.id)||v[0]));setResult(undefined)}}/>
+              {profile&&<article className="impact"><h3>当前账户快照</h3><p>可用现金 {money(profile.cash)} 元 · 总资产 {selected?.equity==null?"待估值":money(selected.equity)} · 单笔止损预算 {selected?.max_single_trade_risk?.toFixed(2)} 元 · 单票上限 {Math.round(selected?.max_single_position_pct*100)}%</p>{selected?.holdings?.length?<div className="table-scroll"><table><thead><tr>{["标的","持仓股数","T+1 可卖","市值","占比"].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>{selected.holdings.map((p:Item)=><tr key={p.ticker}><td>{p.name} {p.ticker}</td><td>{p.quantity}</td><td>{p.sellable}</td><td>{p.market_value==null?"待估值":money(p.market_value)}</td><td>{p.weight==null?"—":(100*p.weight).toFixed(1)+"%"}</td></tr>)}</tbody></table></div>:"当前空仓"}</article>}
+              {live?<SecuritySearch symbol={ticker} change={setTicker} priority={[...positions,...watchlist]}/>:<label>
                 标的
                 <select
                   value={ticker}
@@ -159,7 +143,7 @@ export function RiskSandbox() {
                     </option>
                   ))}
                 </select>
-              </label>
+              </label>}
               <label>
                 方向
                 <select value={side} onChange={(e) => setSide(e.target.value)}>
@@ -213,7 +197,7 @@ export function RiskSandbox() {
               </strong>
               <h3>许可 {d.quantity} 股</h3>
               <p>
-                {result.date} 收盘 · 申请 {d.requested} 股
+                {result.date} 收盘 · {result.source||"冻结行情"} · 申请 {d.requested} 股
               </p>
               {d.reasons.map((r: string) => (
                 <p key={r}>{r}</p>

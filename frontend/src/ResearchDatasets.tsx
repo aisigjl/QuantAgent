@@ -1,3 +1,4 @@
+import { EventResearch } from "./EventResearch";
 import { useEffect, useState } from "react";
 import { api, ApiError, Item } from "./api";
 
@@ -12,15 +13,17 @@ async function encodePdf(file: File): Promise<string> {
 }
 export function ResearchDatasets({
   value,
-  onChange,
+  onChange,bind,launch,fail,clear,
   own,
   setOwn,
 }: {
+  bind:(s:Item)=>void; launch:(s:Item)=>Promise<void>; fail:(s:string)=>void;clear:()=>void;
   value: string;
   own: boolean;
   setOwn: (value: boolean) => void;
   onChange: (id: string) => void;
 }) {
+  const [mode,setMode]=useState(own?"own":new URLSearchParams(location.search).has("playbook")?"builtin":"url");
   const [items, setItems] = useState<Item[]>([]),
     [manifest, setManifest] = useState<File>(),
     [document, setDocument] = useState<File>();
@@ -77,20 +80,10 @@ export function ResearchDatasets({
     >
       <h3>研究数据</h3>
       <div className="toolbar">
-        <button
-          aria-pressed={!own}
-          onClick={() => {
-            setOwn(false);
-            onChange("");
-          }}
-        >
-          内置示例包（平安银行年报）
-        </button>
-        <button aria-pressed={own} onClick={() => setOwn(true)}>
-          导入自有数据包
-        </button>
+        {[["url","粘贴文章链接"],["news","AI 检索新闻事件"],["builtin","内置示例包（平安银行年报）"],["own","导入自有包（JSON+PDF）"]].map(([id,label])=><button key={id} aria-pressed={mode===id} onClick={()=>{clear();setMode(id);setOwn(id==="own");if(id==="builtin")onChange("")}}>{label}</button>)}
       </div>
-      {own && (
+      {(mode==="url"||mode==="news")&&<EventResearch key={mode} mode={mode} bind={bind} launch={launch} fail={fail}/>}
+      {mode==="own" && (
         <>
           <label>
             冻结数据包
@@ -132,7 +125,7 @@ export function ResearchDatasets({
           </button>
         </>
       )}
-      <p>仅支持具有可比前后期营业收入的披露。</p>
+      {(mode==="own"||mode==="builtin")&&<p>仅支持具有可比前后期营业收入的披露。</p>}
       {error && (
         <div role="alert">
           {error}

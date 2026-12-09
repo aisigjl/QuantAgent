@@ -12,3 +12,5 @@ frontend/dist/
 /data/platform.sqlite3*
 .env
 .pytest_cache/
+/artifacts/persona_simulation/
+/docs/validation/paper-portfolios/screenshots/

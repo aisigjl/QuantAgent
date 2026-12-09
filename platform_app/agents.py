@@ -15,7 +15,7 @@ class AgentDefinition(BaseModel):
     id: str | None = None
     name: str = Field(min_length=1, max_length=200)
     instructions: str = Field(default='根据工具结果回答，说明证据和缺失项。', max_length=20000)
-    connection_id: str
+    connection_id: str = "default"
     tool_ids: list[str] = Field(default_factory=list, max_length=50)
     skill_ids: list[str] = Field(default_factory=list, max_length=20)
     max_model_calls: int = Field(default=6, ge=1, le=30)
@@ -30,7 +30,10 @@ class AgentRun(BaseModel):
 
 
 def agent_snapshot(store, agent):
-    connection = store.get('connections', agent['connection_id'])
+    connection = model.default_model(store) if agent["connection_id"]=="default" else store.get("connections",agent["connection_id"])
+    if not connection:
+        raise ValueError("请设置默认模型")
+    agent={**agent,"connection_id":connection["id"]}
     if connection['kind'] != 'model' or not connection.get('model'):
         raise ValueError('请选择已设置模型名称的模型连接')
     frozen = {'tools': {}, 'agents': {agent['id']: agent}, 'skills': {},

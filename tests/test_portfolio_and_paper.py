@@ -115,3 +115,45 @@ def test_vision_returns_only_a_draft(c, monkeypatch):
     ).json()
     assert r["status"] == "preview" and r["rows"][0]["confidence"] == 0.8
     assert c.get("portfolio/positions").json() == []
+
+
+@pytest.mark.parametrize(("pool", "factor"), [
+    ("dividend_low_vol", "fundamental.dividend_low_vol"),
+    ("my_watchlist_and_positions", "fundamental.growth_momentum"),
+])
+def test_dynamic_paper_without_event(c, pool, factor):
+    from datetime import date, timedelta
+    from platform_app.finance.fundamentals import write
+
+    symbols = ["601398", "601288", "601939"]
+    group = c.post("watchlist", json={"name": "验收池"}).json()["id"]
+    days = [date(2025, 2, 10) + timedelta(days=i) for i in range(40)]
+    days = [d.isoformat() for d in days if d.weekday() < 5]
+    store = c.app.state.store
+    for index, symbol in enumerate(symbols):
+        c.post("watchlist", json={"symbol": symbol, "name": symbol, "group_id": group}).raise_for_status()
+        with store.db() as db:
+            write(db, [dict(symbol=symbol, report_date="2024-09-30", available_date=days[20],
+                            pe_ttm=5, pb=1, roe=10, revenue_yoy=8+index, dividend_yield=4-index,
+                            source="fixture")])
+            for i, day in enumerate(days):
+                price = 7 + index + 0.01 * i
+                db.execute("INSERT INTO market_bars_daily VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                           (symbol, day, price, price+.1, price-.1, price, 10000000, None,
+                            None, "raw", "fixture", day))
+
+    response = c.post("paper/portfolios", json={"dataset_id": pool, "mode": "overlay",
+                      "selection": {"factor_id": factor}, "initial_cash": 100000})
+    response.raise_for_status()
+    row = response.json()
+    assert row["next_date"] == days[21]
+    url = "paper/portfolios/" + row["id"] + "/step"
+    for n, day in enumerate(days[21:24], 1):
+        assert row["next_date"] == day
+        row = c.post(url, json={"as_of_date": day}).json()
+        assert len(row["history"]) == n and row["last_run_date"] == day
+        assert row["positions"] and any(o["shares"] > 0 for o in row["orders"])
+        assert all(o["shares"] % 100 == 0 and o["signal_date"] < o["trade_date"] for o in row["orders"])
+        for pos in row["positions"]:
+            assert pos["available_to_sell_shares"] == (0 if n == 1 else pos["shares"])
+        assert c.post(url, json={"as_of_date": day}).json() == row

@@ -27,6 +27,8 @@ export function FactorWorkshop() {
     [draft, D] = useState<Item>(),
     [report, R] = useState<Item>(),
     [period, H] = useState(0),
+    [industry,Industry]=useState(""),[industries,Industries]=useState<string[]>([]),
+    [pools, Pools] = useState<Item[]>([]),
     [datasets, Sets] = useState<Item[]>([]),
     [dataset, S] = useState(""),
     [name, N] = useState("我的因子组合"),
@@ -38,6 +40,8 @@ export function FactorWorkshop() {
     C(await api(root + "/catalog"));
   }
   useEffect(() => {
+    api("/finance/industries").then(Industries).catch(e=>M(e.message));
+    api("/finance/pools").then(Pools).catch(e=>M(e.message));
     refresh().catch((e) => M(e.message));
     api("/finance/quant/datasets")
       .then(Sets)
@@ -71,7 +75,7 @@ export function FactorWorkshop() {
     await act(async () => {
       R(
         await api(root + "/checkup", {
-          ...selection,
+          ...selection,industry:industry||null,
           dataset_id: dataset || null,
         }),
       );
@@ -345,14 +349,15 @@ export function FactorWorkshop() {
           <label>
             检验数据包
             <select value={dataset} onChange={(e) => S(e.target.value)}>
-              <option value="">内置年报冻结包</option>
+              <option value="">内置年报冻结包</option>{pools.filter(p=>p.id!=="builtin_pingan_frozen").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
               {datasets.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.title}
                 </option>
               ))}
-            </select>
+            </select>{pools.some(p=>p.id===dataset)&&<button disabled={busy} onClick={()=>act(async()=>{const p=pools.find(p=>p.id===dataset)!;const r=await api("/finance/market/sync-bars",{symbols:p.symbols});M("已处理 "+r.items.length+" 只证券")})}>同步池内日线</button>}
           </label>
+          {pools.some(p=>p.id===dataset)&&<label>按行业筛选<select value={industry} onChange={e=>{Industry(e.target.value);R(undefined)}}><option value="">全部行业</option>{industries.map(v=><option key={v}>{v}</option>)}</select></label>}
           {Object.entries(basket).map(([id, w]) => (
             <div key={id}>
               <label>
@@ -434,9 +439,10 @@ export function FactorWorkshop() {
           {message}
         </p>
       )}
-      {result && active && (
+      {report?.needs_sync&&active&&<section id="factor-result" className="panel"><h2>当前池内尚未同步足够历史日线</h2><p>{report.symbols.length?"同步行情后可继续体检。":"该行业在此股票池内没有标的，请切换行业。"}</p><button disabled={busy||!report.symbols.length} onClick={()=>act(async()=>{await api("/finance/market/sync-bars",{symbols:report.symbols,lookback_days:180});await check(active.selection,active.label)})}>同步并继续体检</button></section>}
+      {result && !report?.needs_sync && active && (
         <section id="factor-result" className="panel">
-          <h2>{active.label} · 因子体检</h2>
+          <h2>{active.label} · 因子体检</h2><article className="impact"><small>{result.security_count} 只证券 · 披露日校验 available_date ≤ t</small><h3>一句话看懂结果</h3><p>{result.plain_language}</p></article>
           <div className="toolbar">
             {report!.periods.map((v: Item, i: number) => (
               <button key={i} aria-pressed={period === i} onClick={() => H(i)}>

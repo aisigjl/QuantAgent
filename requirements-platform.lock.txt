@@ -101,3 +101,5 @@ webencodings==0.6.1
 websockets==17.4
 xlrd==2.0.2
 yfinance==0.2.66
+
+pypinyin==0.55.0

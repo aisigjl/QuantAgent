@@ -1,8 +1,9 @@
+import {ClosingJobs,WorkspaceBackup} from "./ClosingJobs";
 import { lazy, Suspense, useState, useRef } from "react";
 import { Playbooks } from "./ResearchSkills";
 import "./studio.css";
 const Market = lazy(() =>
-  import("./MarketRuns").then((m) => ({ default: m.Market })),
+  import("./MarketDesk").then((m) => ({ default: m.MarketDesk })),
 );
 const Runs = lazy(() =>
   import("./MarketRuns").then((m) => ({ default: m.Runs })),
@@ -36,7 +37,7 @@ const System = lazy(() =>
 const menu: Record<string, string> = {
   research: "研究工作台",
   sandbox: "策略与风控沙盒",
-  market: "行情与快讯",
+  market: "行情与宏观简报",
   runs: "任务与复盘",
   watchlist: "我的资产与自选",
   factors: "因子工坊",
@@ -119,7 +120,7 @@ export function Studio() {
             <>
               <Connections />
               <DataQuality />
-              <System />
+              <System /><ClosingJobs/><WorkspaceBackup/>
             </>
           ) : ["watchlist", "factors", "integrations"].includes(page) ? (
             page === "factors" ? (

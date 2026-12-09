@@ -27,3 +27,11 @@ def complete(connection, messages, tools=None):
         return message, counters
     except (httpx.HTTPError, KeyError, IndexError, TypeError):
         raise ValueError('模型调用失败或结果不明；不会自动重发') from None
+
+
+def default_model(store):
+    try:
+        selected=store.get("settings","model")["active_model_connection_id"]
+        return store.get("connections",selected)
+    except KeyError:
+        return next((c for c in store.list("connections") if c.get("kind")=="model" and c.get("model")),None)

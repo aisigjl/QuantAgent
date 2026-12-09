@@ -1,3 +1,4 @@
+import {JournalEntry} from "./ReviewJournal";
 import { useEffect, useState } from "react";
 import {
   ResponsiveContainer,
@@ -233,7 +234,7 @@ function Paper() {
   return (
     <>
       <section className="panel">
-        <h2>纸面交易演练场</h2>
+        <h2>纸面交易演练场</h2><JournalEntry/>
         <p>
           {source
             ? "已带入研究任务 " + source.slice(0, 8)
@@ -320,7 +321,7 @@ function Paper() {
             <tbody>
               {item.positions.map((r: Item) => (
                 <tr key={r.symbol}>
-                  <td>{r.name} {r.symbol}</td>
+                  <td>{r.name} {r.symbol} <JournalEntry symbol={r.symbol} name={r.name} price={r.avg_cost}/></td>
                   <td>{r.shares}</td>
                   <td>{r.available_to_sell_shares}</td>
                   <td>{r.avg_cost.toFixed(3)}</td>

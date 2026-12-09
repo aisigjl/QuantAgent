@@ -23,3 +23,6 @@ ta>=0.10,<1
 
 pillow>=10,<14
 python-multipart>=0.0.20,<1
+
+pypinyin==0.55.0
+beautifulsoup4>=4.12,<5

@@ -260,14 +260,31 @@ def make_workflow(store, body):
 def router(store):
     api = APIRouter(prefix='/api/v1/finance')
 
+    from . import research_accounts as ra
+    ra.init(store)
+
     @api.get('/accounts')
     def accounts():
-        return store.list('accounts')
+        return ra.accounts(store)
 
     @api.post('/accounts')
     def save_account(body: dict):
+        if 'account' not in body:
+            return ra.save(store,body)
         account = Account.model_validate(body.get('account', {})).model_dump()
         return store.save('accounts', {'account': account}, body.get('id'))
+
+    @api.put('/accounts/{ident}')
+    def edit(ident:str,body:dict):
+        return ra.save(store,body,ident)
+
+    @api.delete('/accounts/{ident}')
+    def remove(ident:str):
+        if ra.describe(store,ident)["account_type"]!="custom":
+            raise ValueError("系统账户不可删除")
+        with store.db() as db:
+            db.execute("INSERT INTO research_accounts(id,deleted) VALUES(?,1) ON CONFLICT(id) DO UPDATE SET deleted=1",(ident,))
+        return {"deleted":ident}
 
     @api.post('/accounts/import-csv')
     def import_account(body: dict):

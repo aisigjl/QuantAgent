@@ -150,7 +150,10 @@ class StudyRequest(StrictModel):
     client_request_id: str | None = Field(default=None, min_length=1, max_length=100, exclude=True)
     force_new: bool = Field(default=False, exclude=True)
     user_raw_prompt: str | None = Field(default=None, min_length=1, max_length=240, exclude=True)
-    dataset_id: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
+    dataset_id: str | None = Field(default=None,max_length=100)
+    source_type: str | None = None
+    event_ingest_id: str | None = None
+    pool_id: str | None = None
     tickers: list[str] = Field(default_factory=list, max_length=30)
     factor: str = "tech.return_20d"
     mounted_skill_ids: list[str] | None = Field(default=None, exclude=True, max_length=256)
@@ -702,6 +705,12 @@ def router(store):
 
     @api.get("/sample")
     def sample(dataset_id: str | None = None):
+        from .market import POOLS
+        if dataset_id in POOLS and dataset_id!="builtin_pingan_frozen":
+            from .live_research import pool_sample
+            return pool_sample(store,dataset_id)
+        if dataset_id=="builtin_pingan_frozen":
+            dataset_id=None
         data = (
             store.get("quant_datasets", dataset_id)["bundle"]
             if dataset_id
@@ -748,6 +757,12 @@ def router(store):
     @api.post("/runs")
     def launch(body: StudyRequest, idempotency_key: str | None = Header(None, alias="Idempotency-Key", min_length=1, max_length=100)):
 
+        from .market import POOLS
+        if body.event_ingest_id or body.pool_id or body.dataset_id in POOLS and body.dataset_id!="builtin_pingan_frozen":
+            from .live_research import launch as launch_live
+            return launch_live(store,body,idempotency_key or body.client_request_id)
+        if body.dataset_id=="builtin_pingan_frozen":
+            body.dataset_id=None
         data = (
             store.get("quant_datasets", body.dataset_id)["bundle"]
             if body.dataset_id
@@ -762,7 +777,8 @@ def router(store):
             raise ValueError("至少选择三只样本证券，选股数不能超过证券池")
         data["markets"] = {t: data["markets"][t] for t in chosen}
         data["universe"] = chosen
-        acct = store.get("accounts", body.account_id, body.account_version)
+        from .research_accounts import describe
+        acct = describe(store,body.account_id) if body.account_id=="real_synced" else store.get("accounts", body.account_id, body.account_version)
         registry = catalog()
         selected = factor_spec(
             body.factor.removeprefix("tech."), body.factor_parameters
@@ -783,6 +799,8 @@ def router(store):
             from .workshop import Selection, resolve
             locked["workshop_parts"] = resolve(store, Selection.model_validate(body.workshop_selection))
             locked["active_factor"] = "workshop.selection"
+            from .fundamentals import align,FIELDS
+            if any(any(k in (p["expression"] or "") for k in FIELDS) for p in locked["workshop_parts"]):align(store,data)
         nl_config = None
         if body.user_raw_prompt:
             parsed = parse_strategy_description(body.user_raw_prompt)
