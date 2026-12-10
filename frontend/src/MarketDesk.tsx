@@ -1,3 +1,4 @@
+import {TodayDesk} from "./TodayDesk";
 import {StockDecision} from "./StockDecision";
 import { useEffect, useState } from "react";
 import { api, type Item } from "./api";
@@ -14,24 +15,15 @@ const stamp = (s?: string) =>
         hour12: false,
       })
     : "时间待核验";
-const scenes: Record<string, string> = {
-  pre_market: "早盘前瞻",
-  intraday: "盘中快评",
-  post_market: "收盘复盘",
-};
-
 export function MarketDesk() {
   const [overview, setOverview] = useState<Item>({}),
-    [brief, setBrief] = useState<Item>(),
     [feed, setFeed] = useState<Item>(),
-    [scene, setScene] = useState("pre_market"),
     [filter, setFilter] = useState("全部快讯"),
     [busy, setBusy] = useState(""),
     [error, setError] = useState("");
   useEffect(() => {
     Promise.all([
       api(root + "market/overview").then(setOverview),
-      api(root + "briefings/latest").then(setBrief),
       api(root + "events/flashes?refresh=false").then(setFeed),
     ]).catch((e) => setError(e.message));
   }, []);
@@ -48,6 +40,7 @@ export function MarketDesk() {
   }
   return (
     <>
+      <TodayDesk/>
       {error && <p role="alert">{error}</p>}
       <section className="panel">
         <div className="section-title">
@@ -94,90 +87,7 @@ export function MarketDesk() {
           </div>
         ))}
       </section>
-      <section className="panel">
-        <h2>今日宏观与自选分析简报</h2>
-        <div className="toolbar">
-          {Object.entries(scenes).map(([key, name]) => (
-            <button
-              key={key}
-              aria-pressed={scene === key}
-              onClick={() => setScene(key)}
-            >
-              {name}
-            </button>
-          ))}
-          <button
-            disabled={!!busy}
-            onClick={() =>
-              act("brief", async () => {
-                setBrief(
-                  await api(root + "briefings/generate", {
-                    scene,
-                    refresh_market: true,
-                  }),
-                );
-                setOverview(await api(root + "market/overview"));
-                setFeed(await api(root + "events/flashes?refresh=false"));
-              })
-            }
-          >
-            {busy === "brief" ? "生成中…" : "生成当前行情分析"}
-          </button>
-        </div>
-        {brief && (
-          <>
-            <small>
-              {scenes[brief.scene]} · {stamp(brief.as_of_time)} ·{" "}
-              {freshness[brief.data_freshness]}
-            </small>
-            <h3>{brief.headline}</h3>
-            <div className="pillar-grid">
-              {brief.macro_pillars.map((p: Item) => (
-                <article key={p.pillar}>
-                  <small>{p.pillar}</small>
-                  <strong className={p.status==="上涨"?"gain":p.status==="下跌"?"loss":""}>{p.status}</strong>
-                  <p>{p.summary}</p>
-                  {p.news_links?.map((n: Item) => (
-                    <a
-                      href={n.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      key={n.url}
-                    >
-                      {n.title} · {stamp(n.published_at)}
-                    </a>
-                  ))}
-                </article>
-              ))}
-            </div>
-            <h3>与我的持仓/自选相关</h3>
-            {!brief.watchlist_impacts.length && (
-              <a href="/studio/watchlist">添加持仓或自选股</a>
-            )}
-            {brief.watchlist_impacts.map((r: Item) => (
-              <article className="impact" key={r.symbol}>
-                <b>
-                  {r.name}　{r.symbol}
-                </b>
-                　<span className="pill">{r.signal_level}</span>
-                <small>
-                  {r.relation} · {r.industry || "行业待分类"}
-                </small>
-                <p>{r.reason}</p>
-                <div className="action-links"><StockDecision symbol={r.symbol}/><a href={"/studio/research?ticker=" + r.symbol}>去研究</a>　
-                <a href={r.action_route}>风控试算</a></div>
-              </article>
-            ))}
-            <h3>观察清单</h3>
-            <ul>
-              {brief.risk_and_observation_checklist.map((v: string) => (
-                <li key={v}>{v}</li>
-              ))}
-            </ul>
-            <small>{brief.disclaimer}</small>
-          </>
-        )}
-      </section>
+
       <section className="panel">
         <div className="section-title">
           <h2>实时快讯</h2>
@@ -266,7 +176,9 @@ export function SecurityPicker({
       if (q.trim())
         api(root + "securities/search?q=" + encodeURIComponent(q.trim()))
           .then((r) => {
-            if (active) R(r);
+            if (!active)return;
+            R(r);
+            if(r.length&&q.trim().length>=2){for(const item of r.slice(0,3)){api("/finance/stocks/"+item.symbol+"/fact-pack").then(p=>{if(active)R(list=>list.map(v=>v.symbol===item.symbol?{...v,industry:p.industry,latest_price:p.quote.price,change_pct:p.quote.change_pct}:v))}).catch(()=>{})}}
           })
           .catch((e) => {
             if (active) M(e.message);
@@ -321,8 +233,8 @@ export function SecurityPicker({
                   {r.name}　{r.symbol}
                 </b>
                 <small>
-                  {r.exchange} · {r.industry || "行业待分类"} ·{" "}
-                  {r.latest_price ?? "待补行情"}{" "}
+                  {r.exchange} · {r.industry || r.exchange} ·{" "}
+                  {r.latest_price ?? "查询中…"}{" "}
                   <span className={r.change_pct>0?"gain":r.change_pct<0?"loss":""}>{r.change_pct != null && r.change_pct + "%"}</span>
                 </small>
               </div>
@@ -342,7 +254,6 @@ export function SecurityPicker({
                 >
                   {added ? "已自选" : "+ 加自选"}
                 </button>
-                　
                 <button
                   onClick={() =>
                     position({

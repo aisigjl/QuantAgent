@@ -179,6 +179,11 @@ def health(store):
         if s in latest
     }
     known.update({s: b["close"] for s,b in live_prices.items()})
+    with store.db() as db:
+        for symbol in assets:
+            row=db.execute("SELECT latest_price,price_updated_at FROM security_master WHERE symbol=?",(symbol,)).fetchone()
+            if row and row[0] and row[1] and (symbol not in latest or row[1][:10]>=latest[symbol][2]):
+                known[symbol]=row[0]
     value = sum(a["shares"] * known.get(s, 0) for s, a in assets.items())
     total = profile["total_cash"] + value
     complete_value = all(s in known or not a["shares"] for s, a in assets.items())
@@ -254,7 +259,7 @@ def health(store):
             dict(
                 symbol=symbol,
                 name=a["name"],
-                shares=a["shares"],
+                shares=a["shares"],latest_price=known.get(symbol),
                 status="风险提示" if risk else "持有观察" if a["shares"] else "关注",
                 position_pct=ratio,
                 stop_price=stop,
@@ -267,8 +272,10 @@ def health(store):
         )
     return dict(
         date=day,
+        max_position_pct=max((a["shares"]*known[s]/total for s,a in assets.items() if s in known and a["shares"] and total),default=None),
         total_equity=total if complete_value else None,
         market_value=value if complete_value else None,
+        unrealized_pnl=value-sum(a["cost"] for a in assets.values()) if complete_value else None,
         cash=profile["total_cash"],
         cash_ratio=profile["total_cash"] / total if total and complete_value else None,
         concentrated=any(

@@ -105,7 +105,7 @@ export function Evidence({ data, trace }: { data?: Item; trace?: Item }) {
       <summary>查看计算公式与执行过程</summary>
       {data && (
         <>
-          <h3>四维置信度 · {data.confidence_score.toFixed(2)} / 100</h3>
+          <h3>四维置信度 · {Math.round(data.confidence_score)} / 100</h3>
           {data.confidence_breakdown.map((d: Item) => (
             <div key={d.key} className="evidence-line">
               <b>{d.label}</b>

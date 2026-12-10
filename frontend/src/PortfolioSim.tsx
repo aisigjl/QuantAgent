@@ -1,3 +1,4 @@
+import SimpleStrategy from "./SimpleStrategy";
 import {Kpis,LedgerTools,amount,pct,tone} from "./LedgerDesk";
 import {confirmAction} from "./DeskTools";
 import {JournalEntry} from "./ReviewJournal";
@@ -186,7 +187,7 @@ export function WhatIf() {
     </section>
   );
 }
-import {QuantLab} from "./QuantLab";
+
 import {Costs,ExecutionSettings} from "./ResearchEvidence";
 export function SandboxTabs() {
   const params = new URLSearchParams(location.search);
@@ -204,7 +205,7 @@ export function SandboxTabs() {
           </button>
         ))}
       </div>
-      {tab === "纸面交易演练场" ? <Paper /> : tab==="策略模板对比"?<QuantLab strategy/>:<RiskSandbox />}
+      {tab === "纸面交易演练场" ? <Paper /> : tab==="策略模板对比"?<SimpleStrategy/>:<RiskSandbox />}
     </>
   );
 }

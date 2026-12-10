@@ -160,7 +160,7 @@ export function ContractResearch() {
             </article>
           </div>
           <h3>
-            策略引擎 · 置信度 {res.strategy_engine.confidence_score.toFixed(2)}
+            策略引擎 · 置信度 {Math.round(res.strategy_engine.confidence_score)}
           </h3>
           <p>技术权重 80%　事件权重 20%</p>
           <Evidence data={res.strategy_engine} />

@@ -1,0 +1,392 @@
+"""Session-specific decision briefs built from dated observations and manual ledgers."""
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+import json
+from threading import Lock
+from time import time
+from typing import Literal
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+from ..store import now
+from . import market, ledger, fact_pack as fp
+from . import deep_market
+from .stock_room import generate, TIP
+from .live_events import news
+
+
+def exposure(store):
+    with store.db() as db:
+        rows = [
+            dict(
+                ledger_id="real_synced",
+                symbol=r[0],
+                name=r[1],
+                shares=r[2],
+                avg_cost=r[3],
+            )
+            for r in db.execute(
+                "SELECT symbol,name,sum(shares),sum(shares*avg_cost)/sum(shares) FROM user_positions GROUP BY symbol"
+            )
+        ]
+        for (lid,) in db.execute("SELECT id FROM manual_ledgers"):
+            rows.extend(
+                dict(ledger_id=lid, **r) for r in ledger.details(db, lid)["positions"]
+            )
+        watch = [
+            dict(r)
+            for r in db.execute("SELECT DISTINCT symbol,name FROM watchlist_items")
+        ]
+    return rows, watch
+
+
+def inspect_positions(store, rows, quotes):
+    alerts = []
+    contributions = []
+    with store.db() as db:
+        for r in rows:
+            symbol = r["symbol"]
+            q = quotes.get(symbol) or {}
+            price = q.get("price")
+            change = q.get("change_pct")
+            cost = r["avg_cost"]
+            if not price or not cost:
+                continue
+            gain = price / cost - 1
+            if change is not None and change > -100:
+                contributions.append(
+                    dict(
+                        symbol=symbol,
+                        name=r["name"],
+                        amount=round(r["shares"] * price * change / (100 + change), 2),
+                        as_of=q["as_of"],
+                    )
+                )
+            key = (r["ledger_id"], symbol)
+            saved = db.execute(
+                "SELECT stop,peak FROM position_protection WHERE ledger_id=? AND symbol=?",
+                key,
+            ).fetchone()
+            peak = max(price, saved[1] if saved else price)
+            db.execute(
+                "INSERT INTO position_protection VALUES(?,?,?,?) ON CONFLICT(ledger_id,symbol) DO UPDATE SET peak=max(peak,excluded.peak)",
+                (*key, saved[0] if saved else 0, peak),
+            )
+            base = dict(
+                symbol=symbol,
+                name=r["name"],
+                ledger_id=key[0],
+                price=price,
+                as_of=q["as_of"],
+            )
+            if key[0] != "real_synced":
+                last = db.execute(
+                    "SELECT note FROM ledger_events WHERE ledger_id=? AND symbol=? AND kind='BUY' AND note LIKE '[%' ORDER BY day DESC,rowid DESC LIMIT 1",
+                    key,
+                ).fetchone()
+                if last:
+                    try:
+                        rules = json.loads(last[0])
+                    except ValueError:
+                        rules = []
+                    for rule in rules if isinstance(rules, list) else []:
+                        if (
+                            isinstance(rule, dict)
+                            and rule.get("field") in ("low_20d", "ma60")
+                            and isinstance(rule.get("value"), (float, int))
+                            and price < rule["value"]
+                        ):
+                            alerts.append(
+                                dict(
+                                    **base,
+                                    level="danger",
+                                    text=f"{rule['label']}，触发建仓时记录的证伪位 {rule['value']:.2f} 元",
+                                )
+                            )
+            if saved and price < saved[0]:
+                alerts.append(
+                    dict(
+                        **base,
+                        level="danger",
+                        text=f"现价已跌破保护位 {saved[0]:.2f} 元",
+                    )
+                )
+            elif gain >= 0.08:
+                proposed = round(max(cost, peak * 0.95), 2)
+                if proposed < price and (not saved or proposed > saved[0]):
+                    alerts.append(
+                        dict(
+                            **base,
+                            level="protect",
+                            suggested=proposed,
+                            text=f"浮盈 {gain:.1%}，可将保护位上移至 {proposed:.2f} 元",
+                        )
+                    )
+    return alerts, sorted(contributions, key=lambda r: -r["amount"])
+
+
+def build(store, session):
+    rows, watch = exposure(store)
+    with store.db() as db:
+        universe = [
+            dict(r)
+            for r in db.execute(
+                "SELECT symbol,name,industry FROM security_master WHERE industry IS NOT NULL ORDER BY symbol LIMIT 180"
+            )
+        ]
+    syms = list(dict.fromkeys([r["symbol"] for r in rows + watch + universe]))
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        indices = pool.submit(market.refresh_overview, store)
+        feed = pool.submit(news, store, "", 12, True)
+        batches = list(
+            pool.map(
+                lambda i: fp.safe(fp.quotes, syms[i : i + 60], default={}),
+                range(0, len(syms), 60),
+            )
+        )
+        overview = indices.result()
+        items = feed.result()["items"]
+    quotes = {s: q for batch in batches for s, q in batch.items()}
+    alerts, pnl = inspect_positions(store, rows, quotes)
+    moves = [
+        (r["industry"], quotes[r["symbol"]]["change_pct"])
+        for r in universe
+        if quotes.get(r["symbol"], {}).get("change_pct") is not None
+    ]
+    by = {}
+    for group, move in moves:
+        by.setdefault(group, []).append(move)
+    ranks = sorted(
+        [(k, round(sum(v) / len(v), 2)) for k, v in by.items()], key=lambda r: -r[1]
+    )
+    with store.db() as db:
+        pending = db.execute(
+            "SELECT count(*) FROM rebalance_items WHERE execution_status='pending'"
+        ).fetchone()[0]
+    if session == "pre_market":
+        sections = [
+            (
+                "隔夜美股与中概",
+                [
+                    f"{r['name']} {r['change_pct']:+.2f}%"
+                    for k in ("US_INDEX", "HK_CN_ADR")
+                    for r in overview[k]["items"]
+                    if r["change_pct"] is not None
+                ],
+            ),
+            ("盘前政策与公告", [n["title"] for n in items if n.get("policy")][:5]),
+            ("开盘关注", [r["name"] + " " + r["symbol"] for r in (rows + watch)[:8]]),
+        ]
+    elif session == "intraday":
+        sections = [
+            (
+                "板块领涨与领跌",
+                [
+                    f"{k} {v:+.2f}%"
+                    for k, v in (ranks[:3] + ranks[-3:] if len(ranks) > 6 else ranks)
+                ],
+            ),
+            (
+                "已覆盖标的市场宽度",
+                [
+                    f"上涨 {sum(v>0 for _,v in moves)} 只，下跌 {sum(v<0 for _,v in moves)} 只，覆盖 {len(moves)} 只"
+                ],
+            ),
+            ("持仓价格变动贡献", [f"{r['name']} {r['amount']:+,.2f} 元" for r in pnl]),
+        ]
+    else:
+        sections = [
+            ("收盘主线", [f"{k} {v:+.2f}%" for k, v in ranks[:3]]),
+            ("持仓收盘归因", [f"{r['name']} {r['amount']:+,.2f} 元" for r in pnl]),
+            (
+                "明日观察与执行",
+                [
+                    f"待人工确认的调仓记录共 {pending} 笔",
+                    *[n["title"] for n in items[:2]],
+                ],
+            ),
+        ]
+    width = None
+    if session in ("intraday", "post_market"):
+        width = deep_market.breadth(store, [v for _, v in moves])
+        summary = f"{width['scope']} · 上涨 {width['up']:,} 只 / 下跌 {width['down']:,} 只 / 平盘 {width['flat']:,} 只"
+        if session == "intraday":
+            sections[1] = ("盘中市场宽度", [summary])
+        else:
+            sections[0][1].append(summary)
+    evidence = {f"F{i}": dict(title=t, items=v) for i, (t, v) in enumerate(sections, 1)}
+    synthesis = generate(
+        store,
+        "市场研究员",
+        evidence,
+        session + "：结合实际观测解释今天最值得跟踪的矛盾",
+    )
+    return dict(
+        session=session,
+        has_positions=bool(rows),
+        breadth=width,
+        as_of=now(),
+        quote_date=max((q["as_of"] for q in quotes.values()), default=None),
+        sections=evidence,
+        alerts=alerts,
+        mode="model" if synthesis else "facts",
+        analysis=synthesis or dict(text=TIP, refs=[]),
+    )
+
+
+class Beginner(BaseModel):
+    idea: Literal["mom_nd", "dividend_yield_pit", "rev_short_nd", "vol_nd"]
+    capital: float = Field(100000, gt=0, le=1e9)
+    sessions: int = Field(250, ge=20, le=750)
+    real: bool = True
+
+
+class Protect(BaseModel):
+    ledger_id: str
+    symbol: market.Symbol
+    price: float = Field(gt=0, allow_inf_nan=False)
+
+
+def router(store):
+    api = APIRouter()
+    cache = {}
+    locks = {s: Lock() for s in ("pre_market", "intraday", "post_market")}
+
+    @api.get("/briefings/daily")
+    def daily(
+        session: Literal["pre_market", "intraday", "post_market"] = "pre_market",
+        auto_refresh: bool = True,
+    ):
+        with locks[session]:
+            old = cache.get(session)
+            if old and (not auto_refresh or time() - old[0] < 300):
+                return old[1]
+            value = build(store, session)
+            if value["quote_date"]:
+                cache[session] = (time(), value)
+            return value
+
+    @api.post("/briefings/protect")
+    def protect(body: Protect):
+        rows, _ = exposure(store)
+        if not any(
+            r["ledger_id"] == body.ledger_id and r["symbol"] == body.symbol
+            for r in rows
+        ):
+            raise ValueError("该账户当前未持有此标的")
+        pack = fp.get_pack(store, body.symbol)
+        if body.price >= pack["quote"].get("price", 0):
+            raise ValueError("保护位必须低于当前报价")
+        with store.db() as db:
+            db.execute(
+                "UPDATE position_protection SET stop=max(stop,?) WHERE ledger_id=? AND symbol=?",
+                (body.price, body.ledger_id, body.symbol),
+            )
+        cache.clear()
+        return {"updated": True}
+
+    @api.post("/strategies/beginner")
+    def beginner(body: Beginner):
+        from .contracts import technical, Request
+        from .workshop import bundle_for
+
+        ident = "hs300_core_sample"
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(
+                pool.map(
+                    lambda symbol: deep_market.adjusted(store, symbol, "hfq", 1250),
+                    market.pool_symbols(store, ident),
+                )
+            )
+        data = bundle_for(store, ident)
+        if len(data["calendar"]) < body.sessions + 60:
+            raise ValueError(
+                "所选股票池的共同交易日不足以覆盖观察期与预热期，请同步历史行情后重试"
+            )
+        templates = {
+            "mom_nd": "top_k_equal_weight",
+            "dividend_yield_pit": "score_weighted_long_only",
+            "rev_short_nd": "top_k_equal_weight",
+            "vol_nd": "drawdown_guard_defensive",
+        }
+        bt = technical(
+            store,
+            Request(
+                pool_id=ident,
+                factor_id=body.idea,
+                capital=body.capital,
+                sessions=body.sessions,
+                strategy_template=templates[body.idea],
+                execution_constraints={} if body.real else None,
+            ),
+            data,
+        )["backtest"]
+        import requests
+
+        lo, hi = bt["window"]
+        prev = data["calendar"][data["calendar"].index(lo) - 1]
+
+        def index():
+            from datetime import date, timedelta
+
+            start = date.fromisoformat(prev)
+            end = date.fromisoformat(hi)
+            result = {}
+            while start <= end:
+                until = min(start + timedelta(days=650), end)
+                resp = requests.get(
+                    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
+                    params={"param": f"sh000300,day,{start},{until},640,"},
+                    timeout=5,
+                )
+                result.update(
+                    {r[0]: float(r[2]) for r in resp.json()["data"]["sh000300"]["day"]}
+                )
+                start = until + timedelta(days=1)
+            return result
+
+        bench, _ = deep_market.snapshot(
+            store,
+            "benchmark:" + prev + ":" + hi,
+            86400,
+            lambda: deep_market.ak_rows("benchmark", prev, hi)
+            or fp.safe(index, default={}),
+        )
+        bench = bench or {}
+        adv = []
+        last = body.capital
+        prior = prev
+        for r in bt["equity"]:
+            d = r["date"]
+            if prior in bench and d in bench and bench[d] / bench[prior] < 0.98:
+                adv.append(100 * (r["equity"] / last - bench[d] / bench[prior]))
+            prior = d
+            last = r["equity"]
+        return dict(
+            curve=[
+                dict(
+                    date=r["date"],
+                    strategy=r["equity"] / body.capital - 1,
+                    benchmark=(
+                        bench[r["date"]] / bench[prev] - 1
+                        if prev in bench and r["date"] in bench
+                        else None
+                    ),
+                )
+                for r in bt["equity"]
+            ],
+            performance=deep_market.performance(bt["equity"], body.capital),
+            capital=body.capital,
+            profit=round(last - body.capital, 2),
+            benchmark_profit=(
+                round(body.capital * (bench[hi] / bench[prev] - 1), 2)
+                if hi in bench and prev in bench
+                else None
+            ),
+            downside=sum(adv) / len(adv) if adv else None,
+            drawdown=bt["max_drawdown_pct"],
+            window=bt["window"],
+            sessions=len(bt["equity"]),
+        )
+
+    return api

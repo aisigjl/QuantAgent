@@ -266,6 +266,10 @@ def create_app(db_path=None, classic=False):
     from .finance import market, live_events
     app.include_router(market.router(store))
     app.include_router(live_events.router(store))
+    from .finance import stock_room,dashboard
+    for module in (stock_room,dashboard):
+        routes=module.router(store)
+        for prefix in ("/api","/api/v1/finance"):app.include_router(routes,prefix=prefix)
     from .finance import stock_decision
     app.include_router(stock_decision.router(store))
     from .finance import scheduler,journals,workspace_backup,robustness,fundamentals

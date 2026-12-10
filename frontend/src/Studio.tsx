@@ -1,3 +1,4 @@
+import SimpleStrategy from "./SimpleStrategy";
 import { Commands, Preference } from "./DeskTools";
 import { ClosingJobs, WorkspaceBackup } from "./ClosingJobs";
 import { lazy, Suspense, useState, useRef } from "react";
@@ -37,6 +38,7 @@ const System = lazy(() =>
 );
 import { QuantLab } from "./QuantLab";
 import { ContractResearch, ContractSkills } from "./ContractResearch";
+const StockRoom=lazy(()=>import("./StockRoom").then(m=>({default:m.StockRoom})));
 const GraphResearch = lazy(() => import("./GraphResearch"));
 const groups: Record<string, string[]> = {
   知识层: ["market", "graph"],
@@ -48,7 +50,7 @@ const menu: Record<string, string> = {
   graph: "事件传导图谱",
   research: "研究工作台",
   sandbox: "策略与风控沙盒",
-  market: "行情与宏观简报",
+  market: "今日决策驾驶舱",
   runs: "任务与复盘",
   watchlist: "我的资产与自选",
   factors: "因子工坊",
@@ -58,7 +60,7 @@ const menu: Record<string, string> = {
 export function Studio() {
   const [, , page = "research", id] = location.pathname.split("/");
   const navDialog = useRef<HTMLDialogElement>(null);
-  const title = page === "runs" && id ? "研究详情" : menu[page];
+  const title = page==="stocks"?"个股作战室":page === "runs" && id ? "研究详情" : menu[page];
   const [mode, setMode] = useState(
     new URLSearchParams(location.search).get("mode") ?? "single",
   );
@@ -156,7 +158,7 @@ export function Studio() {
               {page === "research" && mode === "contract" ? (
                 <ContractResearch />
               ) : page === "research" && mode === "compare" ? (
-                <QuantLab strategy />
+                <SimpleStrategy/>
               ) : (
                 <AnnouncementResearch />
               )}
@@ -165,7 +167,7 @@ export function Studio() {
             <Runs />
           ) : page === "sandbox" ? (
             <SandboxTabs />
-          ) : page === "graph" ? (
+          ) : page==="stocks"&&id&&/^\d{6}$/.test(id)?<StockRoom key={id} symbol={id}/>: page === "graph" ? (
             <GraphResearch />
           ) : page === "market" ? (
             <Market />

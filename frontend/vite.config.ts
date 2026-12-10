@@ -11,6 +11,7 @@ export default defineConfig({
       },
       output: {
         manualChunks(id) {
+          if (/\/node_modules\/(lightweight-charts|fancy-canvas)\//.test(id)) return "chart-vendor";
           if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id))
             return "vendor-react";
           if (id.includes("/node_modules/@xyflow/")) return "vendor-flow";

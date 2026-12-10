@@ -25,7 +25,7 @@ export function RiskSandbox() {
   const [ticker, setTicker] = useState(""),
     [side, setSide] = useState("buy"),
     [qty, setQty] = useState(10000),
-    [stop, setStop] = useState(8);
+    [stop, setStop] = useState(0);
   const [result, setResult] = useState<Item>(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -61,7 +61,7 @@ export function RiskSandbox() {
         setTicker(proposal?.ticker || requested || data.event.origin);
         setSide(proposal?.action || "buy");
         setQty(proposal?.quantity ?? 10000);
-        setStop(proposal?.stop_price ?? 8);
+        setStop(proposal?.stop_price ?? 0);
       })
       .catch((e) => active && setError(e.message));
     return () => {
@@ -71,6 +71,10 @@ export function RiskSandbox() {
   const selected = accounts.find((a) => key(a) === account),
     profile = selected?.account;
   const live=selected?.account_type!=="builtin_demo"&&!source;
+  const [stock,stockSet]=useState<Item>();
+  useEffect(()=>{let active=true;stockSet(undefined);setResult(undefined);setStop(0);
+    if(/^\d{6}$/.test(ticker)){if(!live&&bundle){const m=bundle.markets?.[ticker],p=m?.bars?.at(-1)?.close;if(p){stockSet({name:m.name,price:p,as_of:m.bars.at(-1).date});setStop(+(p*.92).toFixed(2))}}
+    else api("/finance/stocks/"+ticker+"/fact-pack").then(p=>{if(active){stockSet({...p.quote,name:p.name});setStop(+(p.quote.price*.92).toFixed(2))}}).catch(e=>active&&setError(e.message))}return()=>{active=false}},[ticker,live,bundle]);
   const [watchlist,W]=useState<Item[]>([]); useEffect(()=>{api("/finance/watchlist").then(v=>W(v.items)).catch(e=>setError(e.message))},[]);
   const positions: Item[] = profile?.positions || [];
   async function trial() {
@@ -131,6 +135,7 @@ export function RiskSandbox() {
               </label>
               <AccountManager accounts={accounts} refresh={async()=>{const v=await api("/finance/accounts");setAccounts(v);setAccount(key(v.find((a:Item)=>a.id===selected?.id)||v[0]));setResult(undefined)}}/>
               {profile&&<article className="impact"><h3>当前账户快照</h3><p>可用现金 {money(profile.cash)} 元 · 总资产 {selected?.equity==null?"待估值":money(selected.equity)} · 单笔止损预算 {selected?.max_single_trade_risk?.toFixed(2)} 元 · 单票上限 {Math.round(selected?.max_single_position_pct*100)}%</p>{selected?.holdings?.length?<div className="table-scroll"><table><thead><tr>{["标的","持仓股数","T+1 可卖","市值","占比"].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>{selected.holdings.map((p:Item)=><tr key={p.ticker}><td>{p.name} {p.ticker}</td><td>{p.quantity}</td><td>{p.sellable}</td><td>{p.market_value==null?"待估值":money(p.market_value)}</td><td>{p.weight==null?"—":(100*p.weight).toFixed(1)+"%"}</td></tr>)}</tbody></table></div>:"当前空仓"}</article>}
+              {stock&&<p>{stock.name}　参考现价 {stock.price} 元　{stock.change_pct!=null?stock.change_pct+"%":""} · {stock.as_of}</p>}
               {live?<SecuritySearch symbol={ticker} change={setTicker} priority={[...positions,...watchlist]}/>:<label>
                 标的
                 <select

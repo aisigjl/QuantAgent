@@ -15,6 +15,16 @@ class Request(BaseModel):
     use_model: bool=True
 
 
+def in_window(stamp, cutoff):
+    try:
+        moment = datetime.fromisoformat(stamp)
+    except (ValueError, TypeError):
+        return False
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone(timedelta(hours=8)))
+    return cutoff <= moment <= datetime.now(timezone.utc)
+
+
 def decision(store,body):
     symbol=body.symbol
     cache=LocalCacheFallbackProvider(store)
@@ -50,11 +60,11 @@ def decision(store,body):
             if symbol not in json.loads(r["related_symbols_json"]): continue
             for n in json.loads(r["evidence_items_json"]):
                 stamp=n.get("published_at")
-                if stamp and cutoff<=datetime.fromisoformat(stamp)<=datetime.now(timezone.utc):
+                if in_window(stamp, cutoff):
                     related.setdefault(n["url"],(n,r["sentiment_score"]))
         name=(db.execute("SELECT name FROM security_master WHERE symbol=?",(symbol,)).fetchone() or [symbol])[0]
         for n in db.execute("SELECT * FROM finance_news_cache WHERE published_at IS NOT NULL"):
-            if (name in n["title"]+n["snippet"] or symbol in n["title"]+n["snippet"]) and cutoff<=datetime.fromisoformat(n["published_at"])<=datetime.now(timezone.utc):
+            if (name in n["title"]+n["snippet"] or symbol in n["title"]+n["snippet"]) and in_window(n["published_at"], cutoff):
                 related.setdefault(n["url"],(dict(n),0))
         peers=[r[0] for r in db.execute("SELECT change_pct FROM security_master WHERE industry=? AND change_pct IS NOT NULL AND price_updated_at>=?",(industry[0] if industry else "",(date.today()-timedelta(days=5)).isoformat()))]
     if related:

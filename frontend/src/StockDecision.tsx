@@ -1,13 +1,14 @@
-import {Evidence} from "./ResearchEvidence";
-import {useEffect,useRef,useState} from "react";
-import {api,type Item} from "./api";
-export function StockDecision({symbol,initialOpen=false}:{symbol:string,initialOpen?:boolean}){
- const dialog=useRef<HTMLDialogElement>(null),[open,O]=useState(initialOpen),[result,R]=useState<Item>(),[error,E]=useState(""),[account,A]=useState("real_synced"),[accounts,L]=useState<Item[]>([]);
- useEffect(()=>{if(!open)return;let active=true;dialog.current?.showModal();R(undefined);E("");
- Promise.all([api("/finance/accounts"),api("/finance/stocks/decision",{symbol,account_id:account,use_model:true})]).then(([list,r])=>{if(active){L(list);R(r)}}).catch(e=>{if(active)E(e.message)});return()=>{active=false}},[open,account,symbol]);
- return <>{!initialOpen&&<button type="button" onClick={()=>O(true)}>决策分析</button>}{open&&<dialog ref={dialog} className="audit stock-decision" onClose={()=>O(false)}><div className="section-title"><h2>个股综合决策 · {symbol}</h2><button onClick={()=>dialog.current?.close()}>关闭</button></div>
- {accounts.length>0&&<label>研究账户<select value={account} onChange={e=>A(e.target.value)}>{accounts.map(a=><option key={a.id} value={a.id}>{a.account.name}</option>)}</select></label>}
- {error?<p role="alert">{error}</p>:!result?<p role="status">正在核对行情、事件与账户风险…</p>:<><h3 className="decision">{result.action_label}</h3><p>{result.explanation}</p><label>置信度 {result.confidence}/100 · {result.confidence_level}<progress value={result.confidence} max={100}/></label><details><summary>查看置信度加减分</summary>{result.confidence_breakdown.map((b:Item)=><p key={b.label}>{b.label}　{b.score}/{b.max} · {b.reason}</p>)}</details>
- <Evidence data={result} trace={result.transparency}/><div className="pillar-grid">{[["看多依据",result.bull_points],["风险提示",result.risk_points]].map(([k,v])=><article key={k}><h3>{k}</h3>{v.length?v.map((s:string)=><p key={s}>{s}</p>):"暂无充分证据"}</article>)}</div>
- <details><summary>查看量价事实</summary>{Object.entries({momentum_20d:"20日动量",reversal_5d:"5日反转",volatility_20d:"20日波动率",volume_ratio:"量比"}).map(([k,l])=><p key={k}>{l} · {result.factors[k]==null?"缺少数据":k==="volume_ratio"?result.factors[k].toFixed(2)+" 倍":(result.factors[k]*100).toFixed(2)+"%"}</p>)}</details><h3>当前账户的风控参考</h3><p>持仓 {result.account_context.held} 股 · 可卖 {result.account_context.sellable} 股 · 参考止损 {result.account_context.stop_price??"待补报价"} · 许可最大试探 {result.account_context.max_quantity} 股</p><a href={"/studio/sandbox?ticker="+symbol+"&account_id="+account}>去风控沙盒精算</a><details><summary>行情与新闻来源</summary>{result.sources.map((s:Item,i:number)=><p key={i}>{s.url?<a href={s.url} target="_blank" rel="noreferrer">{s.title}</a>:s.title} · {s.as_of_time}</p>)}</details><small>{result.disclaimer}</small></>}</dialog>}</>
+import { useEffect } from "react";
+export function StockDecision({
+  symbol,
+  initialOpen = false,
+}: {
+  symbol: string;
+  initialOpen?: boolean;
+}) {
+  const href = "/studio/stocks/" + encodeURIComponent(symbol);
+  useEffect(() => {
+    if (initialOpen) location.assign(href);
+  }, [initialOpen, href]);
+  return <a href={href}>个股作战室</a>;
 }

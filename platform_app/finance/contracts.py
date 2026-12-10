@@ -30,6 +30,8 @@ class Request(Options):
     account_id: str = "preset-balanced"
     factor_id: str = "mom_nd"
     params: dict[str, int] = Field(default_factory=dict)
+    capital:float=Field(100000,gt=0,le=1e9)
+    sessions:int|None=Field(None,ge=20,le=750)
     top_k: int = Field(10, ge=1, le=30)
     rebalance: int = Field(5, ge=1, le=60)
     winsorize_mad: bool = True
@@ -76,10 +78,11 @@ def technical(store, body, data):
         days[max(1, len(days) // 2)],
         days[-1],
     ]
+    if body.sessions:window=[days[max(1,len(days)-body.sessions)],days[-1]]
     data.setdefault("windows", {"test": window})
     freeze(data, body.model_dump())
     spec = StrategySpec(mode="rank", count=body.top_k, rebalance=body.rebalance)
-    bt = backtest(data, panel, {d: {"values": {}} for d in days}, spec, window)
+    bt = backtest(data, panel, {d: {"values": {}} for d in days}, spec, window,body.capital)
     ev = evaluate_factor(
         panel, data["markets"], days, [days[0], days[-1]], 5, data["actions"]
     )

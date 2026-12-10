@@ -1,3 +1,4 @@
+import FinanceMcp from "./FinanceMcp";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "./api";
 import type { Item } from "./api";
@@ -52,7 +53,7 @@ export function SkillCenter() {
     E("");
   }
   return (
-    <>
+    <><FinanceMcp/>
       <section className="panel">
         <div className="section-title">
           <h2>已挂载 {data?.enabled_count ?? "…"} 项技能</h2>

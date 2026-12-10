@@ -174,7 +174,10 @@ def weakest(states):
 
 if __name__ == "__main__":
     import akshare as ak
-    if sys.argv[1] == "securities":
+    if sys.argv[1] in ("adjusted","breadth","futures","benchmark"):
+        from .deep_market import collect
+        rows=collect(*sys.argv[1:])
+    elif sys.argv[1] == "securities":
         df = ak.stock_info_a_code_name()
         rows = [[str(r.code).zfill(6), r.name, None] for r in df.itertuples()]
     else:

@@ -123,6 +123,12 @@ def router(store):
             WHERE (?='' OR industry=?) AND (instr(symbol,?)=1 OR instr(name,?)>0 OR instr(pinyin_initials,?)=1)
             ORDER BY CASE WHEN symbol=? THEN 0 WHEN instr(symbol,?)=1 THEN 1 WHEN instr(name,?)=1 THEN 2
             WHEN instr(name,?)>0 THEN 3 ELSE 4 END,symbol LIMIT ?""",(industry,industry,*([q]*7),limit))
+            if not rows and re.fullmatch(r"[0-9]{6}",q):
+                from .fact_pack import get_pack
+                try:get_pack(store,q)
+                except ValueError:return []
+                row=db.execute("SELECT *,0 in_watchlist,0 in_positions FROM security_master WHERE symbol=?",(q,)).fetchone()
+                rows=[row] if row else []
             return [{**dict(r),"in_watchlist":bool(r["in_watchlist"]),"in_positions":bool(r["in_positions"])} for r in rows]
 
     @api.post("/market/sync-securities")

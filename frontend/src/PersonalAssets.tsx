@@ -12,7 +12,7 @@ const root = "/finance/portfolio",
   labels = ["代码", "名称", "股数", "平均成本"],
   currency = (v: number | null) =>
     v == null
-      ? "待补行情"
+      ? "—"
       : v.toLocaleString("zh-CN", { maximumFractionDigits: 2 }) + " 元";
 const blank = () => ({ symbol: "", name: "", shares: 100, avg_cost: 10 });
 function Importer({
@@ -222,10 +222,11 @@ export function PersonalAssets() {
                 {[
                   ["持仓市值", currency(health.market_value)],
                   ["可用现金", currency(health.cash)],
+                  ["实时浮盈", currency(health.unrealized_pnl)],
                   ["总资产", currency(health.total_equity)],
                   [
                     "仓位集中度",
-                    health.concentrated ? "超出上限" : "待核对 / 未超限",
+                    health.max_position_pct==null?"暂无已估值持仓":(100*health.max_position_pct).toFixed(1)+"% · "+(health.total_equity==null?"按已估值资产计算":health.concentrated?"超出上限":"未超限"),
                   ],
                 ].map(([k, v]) => (
                   <div key={k}>
@@ -234,7 +235,7 @@ export function PersonalAssets() {
                   </div>
                 ))}
               </div>
-              <p>行情截至 {health.date} · 本地行情面板</p>
+              {health.cards.length>0&&<p>行情截至 {health.date}</p>}
               <details>
                 <summary>现金与个人风险预算设置</summary>
                 {[
@@ -280,19 +281,19 @@ export function PersonalAssets() {
                 <table>
                   <thead>
                     <tr>
-                      {["标的", "股数", "平均成本", "操作"].map((k) => (
+                      {["标的", "股数", "平均成本","最新价","市值","浮动盈亏（元 / %）", "操作"].map((k) => (
                         <th key={k}>{k}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {state.positions.map((r: Item) => (
+                    {state.positions.map((r: Item) => {const price=health.cards.find((c:Item)=>c.symbol===r.symbol)?.latest_price;return (
                       <tr key={r.id}>
                         <td>
                           {r.name} {r.symbol}
                         </td>
                         <td>{r.shares}</td>
-                        <td>{r.avg_cost}</td>
+                        <td>{r.avg_cost}</td><td>{currency(price)}</td><td>{currency(price==null?null:price*r.shares)}</td><td className={price==null?"":price>=r.avg_cost?"gain":"loss"}>{price==null?"—":currency((price-r.avg_cost)*r.shares)+" / "+((price/r.avg_cost-1)*100).toFixed(2)+"%"}</td>
                         <td>
                           {links(r.symbol)}{" "}
                           <button onClick={() => I(r)}>编辑</button>{" "}
@@ -311,7 +312,7 @@ export function PersonalAssets() {
                           </button>
                         </td>
                       </tr>
-                    ))}
+                    )})}
                   </tbody>
                 </table>
               </div>

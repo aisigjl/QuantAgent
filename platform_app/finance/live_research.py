@@ -32,7 +32,10 @@ def launch(store, body, key):
         title=event["title"]
         interpretation=event["summary"]
         evidence=json.loads(event["evidence_items_json"])
-        candidates=json.loads(event["related_symbols_json"])
+        from .live_events import selected_companies
+        reasons=selected_companies(store,evidence)
+        candidates=list(reasons)
+        if set(body.tickers or [])-set(candidates):raise ValueError("所选标的与本次勾选证据无关联")
         symbols=sorted(set(body.tickers or candidates))
     else:
         if pool not in POOLS or pool=="builtin_pingan_frozen":
@@ -88,6 +91,15 @@ def launch(store, body, key):
     for r in stats["daily"]:
         if r.get("top_return") is not None and (days.index(r["date"])%5==0):curve.append(curve[-1]*(1+r["top_return"]))
     result.update(report_evidence(data,[r["rank_ic"] for r in stats["daily"]],retention(curve),resolve(store,sel),body.model_dump()))
+    if body.event_ingest_id:
+        topics=" ".join(n["title"] for n in evidence)
+        label=next((k for k,words in [("风险澄清",("澄清","风险","传闻")),("业绩变动",("业绩","财报","利润","年报")),("实质利好",("回购","中标","增持"))] if any(w in topics for w in words)),"行业催化")
+        result["event_label"]=label
+        result["focus"]=[dict(symbol=s,name=next(r["name"] for r in rows if r["symbol"]==s),reason=reasons[s]) for s in candidates if s in symbols][:3]
+        with store.db() as db:
+            for item in result["focus"]:
+                cached=db.execute("SELECT body FROM stock_fact_cache WHERE symbol=?",(item["symbol"],)).fetchone()
+                if cached:item["dimensions"]=json.loads(cached[0])["dimensions"]
     sig=fingerprint([selection,result,body.account_id,body.factor_parameters])
     run=store.new_run(dict(title=title,tool_id="research.live",input={"report":result,"request_input_hash":sig}),
                          (key or sig)[:100]+":"+sig,status="succeeded",reuse_hash=sig,force_new=body.force_new)

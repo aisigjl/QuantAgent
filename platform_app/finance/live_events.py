@@ -257,12 +257,7 @@ def router(store):
             if not items:
                 raise ValueError("请至少选择一条事件证据")
             selected = save_event(store,"news_search",row["input_value"],items,row["data_freshness"],row["as_of_time"]) if len(items)!=len(json.loads(row["evidence_items_json"])) else None
-            symbols = selected["related_symbols"] if selected else json.loads(row["related_symbols_json"])
-            if not symbols:
-                symbols = personal_symbols(store)
-            if not symbols:
-                text = " ".join(i["snippet"] for i in items)
-                symbols = [r[0] for r in db.execute("SELECT symbol FROM security_master WHERE instr(?,industry)>0 ORDER BY symbol LIMIT 5",(text,))]
+            symbols=list(selected_companies(store,items))
             return dict(ingest_id=selected["id"] if selected else ident,source_type=row["source_type"],title=items[0]["title"],symbols=symbols,summary=selected["summary"] if selected else row["summary"],
                         sentiment=selected["sentiment"] if selected else row["sentiment"],evidence_items=items,route="/studio/research")
 
@@ -277,3 +272,14 @@ def router(store):
             return json.loads(row[0]) if row else None
 
     return api
+
+def selected_companies(store,items):
+    from .company_graph import paths
+    text=" ".join(i.get("title","")+" "+i.get("snippet","") for i in items)
+    direct=matches(store,text)
+    reasons={r["symbol"]:"所选报道直接提及"+r["name"] for r in direct}
+    with store.db() as db:
+        for path in paths(db,list(reasons),2):
+            if path["edges"] and all(e["relation_type"] in ("upstream","downstream") for e in path["edges"]) and path["nodes"][-1].isdigit():
+                reasons.setdefault(path["nodes"][-1],"上下游传导："+" → ".join(path["nodes"]))
+    return reasons
