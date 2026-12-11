@@ -3,6 +3,7 @@ import {
   BrowserRouter,
   Routes,
   Route,
+  Link,
   NavLink,
   useLocation,
   useNavigate,
@@ -29,32 +30,79 @@ const tabs = [
 ];
 function Room() {
   const { symbol } = useParams();
-  return <Stock key={symbol} symbol={symbol!} />;
+  const source = useLocation().state?.source;
+  return (
+    <>
+      {source && <small>{source}</small>}
+      <Stock key={symbol} symbol={symbol!} />
+    </>
+  );
 }
+const lastStockKey = "quantagent.lastStock";
 function DefaultStock() {
   const go = useNavigate();
+  const fallbackExamples = [
+    { code: "600519", name: "贵州茅台" },
+    { code: "300750", name: "宁德时代" },
+    { code: "601899", name: "紫金矿业" },
+    { code: "000001", name: "平安银行" },
+  ];
+  const [examples, setExamples] = useState<Item[]>();
+  const [error, setError] = useState("");
   useEffect(() => {
     let alive = true;
-    Promise.all([api("/finance/watchlist"), api("/market/overview")]).then(
-      ([w, m]) => {
-        if (alive)
-          go(
-            "/stock/" +
-              (w.positions[0]?.symbol ||
-                w.items[0]?.symbol ||
-                m.hot_stocks[0]?.code?.slice(-6) ||
-                "600519"),
-            { replace: true },
-          );
-      },
-    );
+    async function resolve() {
+      const last = localStorage.getItem(lastStockKey);
+      let symbol = last && /^\d{6}$/.test(last) ? last : "";
+      let source = "上次查看";
+      if (!symbol) {
+        const account = await api("/finance/watchlist");
+        symbol = account.positions[0]?.symbol || account.items[0]?.symbol;
+        source = account.positions.length ? "来自我的持仓" : "来自我的自选";
+      }
+      if (!alive) return;
+      if (symbol) {
+        go("/stock/" + symbol, { replace: true, state: { source } });
+        return;
+      }
+      setExamples([]);
+      const market = await api("/market/overview");
+      if (alive) setExamples(market.hot_stocks.slice(0, 4));
+    }
+    resolve().catch((e) => {
+      if (alive) {
+        setError(e.message);
+        setExamples([]);
+      }
+    });
     return () => {
       alive = false;
     };
-  }, []);
-  return null;
+  }, [go]);
+  if (!examples) return <p>正在读取选股记录…</p>;
+  return (
+    <section className="stock-guide">
+      <h1>选一只股票进入作战室</h1>
+      <StockSearch guide />
+      <h2>{examples.length ? "今日热门示例" : "选股示例"}</h2>
+      <div className="hot-examples">
+        {(examples.length ? examples : fallbackExamples).map((r) => (
+          <Link key={r.code} to={"/stock/" + r.code.slice(-6)}>
+            {r.name}
+            <small>{r.code.slice(-6)}</small>
+          </Link>
+        ))}
+      </div>
+      {!examples.length && (
+        <p>
+          {error || "热门行情待刷新"} · <Link to="/market">查看行情</Link>
+        </p>
+      )}
+      <Link to="/portfolio?add=1">去资产页录入持仓 →</Link>
+    </section>
+  );
 }
-function Shell() {
+function StockSearch({ guide = false }: { guide?: boolean }) {
   const [query, Q] = useState(""),
     [rows, R] = useState<Item[]>([]);
   const input = useRef<HTMLInputElement>(null),
@@ -63,11 +111,11 @@ function Shell() {
   useEffect(() => {
     Q("");
     R([]);
-    window.scrollTo(0, 0);
+    if (!guide) window.scrollTo(0, 0);
   }, [loc.pathname]);
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (!guide && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         input.current?.focus();
       }
@@ -94,6 +142,31 @@ function Shell() {
     };
   }, [query]);
   return (
+    <div className="search">
+      <input
+        aria-label={guide ? "选股搜索" : "全局搜股"}
+        ref={input}
+        value={query}
+        placeholder={guide ? "输入股票名称或代码" : "搜股　⌘K"}
+        onChange={(e) => Q(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && rows[0]) go("/stock/" + rows[0].symbol);
+        }}
+      />
+      {query && rows.length > 0 && (
+        <div className="results">
+          {rows.map((r) => (
+            <button key={r.symbol} onClick={() => go("/stock/" + r.symbol)}>
+              {r.name}　{r.symbol}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+function Shell() {
+  return (
     <>
       <header className="mast">
         <div className="brand">
@@ -106,27 +179,7 @@ function Shell() {
             </NavLink>
           ))}
         </nav>
-        <div className="search">
-          <input
-            aria-label="全局搜股"
-            ref={input}
-            value={query}
-            placeholder="搜股　⌘K"
-            onChange={(e) => Q(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && rows[0]) go("/stock/" + rows[0].symbol);
-            }}
-          />
-          {query && rows.length > 0 && (
-            <div className="results">
-              {rows.map((r) => (
-                <button key={r.symbol} onClick={() => go("/stock/" + r.symbol)}>
-                  {r.name}　{r.symbol}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <StockSearch />
       </header>
       <main className="workspace">
         <Suspense fallback={<p>正在载入…</p>}>

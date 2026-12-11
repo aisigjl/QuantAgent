@@ -44,6 +44,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
       .then((v) => {
         if (!ok) return;
         P(v);
+        localStorage.setItem("quantagent.lastStock", symbol);
         E(v.quote.price || 0);
         Cost(v.quote.price || 0);
         S(+(Number(v.quote.price || 0) * 0.92).toFixed(2));
@@ -411,7 +412,10 @@ export function StockRoom({ symbol }: { symbol: string }) {
                 </p>
                 {calc.tranches.map((r: Item) => (
                   <div className="evidence-line" key={r.label}>
-                    {r.label}　{r.price} 元 × {r.shares} 股
+                    {r.label}　
+                    {r.shares
+                      ? r.price + " 元 × " + r.shares + " 股"
+                      : "单档预算不足 1 手，已跳过"}
                   </div>
                 ))}
                 <small>跳空或跌停可能导致实际损失超过预算。</small>
@@ -469,7 +473,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
                 <a href={n.url} rel="noreferrer" target="_blank">
                   [{n.id}] {n.title}
                 </a>
-                <small>
+                <small className="news-date">
                   {n.published_at?.slice(0, 10)} · {n.source}
                 </small>
               </p>

@@ -1,3 +1,4 @@
+import Markdown from "react-markdown";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, Item, safeFetchJson } from "./api";
@@ -187,7 +188,7 @@ export function Market() {
                   <small>
                     {r.source} · {r.time}
                   </small>
-                  {r.title}
+                  <span className="flash-summary">{r.summary || r.title}</span>
                 </button>
               ))}
             </div>
@@ -195,41 +196,31 @@ export function Market() {
           <section>
             <h2>事件地图</h2>
             <div className="map">
-              {["宏观与利率", "行业与公司", "市场与资金", "量化策略"].map(
-                (t, i) => (
-                  <label
-                    key={t}
-                    style={{
-                      left: (i % 2) * 50 + 2 + "%",
-                      top: Math.floor(i / 2) * 50 + 1 + "%",
-                    }}
-                  >
-                    {t}
-                  </label>
-                ),
-              )}
-              {rows.map((r, i) => (
-                <button
-                  key={r.id}
-                  title={r.title}
-                  aria-pressed={item?.id === r.id}
-                  style={{
-                    left: r.x + "%",
-                    top: r.y + "%",
-                    background: (
-                      {
-                        macro: "#D99B38",
-                        industry: "#A65B3F",
-                        flow: "#3A8F6E",
-                        strategy: "#4B6B8A",
-                      } as Item
-                    )[r.theme],
-                    color: "white",
-                  }}
-                  onClick={() => pick(r.id)}
-                >
-                  {i + 1}
-                </button>
+              {Object.entries({
+                macro: ["宏观与利率", "#D99B38"],
+                industry: ["行业与公司", "#A65B3F"],
+                flow: ["市场与资金", "#3A8F6E"],
+                strategy: ["量化策略", "#4B6B8A"],
+              }).map(([theme, [name, color]]) => (
+                <div className="quadrant" key={theme}>
+                  <small>{name}</small>
+                  <div>
+                    {rows.map(
+                      (r, i) =>
+                        r.theme === theme && (
+                          <button
+                            key={r.id}
+                            title={r.title}
+                            aria-pressed={item?.id === r.id}
+                            style={{ backgroundColor: color }}
+                            onClick={() => pick(r.id)}
+                          >
+                            {i + 1}
+                          </button>
+                        ),
+                    )}
+                  </div>
+                </div>
               ))}
             </div>
           </section>
@@ -237,7 +228,12 @@ export function Market() {
             <h2>事件研判</h2>
             {item ? (
               <>
-                <h3>{item.title}</h3>
+                <h3>
+                  {item.title.match(/【[^】]+】/)?.[0] ||
+                    Array.from(item.title as string)
+                      .slice(0, 28)
+                      .join("")}
+                </h3>
                 <p>{item.summary}</p>
                 <p>
                   <a href={item.url} target="_blank" rel="noreferrer">
@@ -368,7 +364,12 @@ export function Chat() {
                   M("");
                 }}
               >
-                {r.title}
+                {r.title === "新对话"
+                  ? "新对话 · " +
+                    (r.created_at || r.updated_at || r.id)
+                      .replace("T", " ")
+                      .slice(5, 19)
+                  : r.title}
               </button>
             ))}
           </div>
@@ -392,7 +393,28 @@ export function Chat() {
             {[...(current?.messages || []), ...draft].map((m, i) => (
               <article key={i}>
                 <small>{m.role === "user" ? "你" : "QuantAgent"}</small>
-                <p>{m.content}</p>
+                <div className="markdown">
+                  <Markdown
+                    allowedElements={[
+                      "p",
+                      "strong",
+                      "em",
+                      "ol",
+                      "ul",
+                      "li",
+                      "br",
+                      "code",
+                      "pre",
+                      "blockquote",
+                      "h1",
+                      "h2",
+                      "h3",
+                    ]}
+                    unwrapDisallowed
+                  >
+                    {m.content}
+                  </Markdown>
+                </div>
               </article>
             ))}
           </div>
@@ -427,7 +449,14 @@ export function Chat() {
           >
             发送
           </button>
-          {msg && <p role="alert">{msg}</p>}
+          {msg && (
+            <p role="alert">
+              {msg}{" "}
+              {/模型|LLM/i.test(msg) && (
+                <Link to="/settings">去配置模型 →</Link>
+              )}
+            </p>
+          )}
         </section>
         <section>
           <h2>分析过程</h2>
@@ -500,6 +529,11 @@ export function Settings() {
                     "ModelArts（华为云）",
                     "https://api.modelarts-maas.com/openai/v1",
                     "deepseek-v3",
+                  ],
+                  [
+                    "阿里云",
+                    "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+                    "deepseek-v4.1-flash-1017",
                   ],
                   ["DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"],
                 ].map(([t, u, m]) => (
@@ -599,6 +633,7 @@ export function Settings() {
             </label>
           ))}
           <label
+            className="skill-drop"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();

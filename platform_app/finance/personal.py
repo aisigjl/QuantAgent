@@ -120,7 +120,7 @@ def save_rows(store, rows):
     return {"saved": len(rows)}
 
 
-def protection(price, shares, budget, symbol):
+def protection(price, shares, budget, symbol, support=None):
     rule = instrument(symbol)
     policy = RiskPolicy().model_dump()
     entry = D(price) * shares
@@ -137,7 +137,8 @@ def protection(price, shares, budget, symbol):
     # Smallest tradable stop that fits the gross-to-net loss budget.
     tick = D(rule["tick"])
     hi = int(D(price) / tick)
-    lo = 1
+    floor = max(D(price) * D("0.92"), D(support or 0))
+    lo = max(1, int((floor / tick).to_integral_value(rounding=ROUND_CEILING)))
     while lo < hi:
         mid = (lo + hi) // 2
         if loss(tick * mid) <= D(budget):
@@ -216,8 +217,10 @@ def health(store, state=None):
                     if ratio is not None
                     else "其他持仓缺少估值，仓位占比待核对"
                 )
+                lows = [b["low"] for b in market["bars"][-20:] if b.get("low")]
+                support = min(lows) if lows and min(lows) < price else None
                 stop, loss = protection(
-                    price, q, profile["max_single_trade_risk"], symbol
+                    price, q, profile["max_single_trade_risk"], symbol, support
                 )
                 # Cost-to-current drawdown estimates fee-inclusive loss already incurred.
                 _, cost_loss = protection(

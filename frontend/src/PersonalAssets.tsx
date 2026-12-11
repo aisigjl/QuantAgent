@@ -161,7 +161,9 @@ export function PersonalAssets() {
     [state, S] = useState<Item>(),
     [health, H] = useState<Item>(),
     [visible, V] = useState(false),
-    [importing, I] = useState<Item | null>(),
+    [importing, I] = useState<Item | null | undefined>(
+      new URLSearchParams(location.search).has("add") ? null : undefined,
+    ),
     [group, G] = useState(""),
     [gname, N] = useState(""),
     [symbol, Y] = useState(""),
@@ -324,7 +326,7 @@ export function PersonalAssets() {
                       <button onClick={() => I(null)}>更多导入方式 ▾</button>
                     </div>
                     <div className="table-scroll">
-                      <table>
+                      <table className="holdings">
                         <thead>
                           <tr>
                             {[
@@ -345,14 +347,17 @@ export function PersonalAssets() {
                             const price = r.latest_price;
                             return (
                               <tr key={r.id}>
-                                <td>
+                                <td data-label="标的">
                                   {r.name} {r.symbol}
                                 </td>
-                                <td>{r.shares}</td>
-                                <td>{r.avg_cost}</td>
-                                <td>{currency(price)}</td>
-                                <td>{currency(r.market_value)}</td>
+                                <td data-label="股数">{r.shares}</td>
+                                <td data-label="平均成本">{r.avg_cost}</td>
+                                <td data-label="最新价">{currency(price)}</td>
+                                <td data-label="市值">
+                                  {currency(r.market_value)}
+                                </td>
                                 <td
+                                  data-label="浮动盈亏"
                                   className={
                                     price == null
                                       ? ""
@@ -372,7 +377,7 @@ export function PersonalAssets() {
                                       ) +
                                       "%"}
                                 </td>
-                                <td>
+                                <td data-label="操作">
                                   {links(r.symbol)}{" "}
                                   <button onClick={() => I(r)}>编辑</button>{" "}
                                   <button
@@ -482,7 +487,7 @@ export function PersonalAssets() {
                                       : (100 * c.factors[k]).toFixed(2) + "%"),
                                 )
                                 .join(" · ")}
-                              　持仓浮盈 {currency(c.pnl)}
+                              · 持仓浮盈 {currency(c.pnl)}
                             </p>
                             <p>建议止损保护价 {currency(c.stop_price)}</p>
                           </article>

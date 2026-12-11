@@ -317,7 +317,8 @@ export default function StrategyLab() {
             <p key={r.id}>
               {factors.find((f) => f.factor_id === r.id)?.name || "自定义因子"}{" "}
               · Rank IC {r.rank_ic?.toFixed(3) ?? "截面样本不足"} · 收益{" "}
-              {r.profit} 元 · 回撤 {r.drawdown}%
+              {r.profit} 元 · 回撤{" "}
+              {r.drawdown == null ? "—" : r.drawdown.toFixed(2) + "%"}
             </p>
           ))}
         </section>
