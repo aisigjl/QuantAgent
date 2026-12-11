@@ -3,13 +3,13 @@
 AI 炒股与历史数据分析 Agent — 项目入口
 ==========================================
 提供三种运行模式：
-  1. 交互模式:       python main.py
+  1. 交互模式:       python main.py --interactive
   2. 单次分析模式:   python main.py --ticker AAPL --months 3
   3. 多智能体流水线: python main.py --ticker NVDA --multi-agent --event "美联储降息"
 
 使用方法:
   # 交互式对话
-  python main.py
+  python main.py --interactive
 
   # 单次分析（通用 Agent）
   python main.py --ticker AAPL --months 3
@@ -29,6 +29,17 @@ import os
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
+
+# Preserve the original interface at the default URL and keep CLI analysis available.
+if __name__ == "__main__":
+    if "--legacy-web" in sys.argv:
+        sys.argv[sys.argv.index("--legacy-web")] = "--web"
+    if (len(sys.argv) == 1 or "--web" in sys.argv or "--studio" in sys.argv) and "--share" not in sys.argv:
+        from platform_app.__main__ import main as platform_main
+        args = [arg for arg in sys.argv[1:] if arg not in ("--web", "--studio")]
+        if "--studio" in sys.argv:
+            args += ["--ui", "studio"]
+        raise SystemExit(platform_main(args))
 
 # 确保项目根目录在 Python Path 中
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -367,6 +378,7 @@ def parse_args():
   python main.py --ticker AAPL --backtest-only       # 仅回测（不调用 LLM）
         """,
     )
+    parser.add_argument("--interactive", action="store_true", help="使用原终端交互模式")
     parser.add_argument("--ticker", "-t", type=str, help="股票代码")
     parser.add_argument("--months", "-m", type=int, default=3, help="回溯月数（默认 3）")
     parser.add_argument("--start", type=str, help="起始日期 YYYY-MM-DD")

@@ -20,7 +20,7 @@ from typing import Any
 
 # 数据目录
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-DATA_DIR = PROJECT_ROOT / "data"
+DATA_DIR = Path(os.getenv("QUANTAGENT_DATA_DIR", PROJECT_ROOT / "data"))
 
 
 def _ensure_data_dir() -> None:
@@ -54,7 +54,7 @@ SETTINGS_FILE = DATA_DIR / "settings.json"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "llm_base_url": "https://api.modelarts-maas.com/openai/v1",
-    "llm_api_key": "9T5HD-j9VK1Yyv030km0xQy23EB7O4BjkAsfzI0QHKzU0UWb_k37pUP0EOm-6ypkI4jNrNWj1Tx6znbmT0Y_AQ",
+    "llm_api_key": "",
     "llm_model": "deepseek-v3",
     "max_react_steps": 10,
     "temperature": 0.3,

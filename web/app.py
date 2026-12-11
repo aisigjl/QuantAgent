@@ -18,10 +18,10 @@ from web.pages.settings import build_settings_page
 from web.pages.multi_agent import build_multi_agent_page
 
 
-def create_app() -> gr.Blocks:
+def create_app(integrated: bool = False) -> gr.Blocks:
     """创建并配置 Gradio 应用"""
 
-    with gr.Blocks(title="QuantAgent · 量化分析") as app:
+    with gr.Blocks(title="QuantAgent", analytics_enabled=False) as app:
 
         # ---- 全局会话状态 ----
         session_state = gr.State(AgentSession())
@@ -36,7 +36,7 @@ def create_app() -> gr.Blocks:
 
         with gr.Tabs(elem_id="quant-shell", overflow_behavior="wrap"):
             with gr.TabItem("首页", id="home"):
-                build_home_page(session_state)
+                build_home_page(session_state, app)
 
             with gr.TabItem("行情仪表盘", id="dashboard"):
                 dashboard_load_fn, dashboard_outputs = build_dashboard_page(session_state)
@@ -52,6 +52,12 @@ def create_app() -> gr.Blocks:
 
             with gr.TabItem("多智能体", id="multi-agent"):
                 build_multi_agent_page()
+
+            with gr.TabItem("研究平台", id="studio"):
+                if integrated:
+                    gr.Markdown("[进入 QuantAgent 研究平台](/studio/market)")
+                else:
+                    gr.Markdown("运行 `python -m platform_app` 后，[进入 QuantAgent 研究平台](http://127.0.0.1:8000/studio/market)。")
 
             with gr.TabItem("模型配置", id="settings"):
                 build_settings_page(session_state)

@@ -32,7 +32,9 @@ def build_dashboard_page(session_state: gr.State):
     with gr.Row(elem_id="dashboard-toolbar"):
         status_msg = gr.Markdown("正在获取市场数据…", elem_id="dashboard-status", scale=3)
         update_time_display = gr.Markdown("", elem_id="dashboard-update-time")
-        refresh_btn = gr.Button("刷新数据", variant="primary", size="sm", scale=0, min_width=96)
+        refresh_btn = gr.Button("刷新行情", variant="primary", size="sm", scale=0, min_width=96)
+
+        analyze_btn = gr.Button("分析已有行情（调用模型）", size="sm", scale=0, min_width=140)
 
     with gr.Column(elem_classes=["qa-panel"]):
         gr.HTML("<h3>主要指数</h3>", elem_classes=["qa-panel-heading"])
@@ -78,16 +80,16 @@ def build_dashboard_page(session_state: gr.State):
 
     def on_page_load() -> tuple:
         """页面初始加载：从缓存获取分析结果"""
-        return _load_and_render(force_refresh=False)
+        return _load_and_render(force_refresh=False, cache_only=True)
 
     def on_refresh() -> tuple:
         """强制刷新：跳过缓存重新获取数据"""
-        return _load_and_render(force_refresh=True)
+        return _load_and_render(force_refresh=True, analyze=False)
 
-    def _load_and_render(force_refresh: bool = False) -> tuple:
+    def _load_and_render(force_refresh: bool = False, cache_only: bool = False, analyze: bool = True, analyze_cached: bool = False) -> tuple:
         """核心渲染逻辑：获取数据 → 渲染所有组件"""
         try:
-            analysis = get_cached_market_analysis(force_refresh=force_refresh)
+            analysis = get_cached_market_analysis(force_refresh=force_refresh, cache_only=cache_only, analyze=analyze, analyze_cached=analyze_cached)
         except Exception as e:
             traceback.print_exc()
             return _render_error(str(e))
@@ -98,7 +100,15 @@ def build_dashboard_page(session_state: gr.State):
         cached_at = analysis.get("cached_at", "")
 
         # 状态消息
-        status = "当前显示缓存数据" if is_cached else "数据已更新"
+        if analysis.get("cache_missing"):
+            status = "尚无本地缓存；点击刷新行情获取最新内容，页面打开本身不会调用模型。"
+        elif analysis.get("is_stale"):
+            status = "历史缓存可能已过期；请核对更新时间，需要更新时点击刷新行情。"
+        elif is_cached:
+            cache_time = _format_time(cached_at)
+            status = f"✅ 数据来自缓存（{cache_time}）— 点击「刷新行情」获取实时数据"
+        else:
+            status = f"✅ 数据已更新（{_format_time(cached_at)}）"
 
         # 指数卡片
         cards_html = _render_index_cards(market_data.get("indices", []))
@@ -145,7 +155,7 @@ def build_dashboard_page(session_state: gr.State):
             '</div>'
             '</div>'
         )
-        error_md = f"❌ 数据获取失败: {error_msg}\n\n请检查网络连接后点击「刷新数据」重试。"
+        error_md = f"❌ 数据获取失败: {error_msg}\n\n请检查网络连接后点击「刷新行情」重试。"
         return (
             "⚠️ 数据暂不可用，请点击刷新重试",
             cards_html,
@@ -175,6 +185,7 @@ def build_dashboard_page(session_state: gr.State):
         stocks_table, hot_stocks_md, risk_warnings_md,
         news_md, update_time_display,
     ]
+    analyze_btn.click(lambda: _load_and_render(analyze_cached=True), inputs=[], outputs=outputs)
     return on_page_load, outputs
 
 

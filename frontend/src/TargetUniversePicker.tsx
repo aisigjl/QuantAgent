@@ -1,0 +1,151 @@
+import { useEffect, useState } from "react";
+import { api, type Item } from "./api";
+export function TargetUniversePicker({
+  value,
+  onChange,
+}: {
+  value: Item[];
+  onChange: (v: Item[]) => void;
+}) {
+  const [mode, M] = useState("指定单股 / 手动多选"),
+    [query, Q] = useState(""),
+    [industry, I] = useState(""),
+    [industries, Is] = useState<string[]>([]),
+    [pool, P] = useState(""),
+    [pools, Ps] = useState<Item[]>([]),
+    [mine, A] = useState<Item[]>([]),
+    [rows, R] = useState<Item[]>([]),
+    [error, E] = useState("");
+  useEffect(() => {
+    Promise.all([
+      api("/finance/watchlist"),
+      api("/finance/industries"),
+      api("/finance/pools"),
+    ])
+      .then(([w, i, p]) => {
+        A(
+          Array.from(
+            new Map<string, Item>(
+              [...w.positions, ...w.items].map((r) => [r.symbol, r]),
+            ).values(),
+          ),
+        );
+        Is(i);
+        Ps(
+          p.filter(
+            (r: Item) =>
+              r.members.length > 0 && r.id !== "my_watchlist_and_positions",
+          ),
+        );
+      })
+      .catch((e) => E(e.message));
+  }, []);
+  useEffect(() => {
+    let live = true;
+    R([]);
+    const pending =
+      mode === "我的持仓与自选"
+        ? Promise.resolve(mine)
+        : mode === "透明代表池"
+          ? Promise.resolve(pools.find((p) => p.id === pool)?.members || [])
+          : (mode === "按行业板块" && !industry) ||
+              (mode.startsWith("指定") && !query)
+            ? Promise.resolve([])
+            : api(
+                "/finance/securities/search?limit=100&" +
+                  (mode === "按行业板块"
+                    ? "industry=" + encodeURIComponent(industry)
+                    : "q=" + encodeURIComponent(query)),
+              );
+    pending
+      .then((r: Item[]) => live && R(r))
+      .catch((e) => live && E(e.message));
+    return () => {
+      live = false;
+    };
+  }, [mode, query, industry, pool, pools, mine]);
+  const has = (s: string) => value.some((v) => v.symbol === s);
+  return (
+    <section className="panel">
+      <h2>选择目标股票池</h2>
+      <div className="toolbar">
+        {[
+          "指定单股 / 手动多选",
+          "我的持仓与自选",
+          "按行业板块",
+          "透明代表池",
+        ].map((m) => (
+          <button key={m} aria-pressed={mode === m} onClick={() => M(m)}>
+            {m}
+            {m === "我的持仓与自选" ? " (" + mine.length + ")" : ""}
+          </button>
+        ))}
+      </div>
+      {mode.startsWith("指定") ? (
+        <label>
+          搜索股票
+          <input
+            value={query}
+            placeholder="代码、名称或拼音首字母"
+            onChange={(e) => Q(e.target.value)}
+          />
+        </label>
+      ) : mode === "按行业板块" ? (
+        <label>
+          行业
+          <select value={industry} onChange={(e) => I(e.target.value)}>
+            <option value="">请选择</option>
+            {industries.map((i) => (
+              <option key={i}>{i}</option>
+            ))}
+          </select>
+        </label>
+      ) : mode === "透明代表池" ? (
+        <label>
+          代表池
+          <select value={pool} onChange={(e) => P(e.target.value)}>
+            <option value="">请选择</option>
+            {pools.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      <div className="toolbar">
+        {rows.map((r) => (
+          <button
+            key={r.symbol}
+            aria-pressed={has(r.symbol)}
+            disabled={!has(r.symbol) && value.length >= 20}
+            onClick={() =>
+              onChange(
+                has(r.symbol)
+                  ? value.filter((v) => v.symbol !== r.symbol)
+                  : [...value, r],
+              )
+            }
+          >
+            {r.name} {r.symbol}
+          </button>
+        ))}
+        {rows.length > 0 && rows.length <= 20 && !mode.startsWith("指定") && (
+          <button onClick={() => onChange(rows)}>选用此池全部标的</button>
+        )}
+      </div>
+      <p>已选 {value.length} / 20</p>
+      <div className="toolbar">
+        {value.map((r) => (
+          <button
+            key={r.symbol}
+            onClick={() => onChange(value.filter((v) => v.symbol !== r.symbol))}
+          >
+            {r.name} {r.symbol} ×
+          </button>
+        ))}
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}
