@@ -206,7 +206,7 @@ export function SecurityPicker({
     <section className="panel">
       <div className="section-title">
         <h2>证券直选</h2>
-        <a href="/studio/market">{brief?.headline}　查看完整简报 →</a>
+        <span>{brief?.headline}</span>
       </div>
       <input
         className="security-query"

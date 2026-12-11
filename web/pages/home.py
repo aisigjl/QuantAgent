@@ -97,7 +97,7 @@ element.addEventListener("click", (event) => {
 """
 
 
-def build_home_page(session_state: gr.State, app: gr.Blocks) -> None:
+def build_home_page(session_state: gr.State, app: gr.Blocks, skill_switchboard, refresh_btn) -> None:
     """构建市场快讯与事件研判工作台。"""
     initial_news = []
     custom_skills: list[dict[str, Any]] = []
@@ -112,7 +112,7 @@ def build_home_page(session_state: gr.State, app: gr.Blocks) -> None:
 
     with gr.Row(elem_id="news-toolbar"):
         news_status = gr.Markdown(_news_status(initial_news), scale=3, min_width=150)
-        refresh_btn = gr.Button("刷新快讯", variant="secondary", size="sm", scale=0, min_width=96)
+
 
     with gr.Row(equal_height=False, elem_id="home-workspace"):
         news_feed = gr.HTML(
@@ -127,23 +127,6 @@ def build_home_page(session_state: gr.State, app: gr.Blocks) -> None:
 
     report_panel = gr.Markdown("", elem_id="market-event-report", elem_classes=["event-report"])
 
-    with gr.Accordion("技能管理", open=False, elem_id="skill-manager"):
-        skill_switchboard = gr.CheckboxGroup(
-            label="用于事件研判的技能",
-            choices=enabled_skills,
-            value=enabled_skills,
-        )
-        skill_panel = gr.HTML(_skill_panel_html(enabled_skills, custom_skills))
-        gr.HTML(_skill_upload_rules_html())
-        skill_md_file = gr.File(
-            label="上传 SKILL.md",
-            file_count="single",
-            type="filepath",
-        )
-        with gr.Row():
-            mount_skill_btn = gr.Button("挂载技能", variant="primary", size="sm")
-            skill_upload_status = gr.Markdown("", scale=3)
-
     news_state = gr.State([])
     selected_news = gr.State(None)
     custom_skills_state = gr.State(custom_skills)
@@ -152,17 +135,6 @@ def build_home_page(session_state: gr.State, app: gr.Blocks) -> None:
                        analyze_btn, event_header, trace_panel, report_panel]
     app.load(_on_refresh_news, outputs=refresh_outputs)
     refresh_btn.click(_on_refresh_news, outputs=refresh_outputs)
-
-    skill_switchboard.change(
-        _skill_panel_html,
-        inputs=[skill_switchboard, custom_skills_state],
-        outputs=[skill_panel],
-    )
-    mount_skill_btn.click(
-        _on_mount_custom_skill,
-        inputs=[skill_md_file, custom_skills_state, skill_switchboard],
-        outputs=[custom_skills_state, skill_panel, skill_upload_status, skill_md_file, skill_switchboard],
-    )
 
     news_feed.select(
         _preview_news,
@@ -177,6 +149,37 @@ def build_home_page(session_state: gr.State, app: gr.Blocks) -> None:
         concurrency_id="home-news",
         show_progress="hidden",
     )
+
+
+def build_skill_controls(skill_switchboard):
+    custom_skills = [{"name": path.parent.name} for path in UPLOADED_SKILLS_DIR.glob("*/SKILL.md")]
+    enabled_skills = _skill_choices(custom_skills)
+    with gr.Accordion("技能管理", open=False, elem_id="skill-manager"):
+        skill_switchboard.render()
+        skill_panel = gr.HTML(_skill_panel_html(enabled_skills, custom_skills))
+        gr.HTML(_skill_upload_rules_html())
+        skill_md_file = gr.File(
+            label="上传 SKILL.md",
+            file_count="single",
+            type="filepath",
+        )
+        with gr.Row():
+            mount_skill_btn = gr.Button("挂载技能", variant="primary", size="sm")
+            skill_upload_status = gr.Markdown("", scale=3)
+
+    custom_skills_state = gr.State(custom_skills)
+    skill_switchboard.change(
+        _skill_panel_html,
+        inputs=[skill_switchboard, custom_skills_state],
+        outputs=[skill_panel],
+    )
+    mount_skill_btn.click(
+        _on_mount_custom_skill,
+        inputs=[skill_md_file, custom_skills_state, skill_switchboard],
+        outputs=[custom_skills_state, skill_panel, skill_upload_status, skill_md_file, skill_switchboard],
+    )
+
+    return skill_switchboard
 
 
 def _source_headlines(source: str) -> list[dict[str, Any]]:
@@ -411,7 +414,7 @@ def _analyze_news(item: dict[str, Any] | None, enabled_skills: list[str]):
         steps.append(_trace_step("RISK_DISABLED", "风险框架关闭：仅输出方向性判断，不生成风控约束。", "tool_result failure"))
 
     steps.append(_trace_step("FINAL_SYNTHESIS", "完成事件影响研判，生成可演示分析报告。", "tool_result success"))
-    yield header, _trace_html(steps), _final_report(
+    report = _final_report(
         item,
         tags,
         rag_enabled,
@@ -422,6 +425,31 @@ def _analyze_news(item: dict[str, Any] | None, enabled_skills: list[str]):
         market_enabled,
         price_action_enabled,
     )
+
+    from platform_app.store import Store
+    from platform_app.finance import company_graph, stock_room
+    store = Store()
+    facts = {"N1": {"title":item["title"], "source":item["source"], "url":item["url"]}}
+    try:
+        with store.db() as db:
+            result = company_graph.propagate(db, company_graph.Event(text=item["title"]+" "+item.get("summary","")), persist=False)
+        paths = [path["nodes"] for path in result["paths"] if 2 <= len(path["nodes"]) <= 3]
+        facts["F1"] = paths
+        lines = []
+        for path in paths:
+            code = path[-1]
+            if code.isdigit():
+                label = result["names"].get(code,code)
+                lines.append(" → ".join(path[:-1])+f" → [{label} {code}](/?stock={code})")
+        report += "\n\n**产业链传导**\n\n" + ("\n\n".join(dict.fromkeys(lines)) or "暂无匹配标的")
+    except ValueError:
+        report += "\n\n当前快讯未匹配到本地产业链关系。"
+    answer = stock_room.generate(store,"事件研究员",facts,"分析该快讯和可核验的产业链关联")
+    if answer:
+        report += "\n\n"+answer["text"]+" "+" ".join("["+ref+"]" for ref in answer["refs"])
+    else:
+        report += "\n\n模型研判暂不可用。以上为来源快讯及本地规则分析。"
+    yield header, _trace_html(steps), report
 
 
 def _extract_tags(item: dict[str, Any]) -> list[str]:

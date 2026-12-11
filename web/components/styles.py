@@ -7,18 +7,18 @@ import gradio as gr
 
 
 PALETTE = {
-    "canvas": "#F4F1EA",
-    "surface": "#FFFDFA",
-    "inset": "#EEE9E0",
-    "line": "#DED7CB",
-    "ink": "#252720",
-    "muted": "#626358",
-    "accent": "#8B422D",
-    "accent-hover": "#71321F",
-    "accent-soft": "#F2E4DA",
-    "gain": "#286347",
-    "loss": "#A13E3B",
-    "warning": "#7C581B",
+    "canvas": "#F6F3EC",
+    "surface": "#FFFFFF",
+    "inset": "#EFECE4",
+    "line": "#E5DFD3",
+    "ink": "#231F20",
+    "muted": "#5C564E",
+    "accent": "#8C4A32",
+    "accent-hover": "#733B27",
+    "accent-soft": "#F5EAE3",
+    "gain": "#B9382C",
+    "loss": "#2B6E4F",
+    "warning": "#C2410C",
     "info": "#385D76",
 }
 
@@ -93,7 +93,7 @@ class QuantTerminalTheme(gr.themes.Base):
 
 CSS_VARIABLES = "\n".join(f"  --qa-{name}: {value};" for name, value in PALETTE.items())
 CUSTOM_CSS = (
-    ":root {\n" + CSS_VARIABLES + "\n}\n"
+    Path(__file__).with_name("warm-sand.css").read_text() + ":root {\n" + CSS_VARIABLES + "\n}\n"
     + Path(__file__).with_name("theme.css").read_text(encoding="utf-8")
 )
 

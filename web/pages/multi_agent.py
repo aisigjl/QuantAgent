@@ -31,7 +31,7 @@ def run_multi_agent_analysis(
     """
     流式执行多智能体分析。yield 累积的 Markdown 文本供 gr.Markdown 渲染。
     """
-    chief = _get_chief()
+
 
     if not ticker or not ticker.strip():
         yield "## ⚠️ 请输入目标标的代码"
@@ -40,6 +40,28 @@ def run_multi_agent_analysis(
     ticker = ticker.strip().upper()
 
     try:
+        from platform_app.store import Store
+        from platform_app.finance import fact_pack, stock_room
+        import json
+        pack = fact_pack.get_pack(Store(), ticker)
+        limits = stock_room.redlines(pack)
+        evidence = json.dumps(stock_room.evidence(pack), ensure_ascii=False)
+        event = (event or "") + "\n引用以下事实包中实际存在的编号：\n" + evidence
+        appendix = "\n\n**证据核对** " + " · ".join("["+r["id"]+"] "+r["label"] for r in pack["facts"][:2])
+        if pack["news"]:
+            appendix += " · [N1] "+pack["news"][0]["title"]
+        appendix += "\n\n**空头证伪红线** " + ("；".join(f"{r['label']} {r['value']} [{r['ref']}]" for r in limits) or "暂无可核验的技术位")
+        from platform_app.finance.research_accounts import describe
+        acct = describe(Store(),"real_synced")
+        price = pack["quote"].get("price")
+        if price:
+            execution = stock_room.size(pack, acct, stock_room.Sizing(mode="343"))
+            verdict = {"APPROVED":"通过","CLAMPED":"裁剪","REJECTED":"拒绝"}[execution["status"]]
+            appendix += f"\n\n**风控总监裁决（实盘账本）** {verdict} · 允许上限 {execution['shares']} 股 · 止损预算 {execution['budget']} 元"
+        else:
+            appendix += "\n\n**风控总监裁决** 拒绝 · 缺少可核验报价"
+        yield "已核对事实包与实盘账本。" + appendix
+        chief = _get_chief()
         for accumulated_output in chief.process_event_stream(
             ticker=ticker,
             event=event,
@@ -49,11 +71,12 @@ def run_multi_agent_analysis(
             holding_cost=holding_cost,
         ):
             yield accumulated_output
+        yield accumulated_output + appendix
     except Exception as e:
-        yield f"\n\n## ❌ 研判异常\n```\n{traceback.format_exc()}\n```"
+        yield f"研判未完成（{type(e).__name__}）。" + locals().get("appendix","")
 
 
-def build_multi_agent_page() -> gr.Blocks:
+def build_multi_agent_page(symbol=None) -> gr.Blocks:
     """构建多智能体协同决策页面。"""
 
     with gr.Blocks() as page:
@@ -63,7 +86,7 @@ def build_multi_agent_page() -> gr.Blocks:
 模拟对冲基金内部的多角色协同研判流程：
 **📡 情报分析师** → **📈 技术分析师** → **🛡️ 风控总监** → **🧠 首席策略师**
 
-输入以下信息，系统将实时展示各 Agent 的分析过程并给出研究摘要。账户风控、因子检验和可复现回测可在[公告研究工作台](/studio/?page=总览)核对。
+输入以下信息，系统将实时展示各 Agent 的分析过程并给出研究摘要。
         """)
 
         with gr.Row(equal_height=False):
@@ -73,7 +96,7 @@ def build_multi_agent_page() -> gr.Blocks:
             with gr.Column(scale=1):
                 gr.Markdown("### 📋 交易参数")
 
-                ticker_input = gr.Textbox(
+                ticker_input = symbol if symbol is not None else gr.Textbox(
                     label="🎯 目标标的",
                     placeholder="A股: 000066/600519  港股: 00700  美股: AAPL",
                     value="000066",
@@ -153,4 +176,4 @@ def build_multi_agent_page() -> gr.Blocks:
             outputs=terminal_output,
         )
 
-    return page
+    return position_input, shares_input, cost_input

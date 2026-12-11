@@ -30,17 +30,17 @@ export default function StockChart({
   useEffect(() => {
     if (!host.current || !rows.length) return;
     const style = getComputedStyle(host.current),
-      up = style.getPropertyValue("--quote-gain").trim() || "#ed7878",
-      down = style.getPropertyValue("--quote-loss").trim() || "#56bc95";
+      up = style.getPropertyValue("--quote-gain").trim() || "#C83E31",
+      down = style.getPropertyValue("--quote-loss").trim() || "#2B6E4F";
     const chart = createChart(host.current, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: "#121e24" },
-        textColor: "#c8d6d3",
+        background: { type: ColorType.Solid, color: "#FFFFFF" },
+        textColor: "#5C564E",
       },
       grid: {
-        vertLines: { color: "#203037" },
-        horzLines: { color: "#26363c" },
+        vertLines: { color: "#EFECE4" },
+        horzLines: { color: "#EFECE4" },
       },
       localization: { locale: "zh-CN" },
       rightPriceScale: { scaleMargins: { top: 0.12, bottom: 0.25 } },
@@ -81,8 +81,9 @@ export default function StockChart({
       })),
     );
     for (const [k, c] of [
-      ["ma20", "#f6c177"],
-      ["ma60", "#af9cdd"],
+      ["ma5", "#C58B2B"], ["ma10", "#3A8F6E"],
+      ["ma20", "#A65B3F"],
+      ["ma60", "#4B6B8A"],
     ])
       chart
         .addSeries(LineSeries, {
@@ -149,10 +150,10 @@ export default function StockChart({
         : [[entry, "买入参考"] as const]
     )
       .filter(([v]) => v > 0)
-      .map(([v, n]) => create(v, n, "#5ed6a3", LineStyle.Dashed));
+      .map(([v, n]) => create(v, n, "#3A8F6E", LineStyle.Dashed));
     if (pack.quote.price > 0 && pack.quote.price !== entry)
-      lines.push(create(pack.quote.price, "现价", "#c8d6d3", LineStyle.Dotted));
-    if (stop > 0) lines.push(create(stop, "止损", "#f07878", LineStyle.Solid));
+      lines.push(create(pack.quote.price, "现价", "#5C564E", LineStyle.Dotted));
+    if (stop > 0) lines.push(create(stop, "止损", "#B9382C", LineStyle.Solid));
     for (const value of confirms
       .split(",")
       .map(Number)
@@ -177,8 +178,8 @@ export default function StockChart({
       </div>
       <small>
         {pack.chart_basis} · {rows.length} 个交易日　
-        <span style={{ color: "#f6c177" }}>MA20</span>　
-        <span style={{ color: "#af9cdd" }}>MA60</span>
+        <span style={{ color: "#A65B3F" }}>MA20</span>　
+        <span style={{ color: "#4B6B8A" }}>MA60</span>
       </small>
       <div className="candle-host" ref={host} />
       <small>

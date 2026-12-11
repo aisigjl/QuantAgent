@@ -21,7 +21,7 @@ export default function ReturnComparison({ result }: { result: Item }) {
       <div style={{ height: 245, minWidth: 0 }}>
         <ResponsiveContainer>
           <LineChart data={result.curve}>
-            <CartesianGrid stroke="#334244" vertical={false} />
+            <CartesianGrid stroke="#EFECE4" vertical={false} />
             <XAxis dataKey="date" minTickGap={40} />
             <YAxis
               width={65}
@@ -33,7 +33,7 @@ export default function ReturnComparison({ result }: { result: Item }) {
               name="策略"
               type="linear"
               dataKey="strategy"
-              stroke="#8eddb4"
+              stroke="#8C4A32"
               dot={false}
               isAnimationActive={false}
             />
@@ -41,7 +41,7 @@ export default function ReturnComparison({ result }: { result: Item }) {
               name="沪深 300"
               type="linear"
               dataKey="benchmark"
-              stroke="#d3a86c"
+              stroke="#4B6B8A"
               dot={false}
               isAnimationActive={false}
             />

@@ -11,7 +11,6 @@ import httpx
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from ..model import complete, default_model
 from ..security import validate_url, use_environment_proxy
 from ..store import uid, now
 from . import fact_pack as fp, ledger
@@ -39,28 +38,25 @@ def generate(store, role, evidence, question):
         ),
     ]
     try:
-        conn = default_model(store)
-        if conn:
-            msg, _ = complete(conn, messages)
-        else:
-            # Honor the existing classic Settings connection without copying its credential into SQLite.
-            path = Path(__file__).resolve().parents[2] / "data/settings.json"
-            cfg = json.loads(path.read_text())
-            url = validate_url(cfg["llm_base_url"])
-            if not cfg.get("llm_model"):
-                return None
-            with httpx.Client(
-                timeout=35, trust_env=use_environment_proxy(url)
-            ) as client:
-                resp = client.post(
-                    url + "/chat/completions",
-                    headers={"Authorization": "Bearer " + cfg.get("llm_api_key", "")},
-                    json=dict(
-                        model=cfg["llm_model"], messages=messages, max_tokens=3000
-                    ),
-                )
-                resp.raise_for_status()
-                msg = resp.json()["choices"][0]["message"]
+        from web.utils.persistence import load_settings
+        cfg = load_settings()
+        if not cfg.get("llm_api_key") and "localhost" not in cfg["llm_base_url"] and "127.0.0.1" not in cfg["llm_base_url"]:
+            return None
+        url = validate_url(cfg["llm_base_url"])
+        if not cfg.get("llm_model"):
+            return None
+        with httpx.Client(
+            timeout=35, trust_env=use_environment_proxy(url)
+        ) as client:
+            resp = client.post(
+                url + "/chat/completions",
+                headers={"Authorization": "Bearer " + cfg.get("llm_api_key", "")},
+                json=dict(
+                    model=cfg["llm_model"], messages=messages, temperature=cfg.get("temperature",0.3), max_tokens=3000
+                ),
+            )
+            resp.raise_for_status()
+            msg = resp.json()["choices"][0]["message"]
         raw = msg["content"]
         answer = json.loads(raw[raw.index("{") : raw.rindex("}") + 1])
         refs = [str(v).strip(" []") for v in answer["refs"]]

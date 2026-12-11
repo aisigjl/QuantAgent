@@ -105,10 +105,13 @@ class BaseAgent:
         self._on_step = on_step
 
         # ---- LLM 客户端 ----
-        base_url = os.getenv("LLM_BASE_URL") or settings.LLM_BASE_URL
-        api_key = os.getenv("LLM_API_KEY") or settings.LLM_API_KEY
-        self.model = os.getenv("LLM_MODEL") or settings.LLM_MODEL
-        self.temperature = float(os.getenv("LLM_TEMPERATURE", "0.3"))
+        from web.utils.persistence import load_settings
+        saved = load_settings()
+        self.max_steps = saved.get("max_react_steps", max_steps)
+        base_url = saved.get("llm_base_url") or os.getenv("LLM_BASE_URL") or settings.LLM_BASE_URL
+        api_key = saved.get("llm_api_key") or os.getenv("LLM_API_KEY") or settings.LLM_API_KEY
+        self.model = saved.get("llm_model") or os.getenv("LLM_MODEL") or settings.LLM_MODEL
+        self.temperature = float(saved.get("temperature", 0.3))
         self.llm_timeout = float(os.getenv("LLM_TIMEOUT") or settings.LLM_TIMEOUT)
 
         self.client = openai.OpenAI(

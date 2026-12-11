@@ -42,6 +42,12 @@ def init(store):
                 db.execute("INSERT OR IGNORE INTO security_master VALUES(?,?,?,?,?,NULL,NULL,NULL,?)",
                            (stock[:6], exchange(stock[:6]), name, initials, industry, now()))
 
+        import csv
+        with Path(__file__).with_name("security_directory.tsv").open(encoding="utf-8") as directory:
+            db.executemany("INSERT OR IGNORE INTO security_master(symbol,exchange,name,pinyin_initials,industry,updated_at) VALUES(?,?,?,?,?,?)",
+                           ((code, exchange(code), name, initials, sector or None, now())
+                            for code,name,initials,sector in csv.reader(directory, delimiter="\t")))
+
 
 def personal_symbols(store):
     with store.db() as db:

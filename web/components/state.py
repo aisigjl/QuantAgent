@@ -79,16 +79,13 @@ class AgentSession:
     @property
     def agent(self):
         """获取或创建 StreamingTradingAgent 实例"""
-        if self._agent is None:
-            try:
-                from web.utils.persistence import load_settings
-                self.llm_config = {**self.llm_config, **load_settings()}
-                self.reset_agent()
-                return self._agent
-            except Exception:
-                pass
-            from agent.streaming import StreamingTradingAgent
-            self._agent = StreamingTradingAgent()
+        from web.utils.persistence import load_settings
+        saved = load_settings()
+        if self._agent is None or any(self.llm_config.get(k) != v for k,v in saved.items()):
+            self.llm_config.update(saved)
+            history = list(self.chat_messages)
+            self.reset_agent()
+            self.load_chat(self.current_chat_id, history)
         return self._agent
 
     def reset_agent(self) -> None:

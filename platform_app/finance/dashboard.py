@@ -122,7 +122,7 @@ def inspect_positions(store, rows, quotes):
     return alerts, sorted(contributions, key=lambda r: -r["amount"])
 
 
-def build(store, session):
+def build(store, session, analyze=True):
     rows, watch = exposure(store)
     with store.db() as db:
         universe = [
@@ -217,7 +217,7 @@ def build(store, session):
         "市场研究员",
         evidence,
         session + "：结合实际观测解释今天最值得跟踪的矛盾",
-    )
+    ) if analyze else None
     return dict(
         session=session,
         has_positions=bool(rows),
@@ -239,6 +239,8 @@ class Beginner(BaseModel):
     capital: float = Field(100000, gt=0, le=1e9)
     sessions: int = Field(250, ge=20, le=750)
     real: bool = True
+    start_date: date | None = None
+    end_date: date | None = None
 
 
 class Protect(BaseModel):
@@ -290,6 +292,9 @@ def router(store):
         from .contracts import technical, Request
         from .workshop import bundle_for
 
+        if body.dsl_expression:
+            from .factor_dsl import validate
+            validate(body.dsl_expression)
         ident = "selected"
         symbols=list(dict.fromkeys(body.symbols))
         with ThreadPoolExecutor(max_workers=4) as pool:
@@ -300,7 +305,19 @@ def router(store):
                 )
             )
         data = bundle_for(store, ident,symbols=symbols)
-        if len(data["calendar"]) < body.sessions + 60:
+        sessions = body.sessions
+        if body.start_date or body.end_date:
+            if not body.start_date or not body.end_date or body.start_date > body.end_date:
+                raise ValueError("请提供有效的起止日期")
+            hi = body.end_date.isoformat()
+            lo = body.start_date.isoformat()
+            data["calendar"] = [d for d in data["calendar"] if d <= hi]
+            for market_data in data["markets"].values():
+                market_data["bars"] = [b for b in market_data["bars"] if b["date"] <= hi]
+            sessions = sum(d >= lo for d in data["calendar"])
+            if not 20 <= sessions <= 750:
+                raise ValueError("所选区间需覆盖 20 至 750 个共同交易日")
+        if len(data["calendar"]) < sessions + 60:
             raise ValueError(
                 "所选股票池的共同交易日不足以覆盖观察期与预热期，请同步历史行情后重试"
             )
@@ -316,7 +333,7 @@ def router(store):
                 pool_id=ident,winsorize_mad=len(symbols)>1,
                 factor_id=body.idea,dsl_expression=body.dsl_expression,
                 capital=body.capital,
-                sessions=body.sessions,
+                sessions=sessions,
                 strategy_template=body.strategy_template or templates.get(body.idea,"top_k_equal_weight"),
                 execution_constraints={} if body.real else None,
             ),
@@ -378,6 +395,7 @@ def router(store):
                 )
                 for r in bt["equity"]
             ],
+            trades=bt["ledger"],
             performance=deep_market.performance(bt["equity"], body.capital),
             capital=body.capital,
             profit=round(last - body.capital, 2),

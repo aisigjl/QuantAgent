@@ -192,8 +192,7 @@ def generate_ai_analysis(market_data: dict) -> dict:
                hot_stock_recommendations: [{ticker, name, reason, risk}],
                risk_warnings: [str]}
     """
-    from platform_app.classic_bridge import model_settings
-    saved = model_settings() or load_settings()
+    saved = load_settings()
     api_key = saved.get("llm_api_key", "") if saved.get("platform_binding") else (saved.get("llm_api_key") or settings.LLM_API_KEY)
     base_url = saved.get("llm_base_url") or settings.LLM_BASE_URL
     model = saved.get("llm_model") or settings.LLM_MODEL

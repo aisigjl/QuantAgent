@@ -298,23 +298,23 @@ body, body.dark {
 }
 
 .market-map {
-  --map-macro: #f6be76;
-  --map-industry: #bfb4ff;
-  --map-flow: #83dbc0;
-  --map-strategy: #87c9f3;
+  --map-macro: #D99B38;
+  --map-industry: #A65B3F;
+  --map-flow: #3A8F6E;
+  --map-strategy: #4B6B8A;
   display: flex;
   flex-direction: column;
-  background: #142524;
-  border-color: #314542;
-  color: #f3f5ee;
+  background: #FAF7F0;
+  border-color: #E5DFD3;
+  color: #231F20;
 }
 
 .market-map-heading { padding: 15px 14px 12px; }
-#market-map-heading { color: #f3f5ee; }
+#market-map-heading { color: #231F20; }
 
 .market-map-heading p {
   margin: 5px 0 0;
-  color: #b3c6be;
+  color: #5C564E;
   font-size: 11px;
   line-height: 1.5;
 }
@@ -326,15 +326,9 @@ body, body.dark {
   flex: 1;
   min-height: 326px;
   margin: 0 10px;
-  border: 1px solid #47605a;
+  border: 1px solid #E5DFD3;
   border-radius: 8px;
-  background:
-    radial-gradient(circle at center, #a1c8bb22 0 1px, transparent 2px 42px,
-      #b9e5d02b 43px 44px, transparent 45px 84px, #b9e5d02b 85px 86px,
-      transparent 87px 125px, #b9e5d02b 126px 127px, transparent 128px),
-    linear-gradient(#afdfca12 1px, transparent 1px) center / 21px 21px,
-    linear-gradient(90deg, #afdfca12 1px, transparent 1px) center / 21px 21px,
-    radial-gradient(ellipse at center, #254441, #162a28 85%);
+  background: repeating-radial-gradient(circle at center, transparent 0 39px,#E5DFD3 40px 41px, transparent 42px), #FAF7F0;
 }
 
 .market-map [data-theme="macro"] { --zone-color: var(--map-macro); }
@@ -870,3 +864,9 @@ body, body.dark {
   #chat-trace { grid-column: 1; }
   #chat-history .wrap { max-height: 115px; }
 }
+
+.qa-embed {display:block;width:100%;height:750px;border:0;background:#F6F3EC}
+.market-map-zone h3,.market-map-zone h3 span,.market-map-filters button {color:#5C564E}
+.market-map-filters button {background:#EFECE4}.market-map-filters button[aria-pressed=true]{background:#F5EAE3;color:#8C4A32}
+.market-map-zone {border-color:#E5DFD3!important}.market-map-node{color:#231F20}
+.gradio-container .plot-container,.gradio-container .js-plotly-plot{max-width:100%;min-width:0}

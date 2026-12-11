@@ -66,7 +66,7 @@ def build_backtest_page(session_state: gr.State) -> None:
             scale=1,
         )
         initial_capital = gr.Number(
-            label="初始资金 ($)",
+            label="初始资金 (元)",
             value=100_000,
             precision=0,
             scale=1,
@@ -206,8 +206,8 @@ def build_backtest_page(session_state: gr.State) -> None:
         # ---- 详细指标 ----
         details = (
             f"**回测区间**: {result.start_date} ~ {result.end_date}\n\n"
-            f"**初始资金**: ${result.initial_capital:,.2f}\n\n"
-            f"**最终资金**: ${result.final_value:,.2f}\n\n"
+            f"**初始资金**: ¥{result.initial_capital:,.2f}\n\n"
+            f"**最终资金**: ¥{result.final_value:,.2f}\n\n"
             f"**总收益率**: {ret_sign}{total_ret:.2f}%\n\n"
             f"**年化收益率**: {ann_sign}{ann_ret:.2f}%\n\n"
             f"**最大回撤**: {result.max_drawdown_pct:.2f}%\n\n"
@@ -225,12 +225,12 @@ def build_backtest_page(session_state: gr.State) -> None:
             trades_data.append([
                 t.date,
                 action_label,
-                f"${t.price:.2f}",
+                f"¥{t.price:.2f}",
                 t.shares,
-                f"${t.cash_flow:+,.2f}",
+                f"¥{t.cash_flow:+,.2f}",
                 t.position_after,
-                f"${t.cash_after:,.2f}",
-                f"${t.total_value_after:,.2f}",
+                f"¥{t.cash_after:,.2f}",
+                f"¥{t.total_value_after:,.2f}",
             ])
 
         trades_df = pd.DataFrame(

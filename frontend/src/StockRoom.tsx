@@ -27,11 +27,10 @@ export function StockRoom({ symbol }: { symbol: string }) {
     [busy, B] = useState(false),
     [msg, M] = useState(""),
     [ref, F] = useState(""),
-    [accounts, A] = useState<Item[]>([]),
-    [account, U] = useState("real_synced"),
+    account = "real_synced",
     [entry, E] = useState(0),
     [stop, S] = useState(0),
-    [mode, T] = useState("single"),
+    [mode, T] = useState("343"),
     [calc, K] = useState<Item>(),
     [shares, H] = useState(100),
     [holding, G] = useState(false),
@@ -50,20 +49,12 @@ export function StockRoom({ symbol }: { symbol: string }) {
         E(v.quote.price || 0);
         Cost(v.quote.price || 0);
         S(+(Number(v.quote.price || 0) * 0.92).toFixed(2));
-        api(base + "/report", {})
-          .then((r) => ok && R(r))
-          .catch((e) => ok && M(e.message));
       })
       .catch((e) => ok && M(e.message));
     return () => {
       ok = false;
     };
   }, [base, revision]);
-  useEffect(() => {
-    api("/finance/accounts")
-      .then(A)
-      .catch((e) => M(e.message));
-  }, []);
   useEffect(() => {
     let ok = true;
     K(undefined);
@@ -150,6 +141,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
             </h2>
           </div>
           <button onClick={() => V(revision + 1)}>刷新数据</button>
+          <button disabled={busy} onClick={() => act(async () => R(await api(base + "/report", {})))}>分析事实包</button>
         </div>
         <p>
           {q.source} · {q.as_of}　近 20 日区间 {fmt(t.low_20d)}–
@@ -346,16 +338,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
         <div>
           <section className="panel">
             <h2>止损与分批建仓</h2>
-            <label>
-              研究账户
-              <select value={account} onChange={(e) => U(e.target.value)}>
-                {accounts.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.account.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <p>实盘账本</p>
             <div className="toolbar">
               <label>
                 参考买入价
@@ -425,10 +408,10 @@ export function StockRoom({ symbol }: { symbol: string }) {
                           stop,
                           mode,
                           destination: "plan",
+                          ledger_id: "real_synced",
                           request_id: key.current,
                         });
-                        location.href =
-                          "/studio/watchlist?plans=1&plan_id=" + r.id;
+                        M("已加入今日调仓清单 · " + r.id);
                       })
                     }
                   >

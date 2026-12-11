@@ -6,9 +6,9 @@ export function StockDecision({
   symbol: string;
   initialOpen?: boolean;
 }) {
-  const href = "/studio/stocks/" + encodeURIComponent(symbol);
+  const href = "/?stock=" + encodeURIComponent(symbol);
   useEffect(() => {
-    if (initialOpen) location.assign(href);
+    if (initialOpen) window.top?.location.assign(href);
   }, [initialOpen, href]);
-  return <a href={href}>个股作战室</a>;
+  return <a target="_top" href={href}>个股作战室</a>;
 }

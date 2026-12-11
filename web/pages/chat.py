@@ -86,8 +86,7 @@ def build_chat_page(session_state: gr.State) -> None:
         _step_start_times.clear()
 
         try:
-            from platform_app.classic_bridge import chat_adapter
-            agent = chat_adapter(history[:-1]) or session.agent
+            agent = session.agent
         except Exception as e:
             history.append({"role": "assistant", "content": f"Agent 初始化失败: {e}\n请先在配置页设置 LLM。"})
             _persist_current_chat(session, history)
@@ -204,6 +203,9 @@ def build_chat_page(session_state: gr.State) -> None:
         inputs=[chat_sessions, session_state],
         outputs=[chatbot, steps_panel, stats_bar, chat_sessions, session_state],
     )
+
+
+    return msg_input
 
 
 # ================================================================

@@ -24,13 +24,13 @@ function Importer({
   done: () => Promise<void>;
   close: () => void;
 }) {
-  const dlg = useRef<HTMLDialogElement>(null),
+  const dlg = useRef<HTMLElement>(null),
     [tab, T] = useState("手动录入"),
     [rows, R] = useState<Item[]>([row || blank()]),
     [msg, M] = useState(""),
     [busy, B] = useState(false);
   useEffect(() => {
-    dlg.current?.showModal();
+    dlg.current?.scrollIntoView({block:"center"});
   }, []);
   async function action(f: () => Promise<void>) {
     B(true);
@@ -72,10 +72,10 @@ function Importer({
     });
   }
   return (
-    <dialog ref={dlg} className="audit" onClose={close}>
+    <section ref={dlg} className="audit" role="region" aria-label="持仓录入">
       <div className="section-title">
         <h2>{row?.quick?"记录持仓":"持仓导入"}</h2>
-        <button onClick={() => dlg.current?.close()}>关闭</button>
+        <button onClick={() => close()}>关闭</button>
       </div>
       <div className="toolbar">
         {!row?.quick && ["手动录入", "CSV 批量导入", "券商截图识别（Beta）"].map((t) => (
@@ -141,13 +141,13 @@ function Importer({
               })),
             );
             await done();
-            dlg.current?.close();
+            close();
           })
         }
       >
         {row?.quick?"保存持仓":"确认导入"}
       </button>
-    </dialog>
+    </section>
   );
 }
 export function PersonalAssets() {
@@ -191,7 +191,7 @@ export function PersonalAssets() {
   const [checking,check]=useState(false);
   const result=useRef<HTMLElement>(null);
   async function diagnose(){check(true);try{H(await api(root+"/health-check",{}));V(true);requestAnimationFrame(()=>{result.current?.focus({preventScroll:true});result.current?.scrollIntoView({behavior:"smooth",block:"center"})})}catch(e){M((e as Error).message)}finally{check(false)}}
-  function links(t:string){return <a className="stock-action" href={"/studio/stocks/"+t}>作战室</a>}
+  function links(t:string){return <a className="stock-action" target="_top" href={"/?stock="+t}>作战室</a>}
   return (
     <>
       <div className="toolbar tab-strip">
@@ -327,7 +327,7 @@ export function PersonalAssets() {
               <div className="section-title"><h2>持仓量化体检</h2><button disabled={checking||!state.positions.length} onClick={diagnose}>{checking?"体检中...":"一键持仓体检"}</button></div>
               {!state.positions.length&&<p>请先添加至少 1 只持仓股票即可生成量化体检</p>}
               {visible&&state.positions.length>0&&<><div className="stat-strip health-kpis"><div><small>仓位集中度</small><strong>{health.max_position_pct==null?"暂无可用报价":"最大单票 "+(100*health.max_position_pct).toFixed(1)+"% · "+(health.concentrated?"已超限":health.total_equity==null?"按已估值资产计算":"未超限")}</strong></div><div><small>止损预算</small><strong>{health.budget_summary}</strong></div><details><summary>近 7 日关联公告 · {health.notices.length} 条</summary>{health.notices.map((n:Item)=><p key={n.url}><a href={n.url}>{n.title}</a></p>)}</details></div>
-              {health.cards.filter((c:Item)=>c.shares).map((c:Item)=><article key={c.symbol}><div className="section-title"><h3>{c.name} · {c.status}</h3><a href={"/studio/stocks/"+c.symbol}>去个股作战室复核 →</a></div><p>{["tech.return_20d","tech.volatility_20d"].map((k,i)=>(i?"日均波动 ":"近 20 日涨跌 ")+(c.factors[k]==null?"暂无行情":(100*c.factors[k]).toFixed(2)+"%")).join(" · ")}　持仓浮盈 {currency(c.pnl)}</p><p>建议止损保护价 {currency(c.stop_price)}</p></article>)}</>}
+              {health.cards.filter((c:Item)=>c.shares).map((c:Item)=><article key={c.symbol}><div className="section-title"><h3>{c.name} · {c.status}</h3><a target="_top" href={"/?stock="+c.symbol}>去个股作战室复核 →</a></div><p>{["tech.return_20d","tech.volatility_20d"].map((k,i)=>(i?"日均波动 ":"近 20 日涨跌 ")+(c.factors[k]==null?"暂无行情":(100*c.factors[k]).toFixed(2)+"%")).join(" · ")}　持仓浮盈 {currency(c.pnl)}</p><p>建议止损保护价 {currency(c.stop_price)}</p></article>)}</>}
               <p>{health.disclaimer}</p>
             </section>
             <section className="panel">

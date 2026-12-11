@@ -40,6 +40,7 @@ def build_settings_page(session_state: gr.State) -> None:
 
     gr.Markdown("## ⚙️ LLM 配置")
 
+    saved = load_settings()
     # ---- 预设选择 ----
     preset_dropdown = gr.Dropdown(
         label="提供商预设",
@@ -53,14 +54,14 @@ def build_settings_page(session_state: gr.State) -> None:
             base_url = gr.Textbox(
                 label="API Base URL",
                 placeholder="https://api.openai.com/v1",
-                value="https://api.modelarts-maas.com/openai/v1",
+                value=saved["llm_base_url"],
                 interactive=True,
             )
         with gr.Column(scale=1):
             model = gr.Textbox(
                 label="模型名称",
                 placeholder="gpt-4o",
-                value="deepseek-v3",
+                value=saved["llm_model"],
                 interactive=True,
             )
 
@@ -70,6 +71,7 @@ def build_settings_page(session_state: gr.State) -> None:
                 label="API Key",
                 placeholder="sk-...",
                 type="password",
+                info="留空沿用已保存的密钥",
                 interactive=True,
             )
         with gr.Column(scale=1):
@@ -81,7 +83,7 @@ def build_settings_page(session_state: gr.State) -> None:
             label="最大推理步数",
             minimum=3,
             maximum=20,
-            value=10,
+            value=saved["max_react_steps"],
             step=1,
             interactive=True,
         )
@@ -89,7 +91,7 @@ def build_settings_page(session_state: gr.State) -> None:
             label="Temperature",
             minimum=0.0,
             maximum=1.0,
-            value=0.3,
+            value=saved["temperature"],
             step=0.05,
             interactive=True,
         )
@@ -139,6 +141,7 @@ def build_settings_page(session_state: gr.State) -> None:
         """测试 LLM 连接"""
         if not base_url_val:
             return "❌ 请输入 Base URL"
+        api_key_val = api_key_val or load_settings().get("llm_api_key","")
         if not api_key_val:
             return "❌ 请输入 API Key"
         if not model_val:
@@ -184,18 +187,10 @@ def build_settings_page(session_state: gr.State) -> None:
             "temperature": temp_val,
         }
 
+        settings["llm_api_key"] = api_key_val or load_settings().get("llm_api_key", "")
         success = save_settings(settings)
 
         if success:
-            # 更新会话
-            session = session_state.value
-            if session is not None:
-                session.llm_config = settings
-                try:
-                    session.reset_agent()
-                except Exception:
-                    pass
-
             summary = (
                 f"### 当前配置 ✅\n"
                 f"- Base URL: `{base_url_val}`\n"

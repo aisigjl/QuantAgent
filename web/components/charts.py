@@ -26,7 +26,7 @@ from web.components.styles import PALETTE
 # ============================================================
 
 COLORS = {
-    "up": PALETTE["gain"],
+    "up": "#C83E31",
     "down": PALETTE["loss"],
     "neutral": PALETTE["warning"],
     "ma5": "#4078A2",
@@ -34,20 +34,20 @@ COLORS = {
     "ma20": "#647072",
     "ma50": "#A0782E",
     "ma200": "#846251",
-    "volume_up": "rgba(40,99,71,0.34)",
-    "volume_down": "rgba(161,62,59,0.30)",
+    "volume_up": "rgba(185,56,44,0.34)",
+    "volume_down": "rgba(43,110,79,0.30)",
     "dif": "#4078A2",
     "dea": "#A0782E",
-    "bar_up": "rgba(40,99,71,0.62)",
-    "bar_down": "rgba(161,62,59,0.59)",
+    "bar_up": "rgba(185,56,44,0.62)",
+    "bar_down": "rgba(43,110,79,0.59)",
     "rsi_line": "#765DA0",
-    "overbought": "rgba(161,62,59,0.08)",
-    "oversold": "rgba(40,99,71,0.08)",
-    "bb_upper": "rgba(161,62,59,0.65)",
+    "overbought": "rgba(43,110,79,0.08)",
+    "oversold": "rgba(185,56,44,0.08)",
+    "bb_upper": "rgba(43,110,79,0.65)",
     "bb_mid": "rgba(100,112,114,0.75)",
-    "bb_lower": "rgba(40,99,71,0.65)",
+    "bb_lower": "rgba(185,56,44,0.65)",
     "equity": PALETTE["gain"],
-    "drawdown": "rgba(161,62,59,0.25)",
+    "drawdown": "rgba(43,110,79,0.25)",
     "buy_green": PALETTE["gain"],
     "sell_red": PALETTE["loss"],
     "hold_yellow": PALETTE["warning"],
@@ -562,7 +562,7 @@ def create_signal_gauge(
             ),
             title=dict(
                 text=f"<b>{label} · 行情字段完整度</b>",
-                font=dict(size=22, color=color),
+                font=dict(size=16, color=color),
             ),
             gauge=dict(
                 shape="angular",
@@ -592,7 +592,7 @@ def create_signal_gauge(
     fig.update_layout(
         **CHART_LAYOUT,
         height=height,
-        margin=dict(l=20, r=20, t=60, b=20),
+        margin=dict(l=38, r=38, t=68, b=28),
     )
 
     return fig

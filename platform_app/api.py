@@ -310,35 +310,38 @@ def create_app(db_path=None, classic=False):
             raise HTTPException(404)
         return FileResponse(frontend / 'index.html')
 
-    @app.get('/studio')
-    def studio_redirect(request: Request):
-        from fastapi.responses import RedirectResponse
-        return RedirectResponse('/studio/' + ('?' + request.url.query if request.url.query else ''))
-
-    @app.get('/studio/{path:path}')
-    def studio(path: str):
+    @app.get('/embed/{path:path}')
+    def embedded(path: str):
         return studio_file(path)
 
-    @app.get("/")
-    def landing(request: Request):
+    @app.get('/studio')
+    @app.get('/studio/{path:path}')
+    @app.get('/classic/')
+    def old_workspace(path: str = ""):
         from fastapi.responses import RedirectResponse
-        run_id = request.query_params.get("quant_run")
-        if run_id and re.fullmatch(r"[0-9a-f]{32}", run_id):
-            return RedirectResponse("/studio/runs/" + run_id)
-        return RedirectResponse("/classic/" if classic else "/studio/market")
+        stock = re.fullmatch(r"stocks/(\d{6})", path)
+        if stock:
+            return RedirectResponse("/?stock="+stock[1])
+        target = {"assets":"assets","watchlist":"assets","lab":"lab","factors":"lab",
+                  "settings":"settings","skills":"settings"}.get(path,"market")
+        return RedirectResponse("/?view="+target)
 
     if classic:
         import gradio as gr
         from web.app import create_app as create_classic
         from web.components.styles import CUSTOM_CSS, QuantTerminalTheme
-        app = gr.mount_gradio_app(app, create_classic(integrated=True), path="/classic",
-                                  theme=QuantTerminalTheme(), css=CUSTOM_CSS)
+        return gr.mount_gradio_app(app, create_classic(store=store), path="/",
+                                   theme=QuantTerminalTheme(), css=CUSTOM_CSS)
+    @app.get("/")
+    def landing():
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse("/embed/assets")
     return app
 
 
 def create_integrated_app():
     import os
-    return create_app(classic=os.getenv('TRADEAI_UI', 'classic') == 'classic')
+    return create_app(classic=True)
 
 
 app = create_app()

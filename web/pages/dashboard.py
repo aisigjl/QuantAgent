@@ -32,7 +32,7 @@ def build_dashboard_page(session_state: gr.State):
     with gr.Row(elem_id="dashboard-toolbar"):
         status_msg = gr.Markdown("正在获取市场数据…", elem_id="dashboard-status", scale=3)
         update_time_display = gr.Markdown("", elem_id="dashboard-update-time")
-        refresh_btn = gr.Button("刷新行情", variant="primary", size="sm", scale=0, min_width=96)
+        refresh_btn = gr.Button("刷新行情与快讯", variant="primary", size="sm", scale=0, min_width=96)
 
         analyze_btn = gr.Button("分析已有行情（调用模型）", size="sm", scale=0, min_width=140)
 
@@ -59,8 +59,8 @@ def build_dashboard_page(session_state: gr.State):
     with gr.Column(elem_classes=["qa-panel"]):
         gr.HTML("<h3>热门个股行情</h3>", elem_classes=["qa-panel-heading"])
         stocks_table = gr.Dataframe(
-            headers=["股票", "代码", "行业", "现价", "涨跌幅(%)", "成交额(亿)"],
-            datatype=["str", "str", "str", "str", "str", "str"],
+            headers=["股票", "代码", "行业", "现价", "涨跌幅(%)", "成交额(亿)", "操作"],
+            datatype=["str", "str", "str", "str", "str", "str", "markdown"],
             value=[],
             interactive=False,
             wrap=True,
@@ -186,7 +186,7 @@ def build_dashboard_page(session_state: gr.State):
         news_md, update_time_display,
     ]
     analyze_btn.click(lambda: _load_and_render(analyze_cached=True), inputs=[], outputs=outputs)
-    return on_page_load, outputs
+    return on_page_load, outputs, refresh_btn, stocks_table
 
 
 # ================================================================
@@ -238,6 +238,7 @@ def _render_stocks_table(market_data: dict) -> list:
             f"{hs.get('price', 0):.2f}",
             f"{sign}{change:.2f}%",
             f"{amount_yi:.1f}",
+            f"[进入作战室](/?stock={hs.get('code','')})",
         ])
     return rows
 

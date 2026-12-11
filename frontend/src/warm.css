@@ -1,0 +1,16 @@
+@import "../../web/components/warm-sand.css";
+:root {color-scheme:light;--quote-gain:#C83E31;--quote-loss:#2B6E4F}
+html,body,#root {margin:0;background:var(--bg-canvas);color:var(--text-primary);min-height:0;font:15px/1.6 Inter,"PingFang SC",sans-serif}
+* {box-sizing:border-box}
+.workspace {display:grid;gap:14px;min-width:0}
+section,.panel,article,details,fieldset {min-width:0;background:white;border:1px solid var(--border);border-radius:12px;padding:14px;margin:6px 0}
+h2,h3,h4,p {margin:.4em 0} small,label {color:var(--text-secondary)}
+button,select,input,textarea {font:inherit;max-width:100%;color:inherit;border:1px solid var(--border);border-radius:7px;background:#fff;padding:6px 10px}
+button {cursor:pointer;color:var(--accent-primary)} button:disabled {opacity:.5;cursor:default}
+button[aria-pressed=true],button.primary {background:var(--accent-primary);color:white}button:hover:enabled {border-color:var(--accent-primary-hover)}
+a {color:var(--accent-primary)}.toolbar,.section-title,.stat-strip,.actions,.tab-strip,.form-row {display:flex;gap:10px;align-items:center;flex-wrap:wrap}.section-title{justify-content:space-between}
+.table-scroll {overflow-x:auto} table {border-collapse:collapse;width:100%} th,td {padding:7px;border-bottom:1px solid var(--border);text-align:left}th {background:var(--bg-subtle)}td:last-child {min-width:max-content;white-space:nowrap}td button{white-space:nowrap}
+.stat-strip>div,.pill {padding:6px 12px;background:var(--bg-subtle);border-radius:8px}.stat-strip strong,.stat-strip small {display:block}.gain{color:var(--quote-gain)}.loss{color:var(--quote-loss)}
+.room-grid,.two-col,.grid-2 {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:12px}.stock-chart{min-height:320px}.error,[role=alert]{color:#C2410C}
+
+.candle-host{height:360px;min-width:0}.price-chart{width:100%}

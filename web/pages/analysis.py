@@ -58,7 +58,7 @@ def display_price(value, ticker, currency=None):
     return f"{value:.2f}{unit}"
 
 
-def build_analysis_page(session_state: gr.State) -> None:
+def build_analysis_page(session_state: gr.State, symbol=None) -> None:
     """构建分析仪表板页面"""
 
     gr.HTML(
@@ -69,7 +69,7 @@ def build_analysis_page(session_state: gr.State) -> None:
 
     # ---- 输入表单 ----
     with gr.Row():
-        ticker_input = gr.Textbox(
+        ticker_input = symbol if symbol is not None else gr.Textbox(
             label="股票代码",
             placeholder="000008 / 600519.SS / 00700.HK",
             value="000008",

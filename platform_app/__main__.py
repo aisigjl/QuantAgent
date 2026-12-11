@@ -30,7 +30,7 @@ def main(argv=None):
     parser.add_argument('--port',type=int,default=8000)
     parser.add_argument('--db',default=str(ROOT/'data/platform.sqlite3'))
     parser.add_argument('--check',action='store_true')
-    parser.add_argument('--ui',choices=('classic','studio'),default='classic',help='默认保留原界面；studio 单独显示扩展工作台')
+    parser.add_argument('--ui',choices=('classic','studio'),default='classic',help='兼容原启动参数，统一打开 QuantAgent')
     args=parser.parse_args(argv)
     try:
         versions=check(args.ui)

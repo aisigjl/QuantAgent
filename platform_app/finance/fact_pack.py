@@ -452,10 +452,13 @@ def get_pack(store, symbol, refresh=False):
             day,
         )
         closes = pd.Series([b["close"] for b in chart_bars], dtype=float)
+        ma5, ma10 = closes.rolling(5).mean(), closes.rolling(10).mean()
         ma20, ma60 = closes.rolling(20).mean(), closes.rolling(60).mean()
         candles = [
             {
                 **{k: b[k] for k in ("date", "open", "high", "low", "close", "volume")},
+                "ma5": None if pd.isna(ma5[i]) else round(ma5[i],3),
+                "ma10": None if pd.isna(ma10[i]) else round(ma10[i],3),
                 "ma20": None if pd.isna(ma20[i]) else round(ma20[i], 3),
                 "ma60": None if pd.isna(ma60[i]) else round(ma60[i], 3),
             }

@@ -13,7 +13,8 @@ export function TargetUniversePicker({
     [industries, Is] = useState<string[]>([]),
     [pool, P] = useState(""),
     [pools, Ps] = useState<Item[]>([]),
-    [mine, A] = useState<Item[]>([]),
+    [holdings, H] = useState<Item[]>([]),
+    [watchlist, W] = useState<Item[]>([]),
     [rows, R] = useState<Item[]>([]),
     [error, E] = useState("");
   useEffect(() => {
@@ -23,13 +24,8 @@ export function TargetUniversePicker({
       api("/finance/pools"),
     ])
       .then(([w, i, p]) => {
-        A(
-          Array.from(
-            new Map<string, Item>(
-              [...w.positions, ...w.items].map((r) => [r.symbol, r]),
-            ).values(),
-          ),
-        );
+        const unique = (rows:Item[]) => Array.from(new Map(rows.map(r=>[r.symbol,r])).values());
+        H(unique(w.positions)); W(unique(w.items));
         Is(i);
         Ps(
           p.filter(
@@ -44,8 +40,8 @@ export function TargetUniversePicker({
     let live = true;
     R([]);
     const pending =
-      mode === "我的持仓与自选"
-        ? Promise.resolve(mine)
+      mode === "我的持仓池" || mode === "自选股池"
+        ? Promise.resolve(mode === "我的持仓池" ? holdings : watchlist)
         : mode === "透明代表池"
           ? Promise.resolve(pools.find((p) => p.id === pool)?.members || [])
           : (mode === "按行业板块" && !industry) ||
@@ -63,7 +59,7 @@ export function TargetUniversePicker({
     return () => {
       live = false;
     };
-  }, [mode, query, industry, pool, pools, mine]);
+  }, [mode, query, industry, pool, pools, holdings, watchlist]);
   const has = (s: string) => value.some((v) => v.symbol === s);
   return (
     <section className="panel">
@@ -71,13 +67,13 @@ export function TargetUniversePicker({
       <div className="toolbar">
         {[
           "指定单股 / 手动多选",
-          "我的持仓与自选",
+          "我的持仓池", "自选股池",
           "按行业板块",
           "透明代表池",
         ].map((m) => (
-          <button key={m} aria-pressed={mode === m} onClick={() => M(m)}>
+          <button key={m} aria-pressed={mode === m} onClick={() => {M(m); if(m==="我的持仓池") onChange(holdings.slice(0,20)); if(m==="自选股池") onChange(watchlist.slice(0,20));}}>
             {m}
-            {m === "我的持仓与自选" ? " (" + mine.length + ")" : ""}
+
           </button>
         ))}
       </div>
