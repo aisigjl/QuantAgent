@@ -33,8 +33,6 @@ export function StockRoom({ symbol }: { symbol: string }) {
     [stop, S] = useState(0),
     [mode, T] = useState("single"),
     [calc, K] = useState<Item>(),
-    [ledgers, L] = useState<Item[]>([]),
-    [lid, Lid] = useState(""),
     [shares, H] = useState(100),
     [holding, G] = useState(false),
     [cost, Cost] = useState(0);
@@ -64,11 +62,6 @@ export function StockRoom({ symbol }: { symbol: string }) {
   useEffect(() => {
     api("/finance/accounts")
       .then(A)
-      .catch((e) => M(e.message));
-    api("/finance/paper/portfolios")
-      .then((v) =>
-        L(v.filter((r: Item) => r.portfolio_mode === "manual_ledger")),
-      )
       .catch((e) => M(e.message));
   }, []);
   useEffect(() => {
@@ -441,20 +434,8 @@ export function StockRoom({ symbol }: { symbol: string }) {
                   >
                     写入今日调仓清单
                   </button>
-                  <select
-                    aria-label="实盘账本"
-                    value={lid}
-                    onChange={(e) => Lid(e.target.value)}
-                  >
-                    <option value="">选择实盘账本</option>
-                    {ledgers.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
                   <button
-                    disabled={busy || !lid || !calc.shares}
+                    disabled={busy || !calc.shares}
                     onClick={() =>
                       act(async () => {
                         await api(base + "/save-plan", {
@@ -463,7 +444,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
                           stop,
                           mode,
                           destination: "ledger",
-                          ledger_id: lid,
+                          ledger_id: "real_synced",
                           request_id: key.current,
                         });
                         M("已记录首档成交与保护位");

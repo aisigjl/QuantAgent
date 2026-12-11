@@ -25,8 +25,9 @@ from .workshop import Selection, bundle_for, resolve, scores
 
 class Request(Options):
     query: str = Field("研究因子表现与事件影响", min_length=1, max_length=2000)
+    dsl_expression: str | None = None
     symbol: str | None = Field(None, pattern=r"^\d{6}$")
-    pool_id: str = "builtin_pingan_frozen"
+    pool_id: str
     account_id: str = "preset-balanced"
     factor_id: str = "mom_nd"
     params: dict[str, int] = Field(default_factory=dict)
@@ -62,7 +63,7 @@ class RiskVerdictContract(BaseModel):
 
 def technical(store, body, data):
     lab.prepare(store, data)
-    parts = resolve(store, Selection(factor_id=body.factor_id, params=body.params))
+    parts = resolve(store, Selection(factor_id=body.factor_id, params=body.params,dsl_expression=body.dsl_expression))
     panel = lab.preprocess(
         scores(data, parts),
         data,
@@ -81,7 +82,7 @@ def technical(store, body, data):
     if body.sessions:window=[days[max(1,len(days)-body.sessions)],days[-1]]
     data.setdefault("windows", {"test": window})
     freeze(data, body.model_dump())
-    spec = StrategySpec(mode="rank", count=body.top_k, rebalance=body.rebalance)
+    spec = StrategySpec(mode="timing" if body.pool_id=="selected" and len(data["markets"])==1 else "rank", count=body.top_k, rebalance=body.rebalance)
     bt = backtest(data, panel, {d: {"values": {}} for d in days}, spec, window,body.capital)
     ev = evaluate_factor(
         panel, data["markets"], days, [days[0], days[-1]], 5, data["actions"]
@@ -106,7 +107,7 @@ def technical(store, body, data):
     return TechnicalContract(
         formula=formula,
         params=body.params,
-        metrics=ev,
+        metrics={**ev,"latest_scores":panel[days[-1]]},
         backtest=bt,
         candidates=w,
         transparency=trace,

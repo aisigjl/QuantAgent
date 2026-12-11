@@ -10,7 +10,7 @@ import "@xyflow/react/dist/style.css";
 import { api, type Item } from "./api";
 import { StockDecision } from "./StockDecision";
 export default function GraphResearch() {
-  const [input, I] = useState("hkex-11099272"),
+  const [input, I] = useState(new URLSearchParams(location.search).get("event")||""),
     [mode, M] = useState("event_id"),
     [result, R] = useState<Item>(),
     [depth, D] = useState(2),

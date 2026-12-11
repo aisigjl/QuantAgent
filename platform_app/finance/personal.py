@@ -1,5 +1,6 @@
 """Private holdings, preview-only imports and point-in-time portfolio diagnostics."""
 
+from datetime import date,timedelta
 import base64, csv, io, json
 from decimal import ROUND_CEILING
 from urllib.parse import urlsplit
@@ -9,6 +10,7 @@ from pydantic import Field, ValidationError
 from PIL import Image, UnidentifiedImageError
 from ..store import now, uid
 from ..model import complete
+from . import ledger
 from .quant import load_sample
 from .news_factors import trace_event
 from .factors import point_in_time_technicals
@@ -90,7 +92,10 @@ def save_rows(store, rows):
                 "SELECT id FROM user_positions WHERE account_name=? AND symbol=?",
                 (row.account_name, row.symbol),
             ).fetchone()
+            old_symbol=None
             if row.id:
+                prior=db.execute("SELECT symbol FROM user_positions WHERE id=?",(row.id,)).fetchone()
+                old_symbol=prior[0] if prior else None
                 if not db.execute(
                     "SELECT 1 FROM user_positions WHERE id=?", (row.id,)
                 ).fetchone():
@@ -110,6 +115,8 @@ def save_rows(store, rows):
                     now(),
                 ),
             )
+            if old_symbol and old_symbol!=row.symbol:ledger.checkpoint(db,old_symbol)
+            ledger.checkpoint(db,row.symbol)
     return {"saved": len(rows)}
 
 
@@ -151,10 +158,10 @@ def health(store):
     for dataset_id, bundle in sorted(
         packages, key=lambda item: item[1]["calendar"][-1]
     ):
-        date = bundle["calendar"][-1]
-        graph = trace_event(bundle["event"], bundle["edges"], date + "T15:00:00+08:00")
+        bundle_day = bundle["calendar"][-1]
+        graph = trace_event(bundle["event"], bundle["edges"], bundle_day + "T15:00:00+08:00")
         for ticker in bundle["markets"]:
-            latest[ticker] = (dataset_id, bundle, date, graph)
+            latest[ticker] = (dataset_id, bundle, bundle_day, graph)
     day = max(bundle["calendar"][-1] for _, bundle in packages)
     assets = {}
     for p in state["positions"]:
@@ -259,7 +266,7 @@ def health(store):
             dict(
                 symbol=symbol,
                 name=a["name"],
-                shares=a["shares"],latest_price=known.get(symbol),
+                shares=a["shares"],latest_price=known.get(symbol),pnl=a["shares"]*known[symbol]-a["cost"] if symbol in known else None,
                 status="风险提示" if risk else "持有观察" if a["shares"] else "关注",
                 position_pct=ratio,
                 stop_price=stop,
@@ -270,7 +277,21 @@ def health(store):
                 disclaimer=DISCLAIMER,
             )
         )
+    held={s for s,a in assets.items() if a["shares"]}
+    notices={}
+    cutoff=(date.today()-timedelta(days=6)).isoformat()
+    with store.db() as db:
+        for symbol in held:
+            row=db.execute("SELECT body FROM stock_fact_cache WHERE symbol=?",(symbol,)).fetchone()
+            for n in json.loads(row[0]).get("news",[]) if row else []:
+                if cutoff<=str(n.get("published_at",""))[:10]<=str(date.today()) and "公告" in str(n.get("source","")):
+                    notices[n["url"]]=n
+    exceeded=[c["name"] for c in cards if c["shares"] and (c["excess_risk"] or 0)>0]
+    missing=sum(c["stop_price"] is None for c in cards if c["shares"])
+    budget=(str(len(exceeded))+" 只超出止损预算（"+"、".join(exceeded)+"）" if exceeded else "全部在预算内" if not missing else "已确认超预算 0 只")
+    if missing:budget+=f" · {missing} 只缺少保护价"
     return dict(
+        notices=list(notices.values()),budget_summary=budget,
         date=day,
         max_position_pct=max((a["shares"]*known[s]/total for s,a in assets.items() if s in known and a["shares"] and total),default=None),
         total_equity=total if complete_value else None,
@@ -350,7 +371,10 @@ def router(store):
     @api.delete("/portfolio/positions")
     def delete(ident: str):
         with store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT symbol FROM user_positions WHERE id=?",(ident,)).fetchone()
             db.execute("DELETE FROM user_positions WHERE id=?", (ident,))
+            if row:ledger.checkpoint(db,row[0])
         return {"deleted": ident}
 
     @api.get("/portfolio/risk-profile")
@@ -369,6 +393,7 @@ def router(store):
                     now(),
                 ),
             )
+            db.execute("INSERT INTO ledger_events(id,ledger_id,day,kind,amount) VALUES(?,?,?,'BALANCE',?)",(uid(),ledger.REAL,str(date.today()),body.total_cash))
         return profile()
 
     @api.get("/portfolio/template.csv")

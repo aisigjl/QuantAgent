@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from pydantic import Field
 from datetime import date
 from typing import Literal
+from .market import Symbol
 from . import ledger
 from ..store import now, uid
 from .workshop import Selection, resolve, scores, bundle_for
@@ -37,6 +38,7 @@ from .execution import Options, freeze
 
 class PaperConfig(Options):
     portfolio_mode: Literal["strategy_paper","manual_ledger"] = "strategy_paper"
+    symbols: list[Symbol] | None = Field(None,min_length=1,max_length=20)
     initial_date: date | None = None
     benchmark_portfolio_id: str | None = None
     name: str = Field(default="动量模拟组合", min_length=1, max_length=100)
@@ -85,8 +87,10 @@ class PaperService:
                 db.execute("BEGIN IMMEDIATE")
                 if body.benchmark_portfolio_id and not db.execute("SELECT 1 FROM paper_portfolios WHERE id=?", (body.benchmark_portfolio_id,)).fetchone():
                     raise ValueError("对标策略不存在")
-                ident=uid()
-                db.execute("INSERT INTO manual_ledgers VALUES(?,?,?,?,?,?)",(ident,body.name,body.initial_cash,cfg["initial_date"],body.benchmark_portfolio_id,now()))
+                ident=ledger.REAL
+                if not db.execute("SELECT 1 FROM ledger_events WHERE ledger_id=?",(ident,)).fetchone() and "initial_cash" in body.model_fields_set:
+                    db.execute("UPDATE manual_ledgers SET initial_cash=? WHERE id=?",(body.initial_cash,ident))
+                    db.execute("UPDATE user_risk_profile SET total_cash=? WHERE id=1",(body.initial_cash,))
                 return ledger.details(db,ident)
         limits = PortfolioLimits()
         if body.source_run_id:
@@ -112,8 +116,16 @@ class PaperService:
             }
             limits = PortfolioLimits.model_validate(study["settings"]["limits"])
         else:
+            if not (body.symbols or body.dataset_id or (body.selection and body.selection.dataset_id)):
+                raise ValueError("请先选择目标股票池")
             selection = body.selection or Selection(factor_id="tech.return_20d")
-            data = bundle_for(self.store, body.dataset_id or selection.dataset_id, selection.industry, adjust="raw",union_calendar=body.execution_constraints is not None)
+            if body.symbols:
+                from .fact_pack import history
+                from .market_providers import LocalCacheFallbackProvider
+                for symbol in body.symbols:
+                    if not LocalCacheFallbackProvider(self.store).bars(symbol,"raw"):
+                        history(self.store,symbol)
+            data = bundle_for(self.store, "selected" if body.symbols else body.dataset_id or selection.dataset_id, selection.industry, adjust="raw",union_calendar=body.execution_constraints is not None,symbols=body.symbols)
             align(self.store, data)
             from .company_graph import align as align_events
             align_events(self.store,data)
@@ -179,6 +191,7 @@ class PaperService:
             cfg = json.loads(row.pop("strategy_config_json"))
             data = cfg["data"]
             row["execution_diagnostics"]=cfg.get("execution_diagnostics")
+            row["universe"]=[dict(symbol=s,name=m.get("name",s)) for s,m in data["markets"].items()]
             dates = [
                 d
                 for d in data["calendar"]
@@ -524,6 +537,7 @@ def what_if(store, body):
 def router(store):
     api = APIRouter(prefix="/api/v1/finance")
     ledger.init(store)
+    ledger.initialize_real(store)
     paper = PaperService(store)
 
     @api.post("/portfolio/what-if")
@@ -540,7 +554,7 @@ def router(store):
             return [
                 dict(r)
                 for r in db.execute(
-                    """SELECT id,name,status,last_run_date,current_cash,'strategy_paper' portfolio_mode,created_at FROM paper_portfolios UNION ALL SELECT id,name,'active',NULL,NULL,'manual_ledger',created_at FROM manual_ledgers ORDER BY created_at DESC"""
+                    """SELECT id,name,status,last_run_date,current_cash,'strategy_paper' portfolio_mode,created_at FROM paper_portfolios UNION ALL SELECT id,name,'active',NULL,NULL,'manual_ledger',created_at FROM manual_ledgers WHERE id='real_synced' ORDER BY created_at DESC"""
                 )
             ]
 
@@ -581,7 +595,7 @@ def router(store):
         with store.db() as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("INSERT INTO ledger_events(id,ledger_id,day,kind,amount) VALUES(?,?,?,'TRANSFER',?)",(uid(),ident,str(body.date),body.amount))
-            return ledger.details(db,ident)
+            return ledger.project(db,ident)
 
     @api.delete("/paper/portfolios/{ident}/trades/{tid}")
     def reverse(ident:str,tid:str):
@@ -592,7 +606,7 @@ def router(store):
             db.execute("DELETE FROM ledger_events WHERE id=?",(tid,))
             db.execute("DELETE FROM trade_journals WHERE id=?",tuple(event))
             db.execute("UPDATE rebalance_items SET execution_status='pending',trade_id=NULL,journal_id=NULL WHERE trade_id=?",(tid,))
-            return ledger.details(db,ident)
+            return ledger.project(db,ident)
 
     @api.post("/paper/portfolios/{ident}/refresh-valuation")
     def refresh(ident:str):
@@ -603,6 +617,7 @@ def router(store):
 
     @api.delete("/paper/portfolios/{ident}")
     def remove(ident:str):
+        if ident==ledger.REAL:raise ValueError("真实账本不可删除")
         with store.db() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM manual_ledgers WHERE benchmark_portfolio_id=?",(ident,)).fetchone():raise ValueError("请先解除对标关联")

@@ -63,16 +63,7 @@ export function Preference() {
   );
 }
 const destinations = [
-  ["研究工作台", "research"],
-  ["策略与风控沙盒", "sandbox"],
-  ["行情与宏观简报", "market"],
-  ["我的资产与自选", "watchlist"],
-  ["因子工坊", "factors"],
-  ["每日调仓清单", "watchlist?plans=1"],
-  ["设置", "settings"],
-  ["执行盘后同步", "settings?eod=1"],
-  ["生成今日调仓清单", "watchlist?plans=generate"],
-  ["实盘记一笔", "sandbox?ledger=1"],
+  ["今日决策驾驶舱","market"],["个股作战室","stocks"],["策略与因子实验室","lab"],["我的资产与复盘","assets"],["因子工坊","lab?tab=factors"],["每日调仓清单","assets?plans=1"],["设置","settings"],["运行审计与定时任务","runs"],
 ];
 export function Commands() {
   const dialog = useRef<HTMLDialogElement>(null),

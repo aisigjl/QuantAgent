@@ -1,5 +1,4 @@
 import {RunDiff} from "./ExperimentReview";
-import {JournalList} from "./ReviewJournal";
 import { useEffect, useState } from "react";
 import { api, type Item } from "./api";
 function useData(path: string, refresh = 0) {
@@ -24,7 +23,7 @@ function useData(path: string, refresh = 0) {
 export function Runs() {
   const { value, error } = useData("/runs"),
     [filter, setFilter] = useState("");
-  const [tab,T]=useState("研究任务"),[selected,S]=useState<string[]>([]),[compare,C]=useState<Item>(),[msg,M]=useState("");
+  const [selected,S]=useState<string[]>([]),[compare,C]=useState<Item>(),[msg,M]=useState("");
   const status: Record<string, string> = {
     succeeded: "已完成",
     queued: "排队中",
@@ -34,7 +33,7 @@ export function Runs() {
     interrupted: "已中断",
   };
   return (
-    <><div className="toolbar">{["研究任务","交易复盘日记"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>T(t)}>{t}</button>)}</div>{tab==="交易复盘日记"?<JournalList/>:<><section className="panel">
+    <><section className="panel">
       {selected.length>=2&&<button onClick={async()=>{try{C(await api("/finance/runs/compare",{run_ids:selected}));requestAnimationFrame(()=>document.getElementById("run-diff")?.scrollIntoView())}catch(e){M((e as Error).message)}}}>并排对比已选任务（{selected.length}）</button>}{msg&&<p>{msg}</p>}
 
       <label>
@@ -78,6 +77,6 @@ export function Runs() {
             </a></div>
           );
         })}
-    </section>{compare&&<RunDiff items={compare.items} differences={compare.differences}/>}</>}</>
+    </section>{compare&&<RunDiff items={compare.items} differences={compare.differences}/>}</>
   );
 }

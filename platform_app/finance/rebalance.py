@@ -49,7 +49,11 @@ def generate(store,db,body):
     policy=RiskPolicy().model_dump()
     if body.account_id:policy=describe(store,body.account_id)["account"]["policy"]
     locked={}
-    if body.target_ledger_id:
+    if body.target_ledger_id=="real_synced":
+        cash=db.execute("SELECT total_cash FROM user_risk_profile WHERE id=1").fetchone()[0]
+        positions=dict(db.execute("SELECT symbol,sum(shares) FROM user_positions GROUP BY symbol"))
+        locked=dict(db.execute("SELECT symbol,sum(shares) FROM ledger_events WHERE ledger_id='real_synced' AND kind='BUY' AND day=? GROUP BY symbol",(day,)))
+    elif body.target_ledger_id:
         view=ledger.details(db,body.target_ledger_id,day)
         for event in view["trades"]:
             if event["day"]==day and event["kind"]=="BUY":locked[event["symbol"]]=locked.get(event["symbol"],0)+event["shares"]

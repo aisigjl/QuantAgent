@@ -1,8 +1,8 @@
-import SimpleStrategy from "./SimpleStrategy";
+import { api, type Item } from "./api";
+import { useEffect } from "react";
 import { Commands, Preference } from "./DeskTools";
 import { ClosingJobs, WorkspaceBackup } from "./ClosingJobs";
 import { lazy, Suspense, useState, useRef } from "react";
-import { Playbooks } from "./ResearchSkills";
 import "./studio.css";
 const Market = lazy(() =>
   import("./MarketDesk").then((m) => ({ default: m.MarketDesk })),
@@ -10,15 +10,11 @@ const Market = lazy(() =>
 const Runs = lazy(() =>
   import("./MarketRuns").then((m) => ({ default: m.Runs })),
 );
-const FactorWorkshop = lazy(() =>
-  import("./FactorWorkshop").then((m) => ({ default: m.FactorWorkshop })),
-);
+
 const PersonalAssets = lazy(() =>
   import("./PersonalAssets").then((m) => ({ default: m.PersonalAssets })),
 );
-const SandboxTabs = lazy(() =>
-  import("./PortfolioSim").then((m) => ({ default: m.SandboxTabs })),
-);
+
 const AnnouncementResearch = lazy(() =>
   import("./AnnouncementResearch").then((m) => ({
     default: m.AnnouncementResearch,
@@ -36,34 +32,44 @@ const DataQuality = lazy(() =>
 const System = lazy(() =>
   import("./System").then((m) => ({ default: m.System })),
 );
-import { QuantLab } from "./QuantLab";
-import { ContractResearch, ContractSkills } from "./ContractResearch";
-const StockRoom=lazy(()=>import("./StockRoom").then(m=>({default:m.StockRoom})));
+import { ContractSkills } from "./ContractResearch";
+const StockRoom = lazy(() =>
+  import("./StockRoom").then((m) => ({ default: m.StockRoom })),
+);
 const GraphResearch = lazy(() => import("./GraphResearch"));
+const Lab = lazy(() => import("./StrategyLab"));
 const groups: Record<string, string[]> = {
-  知识层: ["market", "graph"],
-  指标层: ["factors"],
-  工具层: ["sandbox", "integrations"],
-  调度框架: ["research", "runs", "watchlist"],
+  "核心闭环（4 站）": ["market", "stocks", "lab", "assets"],
+  系统与扩展: ["integrations", "runs", "settings"],
 };
 const menu: Record<string, string> = {
-  graph: "事件传导图谱",
-  research: "研究工作台",
-  sandbox: "策略与风控沙盒",
   market: "今日决策驾驶舱",
-  runs: "任务与复盘",
-  watchlist: "我的资产与自选",
-  factors: "因子工坊",
-  integrations: "Skill 与集成",
+  stocks: "个股作战室",
+  lab: "策略与因子实验室",
+  assets: "我的资产与复盘",
+  integrations: "Skill 与 MCP",
+  runs: "运行审计与定时任务",
   settings: "设置",
 };
 export function Studio() {
-  const [, , page = "research", id] = location.pathname.split("/");
+  const [, , page = "market", id] = location.pathname.split("/");
+  const params = new URLSearchParams(location.search),
+    tab = params.get("tab");
   const navDialog = useRef<HTMLDialogElement>(null);
-  const title = page==="stocks"?"个股作战室":page === "runs" && id ? "研究详情" : menu[page];
-  const [mode, setMode] = useState(
-    new URLSearchParams(location.search).get("mode") ?? "single",
-  );
+  const title = menu[page];
+  const [q, Q] = useState("");
+  const [matches, Matches] = useState<Item[]>([]);
+  useEffect(() => {
+    let active = true;
+    if (q)
+      api("/finance/securities/search?q=" + encodeURIComponent(q))
+        .then((v) => active && Matches(v))
+        .catch(() => active && Matches([]));
+    else Matches([]);
+    return () => {
+      active = false;
+    };
+  }, [q]);
   const links = (
     <nav aria-label="工作空间导航">
       {Object.entries(groups).map(([group, paths]) => (
@@ -80,12 +86,6 @@ export function Studio() {
           ))}
         </div>
       ))}
-      <a
-        href="/studio/settings"
-        aria-current={page === "settings" ? "page" : undefined}
-      >
-        设置
-      </a>
     </nav>
   );
   return (
@@ -121,12 +121,7 @@ export function Studio() {
           <span>TradeAI　 /　 {title || "工作空间"}</span>
         </header>
         <div className="studio-title">
-          <h1>
-            {page === "research"
-              ? "从一个问题，开始研究"
-              : title || "页面不存在"}
-          </h1>
-          {page === "research" && <Playbooks />}
+          <h1>{title}</h1>
         </div>
         <Suspense
           fallback={
@@ -135,67 +130,64 @@ export function Studio() {
             </section>
           }
         >
-          {page === "research" ||
-          (page === "runs" && id && /^[0-9a-f]{32}$/.test(id)) ? (
+          {page === "market" ? (
             <>
-              {page === "research" && (
-                <div className="toolbar tab-strip">
-                  {[
-                    ["single", "单步研究"],
-                    ["contract", "多 Agent 协作"],
-                    ["compare", "策略模板对比"],
-                  ].map(([k, n]) => (
-                    <button
-                      key={k}
-                      aria-pressed={mode === k}
-                      onClick={() => setMode(k)}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {page === "research" && mode === "contract" ? (
-                <ContractResearch />
-              ) : page === "research" && mode === "compare" ? (
-                <SimpleStrategy/>
-              ) : (
-                <AnnouncementResearch />
-              )}
+              <div className="toolbar">
+                <a href="/studio/market">市场与持仓</a>
+                <a href="/studio/market?tab=events">热点事件传导</a>
+              </div>
+              {tab === "events" ? <GraphResearch /> : <Market />}
             </>
-          ) : page === "runs" && !id ? (
-            <Runs />
-          ) : page === "sandbox" ? (
-            <SandboxTabs />
-          ) : page==="stocks"&&id&&/^\d{6}$/.test(id)?<StockRoom key={id} symbol={id}/>: page === "graph" ? (
-            <GraphResearch />
-          ) : page === "market" ? (
-            <Market />
+          ) : page === "lab" ? (
+            <Lab />
+          ) : page === "assets" ? (
+            <PersonalAssets />
+          ) : page === "stocks" ? (
+            id && /^\d{6}$/.test(id) ? (
+              <StockRoom symbol={id} />
+            ) : (
+              <section className="panel">
+                <label>
+                  查找股票
+                  <input
+                    value={q}
+                    onChange={(e) => Q(e.target.value)}
+                    placeholder="代码、名称或拼音首字母"
+                  />
+                </label>
+                {matches.map((r) => (
+                  <p key={r.symbol}>
+                    <a href={"/studio/stocks/" + r.symbol}>
+                      {r.name} {r.symbol}
+                    </a>
+                  </p>
+                ))}
+              </section>
+            )
+          ) : page === "integrations" ? (
+            <>
+              <ContractSkills />
+              <SkillCenter />
+            </>
+          ) : page === "runs" ? (
+            id ? (
+              <AnnouncementResearch />
+            ) : (
+              <>
+                <Runs />
+                <ClosingJobs />
+              </>
+            )
           ) : page === "settings" ? (
             <>
               <Connections />
               <DataQuality />
               <Preference />
               <System />
-              <ClosingJobs />
               <WorkspaceBackup />
             </>
-          ) : ["watchlist", "factors", "integrations"].includes(page) ? (
-            page === "factors" ? (
-              <>
-                <QuantLab />
-                <FactorWorkshop />
-              </>
-            ) : page === "watchlist" ? (
-              <PersonalAssets />
-            ) : (
-              <>
-                <ContractSkills />
-                <SkillCenter />
-              </>
-            )
           ) : (
-            <a href="/studio/research">返回研究工作台</a>
+            <a href="/studio/market">返回驾驶舱</a>
           )}
         </Suspense>
       </main>

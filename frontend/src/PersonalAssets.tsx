@@ -1,5 +1,5 @@
 import {RebalancePlans} from "./RebalancePlans";
-import {JournalEntry} from "./ReviewJournal";
+import {JournalList,JournalEntry} from "./ReviewJournal";
 import {StockDecision} from "./StockDecision";
 import { SecurityPicker } from "./MarketDesk";
 import { useEffect, useRef, useState } from "react";
@@ -151,7 +151,7 @@ function Importer({
   );
 }
 export function PersonalAssets() {
-  const [tab, T] = useState(new URLSearchParams(location.search).has("plans")?"每日调仓清单":new URLSearchParams(location.search).get("playbook")==="discipline"?"历史假设推演 What-If":"资产与自选"),
+  const [tab, T] = useState(new URLSearchParams(location.search).has("plans")?"每日调仓清单":new URLSearchParams(location.search).get("playbook")==="discipline"?"假设推演 What-If":"我的持仓与体检"),
     [state, S] = useState<Item>(),
     [health, H] = useState<Item>(),
     [visible, V] = useState(false),
@@ -188,25 +188,21 @@ export function PersonalAssets() {
       M((e as Error).message);
     }
   }
-  function links(t: string) {
-    return (
-      <>
-        <JournalEntry symbol={t} name={[...(state?.positions||[]),...(state?.items||[])].find(r=>r.symbol===t)?.name}/><StockDecision symbol={t}/> <a href={"/studio/research?ticker=" + t}>研究该股</a>　
-        <a href={"/studio/sandbox?ticker="+t+"&account_id=real_synced"}>风控试算</a>
-      </>
-    );
-  }
+  const [checking,check]=useState(false);
+  const result=useRef<HTMLElement>(null);
+  async function diagnose(){check(true);try{H(await api(root+"/health-check",{}));V(true);requestAnimationFrame(()=>{result.current?.focus({preventScroll:true});result.current?.scrollIntoView({behavior:"smooth",block:"center"})})}catch(e){M((e as Error).message)}finally{check(false)}}
+  function links(t:string){return <a className="stock-action" href={"/studio/stocks/"+t}>作战室</a>}
   return (
     <>
       <div className="toolbar tab-strip">
-        {["资产与自选", "每日调仓清单","历史假设推演 What-If"].map((t) => (
+        {["我的持仓与体检", "每日调仓清单","假设推演 What-If","交易复盘日志"].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => T(t)}>
             {t}
           </button>
         ))}
       </div>
       {message && <p role="alert">{message}</p>}
-      {tab==="每日调仓清单"?<RebalancePlans/>:tab !== "资产与自选" ? (
+      {tab==="交易复盘日志"?<JournalList/>:tab==="每日调仓清单"?<RebalancePlans/>:tab !== "我的持仓与体检" ? (
         <WhatIf />
       ) : (
         state &&
@@ -327,75 +323,11 @@ export function PersonalAssets() {
                 />
               )}
             </section>
-            <section className="panel">
-              <div className="section-title">
-                <h2>持仓量化体检</h2>
-                <button
-                  onClick={() =>
-                    action(async () => {
-                      V(true);
-                    })
-                  }
-                >
-                  一键持仓体检
-                </button>
-              </div>
-              {visible && (
-                <>
-                  <div className="stat-strip health-kpis">
-                    {[
-                      [
-                        "仓位集中度",
-                        health.concentrated ? "超限" : "未发现超限",
-                      ],
-                      ["止损预算", health.budget_covered ? "已覆盖" : "需核对"],
-                      ["关联公告提醒", health.event_alerts],
-                    ].map(([k, v]) => (
-                      <div key={k}>
-                        <small>{k}</small>
-                        <strong>{v}</strong>
-                      </div>
-                    ))}
-                  </div>
-                  {health.cards.map((c: Item) => (
-                    <article key={c.symbol}>
-                      <h3>
-                        {c.name}　<span className="pill">{c.status}</span>
-                      </h3>
-                      <p>{c.evidence.join(" · ")}</p>
-                      {c.stop_price != null && (
-                        <p>参考止损保护价 {c.stop_price} 元</p>
-                      )}
-                      <p>
-                        {Object.entries(c.factors)
-                          .map(
-                            ([k, v]) =>
-                              (
-                                ({
-                                  "tech.return_20d": "20日动量",
-                                  "tech.volatility_20d": "20日波动率",
-                                  "news.event_impact": "公告影响",
-                                }) as Item
-                              )[k] +
-                              " " +
-                              (v == null ? (k==="news.event_impact"?"暂无关联公告":"待核对") : Number(v).toFixed(4)),
-                          )
-                          .join("　")}
-                      </p>
-                      {c.links.map((l: Item) => (
-                        <a
-                          key={l.page}
-                          href={l.url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          公告原文第 {l.page} 页　
-                        </a>
-                      ))}
-                    </article>
-                  ))}
-                </>
-              )}
+            <section className={"panel "+(visible?"health-focus":"")} tabIndex={-1} ref={result} id="health-results">
+              <div className="section-title"><h2>持仓量化体检</h2><button disabled={checking||!state.positions.length} onClick={diagnose}>{checking?"体检中...":"一键持仓体检"}</button></div>
+              {!state.positions.length&&<p>请先添加至少 1 只持仓股票即可生成量化体检</p>}
+              {visible&&state.positions.length>0&&<><div className="stat-strip health-kpis"><div><small>仓位集中度</small><strong>{health.max_position_pct==null?"暂无可用报价":"最大单票 "+(100*health.max_position_pct).toFixed(1)+"% · "+(health.concentrated?"已超限":health.total_equity==null?"按已估值资产计算":"未超限")}</strong></div><div><small>止损预算</small><strong>{health.budget_summary}</strong></div><details><summary>近 7 日关联公告 · {health.notices.length} 条</summary>{health.notices.map((n:Item)=><p key={n.url}><a href={n.url}>{n.title}</a></p>)}</details></div>
+              {health.cards.filter((c:Item)=>c.shares).map((c:Item)=><article key={c.symbol}><div className="section-title"><h3>{c.name} · {c.status}</h3><a href={"/studio/stocks/"+c.symbol}>去个股作战室复核 →</a></div><p>{["tech.return_20d","tech.volatility_20d"].map((k,i)=>(i?"日均波动 ":"近 20 日涨跌 ")+(c.factors[k]==null?"暂无行情":(100*c.factors[k]).toFixed(2)+"%")).join(" · ")}　持仓浮盈 {currency(c.pnl)}</p><p>建议止损保护价 {currency(c.stop_price)}</p></article>)}</>}
               <p>{health.disclaimer}</p>
             </section>
             <section className="panel">

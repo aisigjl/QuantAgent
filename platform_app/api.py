@@ -325,7 +325,7 @@ def create_app(db_path=None, classic=False):
         run_id = request.query_params.get("quant_run")
         if run_id and re.fullmatch(r"[0-9a-f]{32}", run_id):
             return RedirectResponse("/studio/runs/" + run_id)
-        return RedirectResponse("/studio/research")
+        return RedirectResponse("/studio/market")
 
     return app
 

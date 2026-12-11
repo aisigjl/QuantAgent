@@ -18,7 +18,7 @@ export function RebalancePlans() {
     [edit, E] = useState(""),
     [msg, M] = useState(""),
     [busy, B] = useState(false);
-  const ledgers = all.filter((r) => r.portfolio_mode === "manual_ledger"),
+  const ledgers = [{id:"real_synced",name:"我的真实持仓"}],
     papers = all.filter((r) => r.portfolio_mode === "strategy_paper");
   async function load() {
     const [rows, h] = await Promise.all([
@@ -33,7 +33,7 @@ export function RebalancePlans() {
       "";
     S(id);
     const lid =
-      rows.find((r: Item) => r.portfolio_mode === "manual_ledger")?.id || "";
+      "real_synced";
     L(lid);
     if (location.search.includes("plans=generate") && id) {
       window.history.replaceState(null, "", "?plans=1");

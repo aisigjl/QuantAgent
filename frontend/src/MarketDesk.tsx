@@ -135,7 +135,7 @@ export function MarketDesk() {
                 onClick={() =>
                   act("flash", async () => {
                     const e = await api(root + "events/flash", { url: r.url });
-                    location.assign("/studio/research?event=" + e.id);
+                    location.assign("/studio/market?tab=events&event=" + e.id);
                   })
                 }
               >

@@ -193,6 +193,8 @@ def router(store):
 
     @api.get("/pools")
     def pools():
-        return [dict(id=k,name=v[0],symbols=pool_symbols(store,k)) for k,v in POOLS.items()]
+        with store.db() as db:
+            names=dict(db.execute("SELECT symbol,name FROM security_master"))
+        return [dict(id=k,name=v[0],symbols=pool_symbols(store,k),members=[dict(symbol=s,name=names.get(s,s)) for s in pool_symbols(store,k)]) for k,v in POOLS.items()]
 
     return api

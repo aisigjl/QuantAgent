@@ -33,19 +33,22 @@ DESCRIPTIONS = {
 }
 
 
-def bundle_for(store, dataset_id, industry=None, *, adjust="hfq", union_calendar=False):
+def bundle_for(store, dataset_id, industry=None, *, adjust="hfq", union_calendar=False, symbols=None):
     from .market import POOLS, pool_symbols
     from .market_providers import LocalCacheFallbackProvider
     if dataset_id == "builtin_pingan_frozen":
         return load_sample()
-    if dataset_id in POOLS:
+    if symbols is not None or dataset_id in POOLS:
         markets = {}
         cache = LocalCacheFallbackProvider(store)
-        symbols=selected_symbols(store,dataset_id,industry)
+        symbols=symbols if symbols is not None else selected_symbols(store,dataset_id,industry)
         for symbol in symbols:
             bars = cache.bars(symbol, adjust)
             if bars:
                 markets[symbol] = {"bars": bars}
+        missing=set(symbols)-set(markets)
+        if dataset_id=="selected" and missing:
+            raise ValueError("标的缺少可用日线："+"、".join(sorted(missing)))
         if not markets:
             raise ValueError("此证券池暂无日线，请先同步行情")
         days = sorted((set.union if union_calendar else set.intersection)(*({b["date"] for b in m["bars"]} for m in markets.values())))

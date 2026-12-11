@@ -29,10 +29,7 @@ def exposure(store):
                 "SELECT symbol,name,sum(shares),sum(shares*avg_cost)/sum(shares) FROM user_positions GROUP BY symbol"
             )
         ]
-        for (lid,) in db.execute("SELECT id FROM manual_ledgers"):
-            rows.extend(
-                dict(ledger_id=lid, **r) for r in ledger.details(db, lid)["positions"]
-            )
+
         watch = [
             dict(r)
             for r in db.execute("SELECT DISTINCT symbol,name FROM watchlist_items")
@@ -235,7 +232,10 @@ def build(store, session):
 
 
 class Beginner(BaseModel):
-    idea: Literal["mom_nd", "dividend_yield_pit", "rev_short_nd", "vol_nd"]
+    symbols: list[market.Symbol] = Field(min_length=1,max_length=20)
+    strategy_template: Literal["top_k_equal_weight","score_weighted_long_only","inv_vol_weighting","drawdown_guard_defensive"] | None = None
+    idea: str
+    dsl_expression: str | None = None
     capital: float = Field(100000, gt=0, le=1e9)
     sessions: int = Field(250, ge=20, le=750)
     real: bool = True
@@ -290,15 +290,16 @@ def router(store):
         from .contracts import technical, Request
         from .workshop import bundle_for
 
-        ident = "hs300_core_sample"
+        ident = "selected"
+        symbols=list(dict.fromkeys(body.symbols))
         with ThreadPoolExecutor(max_workers=4) as pool:
             list(
                 pool.map(
                     lambda symbol: deep_market.adjusted(store, symbol, "hfq", 1250),
-                    market.pool_symbols(store, ident),
+                    symbols,
                 )
             )
-        data = bundle_for(store, ident)
+        data = bundle_for(store, ident,symbols=symbols)
         if len(data["calendar"]) < body.sessions + 60:
             raise ValueError(
                 "所选股票池的共同交易日不足以覆盖观察期与预热期，请同步历史行情后重试"
@@ -309,18 +310,19 @@ def router(store):
             "rev_short_nd": "top_k_equal_weight",
             "vol_nd": "drawdown_guard_defensive",
         }
-        bt = technical(
+        study = technical(
             store,
             Request(
-                pool_id=ident,
-                factor_id=body.idea,
+                pool_id=ident,winsorize_mad=len(symbols)>1,
+                factor_id=body.idea,dsl_expression=body.dsl_expression,
                 capital=body.capital,
                 sessions=body.sessions,
-                strategy_template=templates[body.idea],
+                strategy_template=body.strategy_template or templates.get(body.idea,"top_k_equal_weight"),
                 execution_constraints={} if body.real else None,
             ),
             data,
-        )["backtest"]
+        )
+        bt=study["backtest"]
         import requests
 
         lo, hi = bt["window"]
@@ -363,6 +365,7 @@ def router(store):
             prior = d
             last = r["equity"]
         return dict(
+            symbols=symbols, scores=study["metrics"]["latest_scores"],rank_ic=study["metrics"]["rank_ic_mean"],strategy_template=body.strategy_template or templates.get(body.idea,"top_k_equal_weight"),
             curve=[
                 dict(
                     date=r["date"],
