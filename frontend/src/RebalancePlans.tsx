@@ -9,7 +9,10 @@ const status: Record<string, string> = {
   executed: "已下单",
   skipped: "已跳过",
 };
-export function RebalancePlans() {
+export function RebalancePlans({
+  plans,
+  refresh,
+}: { plans?: Item[]; refresh?: () => Promise<void> } = {}) {
   const [all, A] = useState<Item[]>([]),
     [source, S] = useState(""),
     [ledger, L] = useState(""),
@@ -18,12 +21,12 @@ export function RebalancePlans() {
     [edit, E] = useState(""),
     [msg, M] = useState(""),
     [busy, B] = useState(false);
-  const ledgers = [{id:"real_synced",name:"我的真实持仓"}],
+  const ledgers = [{ id: "real_synced", name: "我的真实持仓" }],
     papers = all.filter((r) => r.portfolio_mode === "strategy_paper");
   async function load() {
     const [rows, h] = await Promise.all([
       api("/finance/paper/portfolios"),
-      api(root),
+      plans ?? api(root),
     ]);
     A(rows);
     H(h);
@@ -32,13 +35,25 @@ export function RebalancePlans() {
       rows.find((r: Item) => r.portfolio_mode === "strategy_paper")?.id ||
       "";
     S(id);
-    const lid =
-      "real_synced";
+    const lid = "real_synced";
     L(lid);
     if (location.search.includes("plans=generate") && id) {
       window.history.replaceState(null, "", "?plans=1");
       await generate(id, lid);
-    } else if (h.length) P(await api(root + "/" + (new URLSearchParams(location.search).get("plan_id")||h[0].id)));
+    } else if (h.length)
+      P(
+        plans
+          ? h.find(
+              (row: Item) =>
+                row.id === new URLSearchParams(location.search).get("plan_id"),
+            ) || h[0]
+          : await api(
+              root +
+                "/" +
+                (new URLSearchParams(location.search).get("plan_id") ||
+                  h[0].id),
+            ),
+      );
   }
   useEffect(() => {
     load().catch((e) => M(e.message));
@@ -52,7 +67,8 @@ export function RebalancePlans() {
           target_ledger_id: lid || null,
         }),
       );
-      H(await api(root));
+      if (refresh) await refresh();
+      else H(await api(root));
       E("");
       M("");
     } catch (e) {
@@ -65,6 +81,7 @@ export function RebalancePlans() {
     B(true);
     try {
       P(await api(root + "/" + plan!.id + "/items/" + item.id, body, "PATCH"));
+      if (refresh) await refresh();
       E("");
       M(
         body.execution_status === "executed"
@@ -109,17 +126,21 @@ export function RebalancePlans() {
           生成今日调仓清单
         </button>
       </div>
-      {history.length > 0 && (
+      {(plans || history).length > 0 && (
         <label>
           历史清单
           <select
             value={plan?.id || ""}
             onChange={async (e) => {
-              P(await api(root + "/" + e.target.value));
+              P(
+                plans
+                  ? plans.find((r) => r.id === e.target.value)
+                  : await api(root + "/" + e.target.value),
+              );
               E("");
             }}
           >
-            {history.map((r) => (
+            {(plans || history).map((r) => (
               <option key={r.id} value={r.id}>
                 {r.as_of_date} ·{" "}
                 {all.find((p) => p.id === r.portfolio_id)?.name} ·{" "}
@@ -133,7 +154,8 @@ export function RebalancePlans() {
         <>
           <h3>
             {plan.as_of_date}　
-            {all.find((r) => r.id === plan.portfolio_id)?.name??"多 Agent 协作研究"}
+            {all.find((r) => r.id === plan.portfolio_id)?.name ??
+              "多 Agent 协作研究"}
           </h3>
           <div className="toolbar">
             {Object.keys(plan.summary).map((k) => (

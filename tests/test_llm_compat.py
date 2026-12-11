@@ -40,7 +40,7 @@ class _FakeClient:
 
 class _CompatAgent(StreamingTradingAgent):
     def __init__(self):
-        super().__init__()
+        super().__init__(llm_config={"llm_api_key": "offline-test"})
         self.client = _FakeClient()
         self.model = "compat-model"
         self.max_steps = 3

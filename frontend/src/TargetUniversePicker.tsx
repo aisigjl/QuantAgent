@@ -7,11 +7,11 @@ export function TargetUniversePicker({
   value: Item[];
   onChange: (v: Item[]) => void;
 }) {
-  const [mode, M] = useState("指定单股 / 手动多选"),
+  const [mode, M] = useState("透明代表池"),
     [query, Q] = useState(""),
     [industry, I] = useState(""),
     [industries, Is] = useState<string[]>([]),
-    [pool, P] = useState(""),
+    [pool, P] = useState("hs300_core_sample"),
     [pools, Ps] = useState<Item[]>([]),
     [holdings, H] = useState<Item[]>([]),
     [watchlist, W] = useState<Item[]>([]),

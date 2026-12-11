@@ -5,9 +5,7 @@ import os
 from pathlib import Path
 import signal
 import socket
-import subprocess
 import sys
-import time
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -19,14 +17,14 @@ def check(ui="classic"):
         raise ValueError('当前本机工作进程锁支持 macOS/Linux')
     versions={name:importlib.metadata.version(name) for name in ('fastapi','uvicorn','pydantic','httpx','keyring','jsonschema','PyYAML','pandas','numpy')}
     if ui == 'classic':
-        versions.update({name:importlib.metadata.version(name) for name in ('gradio','openai','python-dotenv','plotly','rich','matplotlib','requests')})
+        versions.update({name:importlib.metadata.version(name) for name in ('openai','python-dotenv','plotly','rich','matplotlib','requests')})
     if not (ROOT/'frontend/dist/index.html').is_file():
         raise ValueError('前端尚未构建，请先运行 npm ci --prefix frontend 和 npm run build --prefix frontend')
     return versions
 
 
 def main(argv=None):
-    parser=argparse.ArgumentParser(description='启动 QuantAgent 本地平台（API + 独立工作进程）')
+    parser=argparse.ArgumentParser(description='启动 QuantAgent 本地平台（API + 后台任务线程）')
     parser.add_argument('--port',type=int,default=8000)
     parser.add_argument('--db',default=str(ROOT/'data/platform.sqlite3'))
     parser.add_argument('--check',action='store_true')
@@ -42,30 +40,15 @@ def main(argv=None):
         with socket.socket() as probe:
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             probe.bind(('127.0.0.1',args.port))
-        env={**os.environ,'TRADEAI_DB':str(Path(args.db).resolve()),'TRADEAI_PORT':str(args.port),'TRADEAI_UI':args.ui,'PYTHONDONTWRITEBYTECODE':'1'}
-        children=[]
-        def stop(signum,frame):
-            raise KeyboardInterrupt
-        signal.signal(signal.SIGTERM,stop)
+        os.environ.update(TRADEAI_DB=str(Path(args.db).resolve()), TRADEAI_PORT=str(args.port))
+        import uvicorn
+        # Uvicorn re-raises SIGTERM after completing its graceful shutdown.
+        previous = signal.signal(signal.SIGTERM, lambda *_: None)
         try:
-            api=subprocess.Popen([sys.executable,'-m','uvicorn','platform_app.api:create_integrated_app','--factory','--host','127.0.0.1','--port',str(args.port),'--no-access-log'],cwd=ROOT,env=env)
-            children.append(api)
-            worker=subprocess.Popen([sys.executable,'-m','platform_app.worker'],cwd=ROOT,env=env)
-            children.append(worker)
-            print(f'QuantAgent 已启动：http://127.0.0.1:{args.port}；Ctrl+C 同时停止服务与工作进程。',flush=True)
-            while all(p.poll() is None for p in children):
-                time.sleep(.3)
-            print('一个平台进程已退出，正在停止其余进程。',file=sys.stderr)
-            return 1
-        except KeyboardInterrupt:
-            return 0
+            uvicorn.run("platform_app.api:create_integrated_app",factory=True,host="127.0.0.1",port=args.port,access_log=False)
         finally:
-            for p in children:
-                if p.poll() is None:p.terminate()
-            for p in children:
-                try:p.wait(timeout=8)
-                except subprocess.TimeoutExpired:
-                    p.kill();p.wait()
+            signal.signal(signal.SIGTERM, previous)
+        return 0
     except (ValueError,OSError,importlib.metadata.PackageNotFoundError) as exc:
         print('无法启动：'+str(exc),file=sys.stderr)
         return 1

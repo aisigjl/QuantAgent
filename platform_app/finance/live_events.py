@@ -77,7 +77,7 @@ def news(store,query="",limit=30,refresh=True,symbols=()):
             if query:
                 rows = sources.search_public(query)
             else:
-                from web.pages.home import _load_live_news
+                from web.services.news import _load_live_news
                 rows = _load_live_news()
             live = evidence(rows)
             cache_news(store,live)

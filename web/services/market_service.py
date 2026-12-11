@@ -163,6 +163,27 @@ def fetch_market_data() -> dict:
     except Exception as e:
         print(f"[MarketService] 获取个股行情失败: {e}")
 
+    if not result["indices"] or not result["hot_stocks"]:
+        import requests
+        codes = list(INDEX_CODES) + [code for code, _, _ in WATCHLIST]
+        try:
+            response = requests.get("https://qt.gtimg.cn/q=" + ",".join(codes), timeout=6)
+            response.raise_for_status()
+            indices, stocks = [], []
+            for line in response.content.decode("gbk", errors="replace").splitlines():
+                key, _, raw = line.partition("=")
+                code = key.strip().removeprefix("v_")
+                fields = raw.strip('";').split("~")
+                if code not in codes or len(fields) < 33 or not fields[3]:
+                    continue
+                row = dict(code=code, name=INDEX_CODES.get(code, fields[1]),
+                           price=float(fields[3]), change_pct=float(fields[32] or 0))
+                (indices if code in INDEX_CODES else stocks).append(row)
+            result["indices"] = result["indices"] or indices
+            result["hot_stocks"] = result["hot_stocks"] or sorted(stocks, key=lambda r: r["change_pct"], reverse=True)[:10]
+        except (requests.RequestException, ValueError) as exc:
+            print(f"[MarketService] 备用行情源暂不可用: {type(exc).__name__}")
+
     # ---- 财经头条 ----
     try:
         from skills.web_sources import search_financial_web
@@ -193,7 +214,7 @@ def generate_ai_analysis(market_data: dict) -> dict:
                risk_warnings: [str]}
     """
     saved = load_settings()
-    api_key = saved.get("llm_api_key", "") if saved.get("platform_binding") else (saved.get("llm_api_key") or settings.LLM_API_KEY)
+    api_key = saved.get("llm_api_key", "")
     base_url = saved.get("llm_base_url") or settings.LLM_BASE_URL
     model = saved.get("llm_model") or settings.LLM_MODEL
     if not api_key:
@@ -219,7 +240,7 @@ def generate_ai_analysis(market_data: dict) -> dict:
                 {"role": "user", "content": user_prompt},
             ],
             timeout=90,
-            temperature=0.3,
+            temperature=saved.get("temperature",0.3),
         )
         content = response.choices[0].message.content or "{}"
         content = content.strip()
@@ -232,7 +253,9 @@ def generate_ai_analysis(market_data: dict) -> dict:
         return _fallback_analysis(market_data)
     except Exception as e:
         print(f"[MarketService] LLM 分析失败: {type(e).__name__}")
-        return _fallback_analysis(market_data)
+        result = _fallback_analysis(market_data)
+        result.setdefault("risk_warnings", []).append(f"模型请求失败（{getattr(e, 'status_code', None) or type(e).__name__}），当前显示规则摘要。")
+        return result
 
 
 def get_cached_market_analysis(force_refresh: bool = False, cache_only: bool = False, analyze: bool = True, analyze_cached: bool = False) -> dict:

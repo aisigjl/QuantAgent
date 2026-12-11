@@ -34,9 +34,9 @@ from pathlib import Path
 if __name__ == "__main__":
     if "--legacy-web" in sys.argv:
         sys.argv[sys.argv.index("--legacy-web")] = "--web"
-    if (len(sys.argv) == 1 or "--web" in sys.argv or "--studio" in sys.argv) and "--share" not in sys.argv:
+    if (len(sys.argv) == 1 or "--web" in sys.argv or "--studio" in sys.argv):
         from platform_app.__main__ import main as platform_main
-        args = [arg for arg in sys.argv[1:] if arg not in ("--web", "--studio")]
+        args = [arg for arg in sys.argv[1:] if arg not in ("--web", "--studio","--share")]
         if "--studio" in sys.argv:
             args += ["--ui", "studio"]
         raise SystemExit(platform_main(args))
@@ -404,8 +404,8 @@ def main():
     # Web 可视化模式
     if args.web:
         console.print("[cyan]🌐 启动 Gradio Web 界面...[/cyan]")
-        from web.app import launch
-        launch(port=args.port, share=args.share)
+        from platform_app.__main__ import main as launch
+        launch(["--port",str(args.port)])
         return
 
     # ---- 多智能体流水线模式 ----

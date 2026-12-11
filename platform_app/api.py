@@ -32,9 +32,28 @@ def create_app(db_path=None, classic=False):
         with worker_lock(store, owner='api'):
             mark_interrupted(store, executor='api')
             task=asyncio.create_task(scheduler.watch(store))
+            worker = None
+            if classic:
+                import threading
+                from .runtime import process
+                stop = threading.Event()
+                def work():
+                    with worker_lock(store):
+                        mark_interrupted(store)
+                        while not stop.is_set():
+                            run = store.claim()
+                            if run:
+                                process(store,run)
+                            else:
+                                stop.wait(.25)
+                worker = threading.Thread(target=work,daemon=True)
+                worker.start()
             try:
                 yield
             finally:
+                if worker:
+                    stop.set()
+                    await asyncio.to_thread(worker.join, 5)
                 task.cancel()
                 await asyncio.gather(task,return_exceptions=True)
 
@@ -298,44 +317,19 @@ def create_app(db_path=None, classic=False):
 
     @app.get("/api/v1/market/headlines")
     def market_headlines():
-        from web.pages.home import _load_live_news
+        from web.services.news import _load_live_news
         return [item for item in _load_live_news() if item["source"] in ("财联社", "新浪财经")]
 
-    frontend = Path(__file__).resolve().parent.parent / 'frontend' / 'dist'
-    def studio_file(path: str):
-        candidate = (frontend / path).resolve()
-        if candidate.is_relative_to(frontend) and candidate.is_file():
-            return FileResponse(candidate)
-        if path.startswith('api/') or not (frontend / 'index.html').exists():
+    from .workspace import router as workspace_router
+    app.include_router(workspace_router(store))
+    frontend = Path(__file__).resolve().parents[1] / "frontend/dist"
+    from fastapi.staticfiles import StaticFiles
+    app.mount("/assets", StaticFiles(directory=frontend/"assets",check_dir=False),name="assets")
+    @app.get("/{path:path}")
+    def workspace(path: str):
+        if path and path.split("/")[0] not in {"market","stock","chat","lab","portfolio","settings"}:
             raise HTTPException(404)
-        return FileResponse(frontend / 'index.html')
-
-    @app.get('/embed/{path:path}')
-    def embedded(path: str):
-        return studio_file(path)
-
-    @app.get('/studio')
-    @app.get('/studio/{path:path}')
-    @app.get('/classic/')
-    def old_workspace(path: str = ""):
-        from fastapi.responses import RedirectResponse
-        stock = re.fullmatch(r"stocks/(\d{6})", path)
-        if stock:
-            return RedirectResponse("/?stock="+stock[1])
-        target = {"assets":"assets","watchlist":"assets","lab":"lab","factors":"lab",
-                  "settings":"settings","skills":"settings"}.get(path,"market")
-        return RedirectResponse("/?view="+target)
-
-    if classic:
-        import gradio as gr
-        from web.app import create_app as create_classic
-        from web.components.styles import CUSTOM_CSS, QuantTerminalTheme
-        return gr.mount_gradio_app(app, create_classic(store=store), path="/",
-                                   theme=QuantTerminalTheme(), css=CUSTOM_CSS)
-    @app.get("/")
-    def landing():
-        from fastapi.responses import RedirectResponse
-        return RedirectResponse("/embed/assets")
+        return FileResponse(frontend/"index.html")
     return app
 
 

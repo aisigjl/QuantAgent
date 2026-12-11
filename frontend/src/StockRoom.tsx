@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
 const StockChart = lazy(() => import("./StockChart"));
 import { useEffect, useRef, useState } from "react";
@@ -12,17 +13,14 @@ const fmt = (n: any) =>
   n == null
     ? "—"
     : Number(n).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
-const questions = [
-  "按我的账户算分批建仓计划",
-  "对比同行业龙头",
-  "如果回调 5% 值不值得接",
-];
 export function StockRoom({ symbol }: { symbol: string }) {
+  const go = useNavigate();
   const base = "/finance/stocks/" + symbol,
     [p, P] = useState<Item>(),
     [revision, V] = useState(0),
     [report, R] = useState<Item>(),
-    [chat, C] = useState<Item[]>([]),
+    [matrix, Matrix] = useState<Item>(),
+    [phase, Phase] = useState(""),
     [input, I] = useState(""),
     [busy, B] = useState(false),
     [msg, M] = useState(""),
@@ -41,7 +39,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
     P(undefined);
     R(undefined);
     M("");
-    C([]);
+
     api(base + "/fact-pack?refresh=" + !!revision)
       .then((v) => {
         if (!ok) return;
@@ -78,33 +76,18 @@ export function StockRoom({ symbol }: { symbol: string }) {
       B(false);
     }
   }
-  async function ask(q: string) {
-    if (!q.trim()) return;
-    await act(async () => {
-      const question = { role: "user", content: q };
-      const r = await api(base + "/chat", {
-        account_id: account,
-        messages: [
-          ...chat.map((m) => ({ role: m.role, content: m.content })),
-          question,
-        ].slice(-20),
-      });
-      C([
-        ...chat,
-        question,
-        {
-          role: "assistant",
-          content: r.answer.text,
-          refs: r.answer.refs,
-          tools: r.tools,
-        },
-      ]);
-      I("");
-    });
-  }
   function refs(ids: string[]) {
     return ids.map((k) => (
-      <button className="ref" key={k} onClick={() => F(k)}>
+      <button
+        className="ref"
+        key={k}
+        onClick={() => {
+          F(k);
+          document
+            .getElementById("evidence-" + k)
+            ?.scrollIntoView({ block: "center" });
+        }}
+      >
         [{k}]
       </button>
     ));
@@ -117,14 +100,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
     );
   const t = p.technical,
     a = p.analogues,
-    q = p.quote,
-    show =
-      [...p.facts, ...p.news].find((x: Item) => x.id === ref) ??
-      chat
-        .flatMap((m) =>
-          Object.entries(m.tools || {}).map(([id, value]) => ({ id, value })),
-        )
-        .find((x) => x.id === ref);
+    q = p.quote;
   return (
     <div className="room">
       <section className="panel">
@@ -141,7 +117,13 @@ export function StockRoom({ symbol }: { symbol: string }) {
             </h2>
           </div>
           <button onClick={() => V(revision + 1)}>刷新数据</button>
-          <button disabled={busy} onClick={() => act(async () => R(await api(base + "/report", {})))}>分析事实包</button>
+          <button
+            onClick={() =>
+              go("/chat", { state: { stock: { symbol, name: p.name } } })
+            }
+          >
+            带上下文去对话
+          </button>
         </div>
         <p>
           {q.source} · {q.as_of}　近 20 日区间 {fmt(t.low_20d)}–
@@ -212,16 +194,16 @@ export function StockRoom({ symbol }: { symbol: string }) {
         )}
       </section>
       {msg && <p role="status">{msg}</p>}
-      <Suspense fallback={<p>正在加载 K 线…</p>}>
-        <StockChart
-          pack={p}
-          entry={entry}
-          stop={stop}
-          tranches={mode === "343" ? calc?.tranches : undefined}
-        />
-      </Suspense>
       <div className="room-grid">
         <div>
+          <Suspense fallback={<p>正在加载 K 线…</p>}>
+            <StockChart
+              pack={p}
+              entry={entry}
+              stop={stop}
+              tranches={mode === "343" ? calc?.tranches : undefined}
+            />
+          </Suspense>
           <section className="panel">
             <h2>多因子共振</h2>
             {Object.entries(labels).map(([k, n]) => {
@@ -266,7 +248,53 @@ export function StockRoom({ symbol }: { symbol: string }) {
             </details>
           </section>
           <section className="panel">
-            <h2>多空研判</h2>
+            <h2>多智能体研判</h2>
+            <div className="eventbar">
+              <input
+                aria-label="补充突发事件或关注点"
+                placeholder="补充突发事件或关注点（可选）"
+                value={input}
+                onChange={(e) => I(e.target.value)}
+              />
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() =>
+                  act(async () => {
+                    const response = await fetch(
+                      "/api/v1/stock/" + symbol + "/decision",
+                      {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ focus: input }),
+                      },
+                    );
+                    if (!response.ok || !response.body)
+                      throw Error("研判请求失败");
+                    const reader = response.body
+                      .pipeThrough(new TextDecoderStream())
+                      .getReader();
+                    let buf = "";
+                    for (;;) {
+                      const { value, done } = await reader.read();
+                      if (done) break;
+                      buf += value;
+                      let i;
+                      while ((i = buf.indexOf("\n\n")) >= 0) {
+                        const ev = JSON.parse(buf.slice(6, i));
+                        buf = buf.slice(i + 2);
+                        if (ev.phase) Phase(ev.phase);
+                        if (ev.report) R(ev.report);
+                        if (ev.error) throw Error(ev.error);
+                      }
+                    }
+                  })
+                }
+              >
+                启动多智能体研判
+              </button>
+            </div>
+            <p role="status">{phase}</p>
             {report ? (
               report.sections.map((s: Item) => (
                 <article key={s.role}>
@@ -277,7 +305,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
                 </article>
               ))
             ) : (
-              <p role="status">研究员正在核对证据…</p>
+              <p>点击启动后生成研判。</p>
             )}
             {report?.notice && <p>{report.notice}</p>}
             {report?.breakouts?.length > 0 && (
@@ -297,43 +325,33 @@ export function StockRoom({ symbol }: { symbol: string }) {
               </p>
             ))}
           </section>
-          <section className="panel" id="copilot">
-            <h2>自由追问</h2>
-            {chat.map((m, i) => (
-              <article key={i}>
-                <b>{m.role === "user" ? "你的问题" : "研究搭档"}</b>
-                <p>
-                  {m.content} {refs(m.refs || [])}
-                </p>
-                {m.tools?.F7 && (
-                  <small>
-                    账户试算 · {m.tools.F7.shares} 股，计划止损损失{" "}
-                    {fmt(m.tools.F7.loss)} 元
-                  </small>
+          <details
+            onToggle={(e) => {
+              if (e.currentTarget.open && !matrix)
+                api("/stock/" + symbol + "/technical-matrix")
+                  .then(Matrix)
+                  .catch((e) => M(e.message));
+            }}
+          >
+            <summary>扩展技术指标与价格行为</summary>
+            {matrix && (
+              <>
+                <p>{matrix.indicators.summary}</p>
+                {Object.entries(matrix.indicators.indicators || {}).map(
+                  ([k, v]) => (
+                    <p key={k}>
+                      <b>{k.toUpperCase()}</b>　
+                      {Object.entries(v as Item)
+                        .filter(([, x]) => typeof x === "number")
+                        .map(([n, x]) => n + " " + fmt(x))
+                        .join(" · ")}
+                    </p>
+                  ),
                 )}
-              </article>
-            ))}
-            <div className="toolbar">
-              {questions.map((s) => (
-                <button disabled={busy} key={s} onClick={() => ask(s)}>
-                  {s}
-                </button>
-              ))}
-            </div>
-            <label>
-              继续追问
-              <input
-                value={input}
-                onChange={(e) => I(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !busy) ask(input);
-                }}
-              />
-            </label>
-            <button disabled={busy || !input.trim()} onClick={() => ask(input)}>
-              {busy ? "处理中…" : "发送问题"}
-            </button>
-          </section>
+                <p>{matrix.price_action.summary}</p>
+              </>
+            )}
+          </details>
         </div>
         <div>
           <section className="panel">
@@ -443,7 +461,11 @@ export function StockRoom({ symbol }: { symbol: string }) {
           <section className="panel">
             <h2>个股资讯与公告</h2>
             {p.news.slice(0, 15).map((n: Item) => (
-              <p key={n.id}>
+              <p
+                key={n.id}
+                id={"evidence-" + n.id}
+                className={ref === n.id ? "selected" : ""}
+              >
                 <a href={n.url} rel="noreferrer" target="_blank">
                   [{n.id}] {n.title}
                 </a>
@@ -459,20 +481,10 @@ export function StockRoom({ symbol }: { symbol: string }) {
           </section>
         </div>
       </div>
-      {ref && (
-        <dialog open className="evidence-pop">
-          <button onClick={() => F("")}>关闭证据</button>
-          <h3>
-            [{ref}] {show?.label || show?.title}
-          </h3>
-          {show?.url ? (
-            <a href={show.url} target="_blank" rel="noreferrer">
-              查看原文
-            </a>
-          ) : (
-            <pre>{JSON.stringify(show?.value, null, 2)}</pre>
-          )}
-        </dialog>
+      {ref?.startsWith("F") && (
+        <aside>
+          证据 [{ref}] · {p.facts.find((f: Item) => f.id === ref)?.label}
+        </aside>
       )}
       <small>仅供投研参考，非投资建议。</small>
     </div>

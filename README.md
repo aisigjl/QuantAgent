@@ -13,7 +13,7 @@ QuantAgent/
 ├── agent/
 │   ├── __init__.py
 │   ├── core.py                          # Agent 决策中枢 (ReAct 循环，双模式)
-│   ├── streaming.py                     # 流式 Agent (Gradio 实时渲染 Reasoning Trace)
+│   ├── streaming.py                     # 流式 Agent (SSE 推送分析过程)
 │   ├── memory.py                        # 三级记忆 (短期 / 工作 / 摘要)
 │   └── skill_registry.py               # 技能注册中心 (JSON Schema 自动发现)
 ├── skills/
@@ -33,10 +33,9 @@ QuantAgent/
 ├── engine/
 │   ├── __init__.py
 │   └── backtester.py                    # 历史回测引擎 (MA Crossover)
+├── frontend/                            # React 六站工作台
+├── platform_app/                        # FastAPI 和研究服务
 ├── web/
-│   ├── app.py                           # Gradio 入口
-│   ├── components/                      # state, styles, charts
-│   ├── pages/                           # dashboard, chat, analysis, backtest, settings
 │   ├── services/                        # market_service (新浪行情 + LLM 分析)
 │   └── utils/                           # adapters, persistence
 ├── config/
@@ -80,12 +79,16 @@ cp .env.example .env
 
 ```bash
 # CLI 交互模式
-python main.py
+python main.py --interactive
 
 # 命令行单次分析
 python main.py --ticker AAPL --months 3
 
-# Web UI (Gradio)
+# 首次构建工作台
+npm ci --prefix frontend
+npm run build --prefix frontend
+
+# 单端口工作台 http://127.0.0.1:8000
 python main.py --web
 ```
 
@@ -96,7 +99,7 @@ python main.py --web
 | 模块 | 功能 |
 |---|---|
 | **Agent Core** (`agent/core.py`) | ReAct 决策循环，支持原生 Function Calling + 文本解析双模式自动切换 |
-| **Streaming Agent** (`agent/streaming.py`) | 流式推理，yield 事件供 Gradio 实时渲染 Reasoning Trace |
+| **Streaming Agent** (`agent/streaming.py`) | 流式推理，yield 事件供 SSE 推送分析过程 |
 | **Memory** (`agent/memory.py`) | 三级记忆：对话历史 + 工作记忆(自动缓存分析数据) + 摘要压缩 |
 | **SkillRegistry** (`agent/skill_registry.py`) | 启动时扫描 `skills/*.json`，动态加载对应模块，实现技能即插即用 |
 | **Backtester** (`engine/backtester.py`) | 历史回测引擎，MA 交叉策略，含佣金/滑点/夏普比率/最大回撤 |
@@ -227,7 +230,7 @@ python main.py --web    # Web
 
 - **Python** 3.11+
 - **LLM**: OpenAI SDK (DeepSeek / OpenAI / ModelArts / Ollama)
-- **Web UI**: Gradio + Plotly
+- **Web UI**: React Router + FastAPI
 - **数据处理**: pandas, numpy
 - **金融数据**: akshare (东方财富), yfinance (Yahoo Finance)
 - **校验**: pydantic v2

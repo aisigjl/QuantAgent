@@ -61,9 +61,9 @@ def init(store):
                 )
 
 
-def snapshot(store):
+def snapshot(store, begin=True):
     with store.db() as db:
-        db.execute("BEGIN")
+        if begin: db.execute("BEGIN")
         return dict(
             positions=[
                 dict(r)
@@ -148,8 +148,8 @@ def protection(price, shares, budget, symbol):
     return float(stop) if stop < D(price) and loss(stop) <= D(budget) else None, loss
 
 
-def health(store):
-    state = snapshot(store)
+def health(store, state=None):
+    state = state if state is not None else snapshot(store)
     profile = state["profile"]
     packages = [(None, load_sample())] + [
         (r["id"], r["bundle"]) for r in store.list("quant_datasets")
@@ -191,6 +191,7 @@ def health(store):
             row=db.execute("SELECT latest_price,price_updated_at FROM security_master WHERE symbol=?",(symbol,)).fetchone()
             if row and row[0] and row[1] and (symbol not in latest or row[1][:10]>=latest[symbol][2]):
                 known[symbol]=row[0]
+                day = max(day, row[1][:10])
     value = sum(a["shares"] * known.get(s, 0) for s, a in assets.items())
     total = profile["total_cash"] + value
     complete_value = all(s in known or not a["shares"] for s, a in assets.items())

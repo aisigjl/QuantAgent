@@ -1,12 +1,12 @@
 import { defineConfig } from "vite";
 export default defineConfig({
-  base: "/embed/",
+  base: "/",
   server: { proxy: { "/api": "http://127.0.0.1:8000" } },
   build: {
     rollupOptions: {
       // The React Flow entry declares a Next.js client boundary. Studio is a client-only SPA.
       onwarn(warning, warn) {
-        if (warning.code === "MODULE_LEVEL_DIRECTIVE" && warning.id?.includes("/@xyflow/react/") && warning.message.includes("use client")) return;
+        if (warning.code === "MODULE_LEVEL_DIRECTIVE" && (warning.id?.includes("/@xyflow/react/") || warning.id?.includes("/react-router/")) && warning.message.includes("use client")) return;
         warn(warning);
       },
       output: {

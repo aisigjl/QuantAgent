@@ -2,7 +2,7 @@
 流式 TradingAgent (Streaming Agent)
 -----------------------------------
 继承 TradingAgent，提供 generator 模式的 chat_stream() 方法。
-每个 ReAct 推理步骤 yield 事件字典，供 Gradio Web UI 实时消费。
+每个 ReAct 推理步骤 yield 事件字典，供 Web UI 实时消费。
 
 事件类型:
   - session_start: Agent 启动
@@ -158,7 +158,22 @@ class StreamingTradingAgent(TradingAgent):
         messages = self._build_messages_native()
 
         try:
-            response = self._call_llm_native(messages)
+            if getattr(self, "stream_answer", False):
+                with self.client.chat.completions.stream(
+                    model=self.model, messages=messages, tools=self.registry.get_openai_tools(),
+                    tool_choice="auto", temperature=self.temperature, max_tokens=2000,
+                ) as stream:
+                    # Hold structured markup for the existing tool parser and sanitizer.
+                    show_text = True
+                    for event in stream:
+                        if event.type == "content.delta":
+                            if any(ch in event.delta for ch in "<{`["):
+                                show_text = False
+                            if show_text:
+                                yield {"type": "assistant_delta", "content": event.delta}
+                    response = stream.get_final_completion()
+            else:
+                response = self._call_llm_native(messages)
         except openai.BadRequestError as e:
             if _is_native_tooling_error(e):
                 yield {

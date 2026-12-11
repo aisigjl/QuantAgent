@@ -294,16 +294,17 @@ class TradingAgent:
     - 遇到 tool_call_id 校验错误时自动降级为文本解析模式（mode='text'）
     """
 
-    def __init__(self):
+    def __init__(self, llm_config=None):
         """初始化 Agent：创建 LLM 客户端、工具注册表、记忆模块"""
         # ---------- LLM 客户端 ----------
         import os
 
-        base_url = os.getenv("LLM_BASE_URL") or settings.LLM_BASE_URL
-        api_key = os.getenv("LLM_API_KEY") or settings.LLM_API_KEY
-        self.model = os.getenv("LLM_MODEL") or settings.LLM_MODEL
-        self.max_steps = int(os.getenv("MAX_REACT_STEPS") or settings.MAX_REACT_STEPS)
-        self.temperature = float(os.getenv("LLM_TEMPERATURE", "0.3"))
+        cfg = llm_config or {}
+        base_url = cfg.get("llm_base_url") or os.getenv("LLM_BASE_URL") or settings.LLM_BASE_URL
+        api_key = cfg.get("llm_api_key", "") if llm_config is not None else os.getenv("LLM_API_KEY") or settings.LLM_API_KEY
+        self.model = cfg.get("llm_model") or os.getenv("LLM_MODEL") or settings.LLM_MODEL
+        self.max_steps = int(cfg.get("max_react_steps") or os.getenv("MAX_REACT_STEPS") or settings.MAX_REACT_STEPS)
+        self.temperature = float(cfg.get("temperature",os.getenv("LLM_TEMPERATURE", "0.3")))
         self.llm_timeout = float(os.getenv("LLM_TIMEOUT") or settings.LLM_TIMEOUT)
 
         self.client = openai.OpenAI(
@@ -616,11 +617,10 @@ class TradingAgent:
         messages.extend(self.memory.build_messages())
         return messages
 
-    @staticmethod
-    def _runtime_system_prompt(base_prompt: str) -> str:
+    def _runtime_system_prompt(self, base_prompt: str) -> str:
         today = datetime.now().strftime("%Y-%m-%d")
         return (
-            f"{base_prompt}\n\n"
+            f"{base_prompt}\n{getattr(self, 'attached_context', '')}\n"
             f"## 运行时上下文\n"
             f"- 当前日期: {today}\n"
             f"- 默认行情日期范围: 如果用户没有明确指定日期，start_date 使用当前日期往前约6个月，end_date 使用 {today}。\n"

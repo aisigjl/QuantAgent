@@ -81,7 +81,8 @@ export default function StockChart({
       })),
     );
     for (const [k, c] of [
-      ["ma5", "#C58B2B"], ["ma10", "#3A8F6E"],
+      ["ma5", "#C58B2B"],
+      ["ma10", "#3A8F6E"],
       ["ma20", "#A65B3F"],
       ["ma60", "#4B6B8A"],
     ])
@@ -144,21 +145,38 @@ export default function StockChart({
         lineWidth: 1,
         axisLabelVisible: true,
       });
-    const lines = (
-      tranches?.length
-        ? tranches.map((t, i) => [t.price, "第 " + (i + 1) + " 档"] as const)
-        : [[entry, "买入参考"] as const]
-    )
-      .filter(([v]) => v > 0)
-      .map(([v, n]) => create(v, n, "#3A8F6E", LineStyle.Dashed));
-    if (pack.quote.price > 0 && pack.quote.price !== entry)
-      lines.push(create(pack.quote.price, "现价", "#5C564E", LineStyle.Dotted));
-    if (stop > 0) lines.push(create(stop, "止损", "#B9382C", LineStyle.Solid));
-    for (const value of confirms
+    const marks: {
+      price: number;
+      title: string;
+      color: string;
+      style: LineStyle;
+    }[] = [];
+    function add(
+      price: number,
+      title: string,
+      color: string,
+      style: LineStyle,
+    ) {
+      if (!(price > 0)) return;
+      const near = marks.find((m) => Math.abs(m.price - price) / price < 0.012);
+      if (near) {
+        near.title += " / " + title;
+        return;
+      }
+      marks.push({ price, title, color, style });
+    }
+    add(stop, "止损", "#B9382C", LineStyle.Solid);
+    add(pack.quote.price, "现价", "#5C564E", LineStyle.Dotted);
+    if (tranches?.length)
+      tranches.forEach((t, i) =>
+        add(t.price, "第 " + (i + 1) + " 档", "#3A8F6E", LineStyle.Dashed),
+      );
+    else add(entry, "买入参考", "#3A8F6E", LineStyle.Dashed);
+    confirms
       .split(",")
       .map(Number)
-      .filter((v) => v > 0))
-      lines.push(create(value, "突破确认", "#69a9ff", LineStyle.Dashed));
+      .forEach((v) => add(v, "突破确认", "#4B6B8A", LineStyle.Dashed));
+    const lines = marks.map((m) => create(m.price, m.title, m.color, m.style));
     return () => {
       if (series.current === s) lines.forEach((l) => s.removePriceLine(l));
     };

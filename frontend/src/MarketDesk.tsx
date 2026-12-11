@@ -272,32 +272,6 @@ export function SecurityPicker({
           );
         })}
       </div>
-      <div className="toolbar">
-        <button
-          disabled={busy}
-          onClick={() =>
-            run(
-              async () =>
-                (await api(root + "market/sync-securities", {})).message,
-            )
-          }
-        >
-          同步全市场证券库
-        </button>
-        <button
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              const r = await api(root + "market/sync-bars", {});
-              return r.items.length
-                ? "日线同步 · " + freshness[r.data_freshness]
-                : "请先添加持仓或自选股";
-            })
-          }
-        >
-          同步持仓与自选行情
-        </button>
-      </div>
       {(busy || msg) && <small role="status">{busy ? "正在更新…" : msg}</small>}
     </section>
   );

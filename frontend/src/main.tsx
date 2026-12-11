@@ -1,7 +1,3 @@
-import React from "react";
-import { createRoot } from "react-dom/client";
-import Embedded from "./Embedded";
-
-createRoot(document.getElementById("root")!).render(
-  <React.StrictMode><Embedded/></React.StrictMode>
-);
+import {createRoot} from "react-dom/client";
+import App from "./App";
+createRoot(document.getElementById("root")!).render(<App/>);

@@ -112,7 +112,7 @@ def redlines(pack):
     )
 
 
-def report(store, pack):
+def report(store, pack, focus=""):
     facts = evidence(pack)
     roles = ["情报分析师", "技术与因子分析师", "风控与空头证伪官"]
     price = pack["quote"].get("price") or 0
@@ -139,7 +139,7 @@ def report(store, pack):
     ]
     with ThreadPoolExecutor(max_workers=3) as pool:
         tasks = [
-            pool.submit(generate, store, role, ev, pack["name"] + "：" + prompt)
+            pool.submit(generate, store, role, ev, pack["name"] + "：" + prompt + ("。关注点："+focus if focus else ""))
             for role, (ev, prompt) in zip(roles, contexts)
         ]
         parts = [task.result() for task in tasks]

@@ -10,7 +10,6 @@ pytest>=8,<10
 pandas>=2.2,<4
 numpy>=1.26,<3
 # Original main interface retained as the default shell.
-gradio>=6.32.0,<7
 openai>=1.30,<3
 python-dotenv>=1,<2
 plotly>=5.18,<7
