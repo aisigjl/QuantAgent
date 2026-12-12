@@ -1,0 +1,44 @@
+[
+  {
+    "width": 1440,
+    "scroll": 1440,
+    "inputWidth": 240,
+    "padding": 38,
+    "iconRight": 28
+  },
+  {
+    "width": 1100,
+    "scroll": 1100,
+    "inputWidth": 180,
+    "padding": 38,
+    "iconRight": 28
+  },
+  {
+    "width": 900,
+    "scroll": 885,
+    "inputWidth": 180,
+    "padding": 38,
+    "iconRight": 28
+  },
+  {
+    "width": 640,
+    "scroll": 625,
+    "inputWidth": 180,
+    "padding": 38,
+    "iconRight": 28
+  },
+  {
+    "width": 390,
+    "scroll": 390,
+    "inputWidth": 366,
+    "padding": 38,
+    "iconRight": 28
+  },
+  {
+    "width": 320,
+    "scroll": 320,
+    "inputWidth": 296,
+    "padding": 38,
+    "iconRight": 28
+  }
+]

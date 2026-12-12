@@ -1,11 +1,9 @@
 """Dated cash distributions for the stock-pool backtest, frozen with the run."""
-from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 import re
 
 import requests
 
-from .deep_market import snapshot
 from .quality import Action
 
 
@@ -15,6 +13,8 @@ def source_url(symbol):
 
 
 def load_plans(store, symbol):
+    from .deep_market import snapshot
+
     def fetch():
         response = requests.get(source_url(symbol), timeout=8)
         response.raise_for_status()
@@ -63,14 +63,23 @@ def cash_actions(symbol, plans, start, end, reviewed):
     return list(result.values())
 
 
-def add_distributions(store, data, sessions):
-    start, end = data["calendar"][-sessions], data["calendar"][-1]
-    reviewed = {(a["ticker"], a["effective_date"]) for a in data["actions"]
-                if a["kind"] == "distribution"}
-
-    def collect(symbol):
-        return cash_actions(symbol, load_plans(store, symbol), start, end, reviewed)
-
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for actions in pool.map(collect, data["markets"]):
-            data["actions"].extend(actions)
+def attach_payment_dates(store, symbol, actions):
+    """Enrich public cash-only distributions, leaving unconfirmed cash receivable."""
+    pending = [a for a in actions if a["ticker"] == symbol and not a.get("pay_date")
+               and a.get("cash_per_share") and a.get("share_multiplier") == 1]
+    if not pending:
+        return
+    try:
+        plans = load_plans(store, symbol)
+    except ValueError:
+        return
+    for row in pending:
+        day = row["effective_date"]
+        candidates = [p for p in plans if str(p.get("EX_DIVIDEND_DATE", ""))[:10] == day]
+        try:
+            verified, = cash_actions(symbol, candidates, day, day, set())
+        except ValueError:
+            continue
+        if abs(float(verified["cash_per_share"]) - row["cash_per_share"]) < 1e-8:
+            row.update(pay_date=verified["pay_date"], payment_basis="东方财富分红融资 · 实施方案核对到账日",
+                       payment_source_url=verified["source_url"])

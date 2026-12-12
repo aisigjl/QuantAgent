@@ -7,23 +7,6 @@ from . import execution
 from .rules import D, RiskPolicy, StrictModel, evaluate, instrument, money
 
 
-def adjustment_break(checks, index):
-    """Cash dividends make adjusted prices affine, not just a multiple of raw prices."""
-    before, after = checks[index - 1:index + 1]
-    recent = checks[max(0, index - 3):index + 1]
-    # Within a session the additive component cancels in high minus low.
-    # Pool several sessions to reduce tick rounding, including flat days.
-    spread = sum(row.get("spread", 0) for row in recent)
-    adjusted = sum(row.get("adjusted_spread", 0) for row in recent)
-    if spread > 0 and adjusted > 0 and "close" in before and "close" in after:
-        scale = adjusted / spread
-        move = (after["adjusted_close"] - before["adjusted_close"]) / scale
-        residual = move - (after["close"] - before["close"])
-        return abs(residual) > before["close"] * .003
-    # Older frozen bundles only carry ratios.
-    return abs(after["ratio"] / before["ratio"] - 1) > .003
-
-
 class StrategySpec(StrictModel):
     mode: Literal["timing", "rank", "reversal", "overlay", "equal"]
     factor: str = "tech.return_20d"
@@ -193,15 +176,18 @@ def backtest(
         market = markets[ticker]
         if market.get("price_basis", "raw") != "raw":
             raise ValueError(ticker + " 撮合必须使用原始价格，不能使用复权价格")
-        covered = {a["effective_date"] for a in bundle.get("actions", [])
-                   if a["ticker"] == ticker and a["kind"] == "distribution"}
+        covered = {a["effective_date"] for a in bundle.get("actions", []) if a["ticker"] == ticker}
+        breaks = market.get("adjustment_breaks", [])
+        # Compatibility for previously frozen experiments using ratio checks.
         checks = market.get("adjustment_checks", [])
-        for index, (before, after) in enumerate(zip(checks, checks[1:]), 1):
-            # A discontinuity is evidence of an unresolved price-basis change,
-            # never enough evidence to invent a dividend or share multiplier.
-            if window[0] <= after["date"] <= window[1] and adjustment_break(checks, index):
-                if not any(before["date"] < day <= after["date"] for day in covered):
-                    raise ValueError(ticker + " " + after["date"] + " 复权口径发生变化但缺少公司行动记录；请补齐除权、分红及支付日后回测")
+        breaks = breaks + [dict(date=after["date"], previous_date=before["date"])
+                           for before,after in zip(checks,checks[1:])
+                           if window[0] <= after["date"] <= window[1]
+                           and abs(after["ratio"]/before["ratio"]-1)>.003]
+        for change in breaks:
+            if dates[0] < change["date"] <= window[1] and not any(
+                    change["previous_date"] < day <= change["date"] for day in covered):
+                raise ValueError(ticker + " " + change["date"] + " 公司行动尚未核实；自动同步后仍缺记录。请稍后重试，或在数据来源中导入该次除权记录")
         last = None
         for day in dates:
             if day in rows:
@@ -211,6 +197,7 @@ def backtest(
             else:
                 rows[day] = dict(date=day, open=0, close=0, volume=0, missing=True)
     ledger, curve, signals, action_ledger, receivables = [], [], [], [], []
+    below_lot = 0
     stops = {}
     actions = {}
     for action in bundle.get("actions", []):
@@ -241,7 +228,7 @@ def backtest(
                 raise ValueError("公司行动产生尚未适配的零碎股")
             payment = shares[t] * dividend
             if payment:
-                receivables.append((a["pay_date"], payment))
+                receivables.append((a.get("pay_date"), payment))
             shares[t] = int(after)
             prev[t] = ex_reference(prev[t], a)
             if t in stops:
@@ -253,13 +240,15 @@ def backtest(
                     "shares_after": shares[t],
                     "dividend_receivable": float(payment),
                     "source": a["source_url"],
+                    "pay_date": a.get("pay_date"),
+                    "payment_basis": a.get("payment_basis", "公开到账日期"),
                 }
             )
         stopped = {t for t, p in stops.items() if shares[t] and D(prev[t]) <= p}
-        due = sum(amount for pay_day, amount in receivables if pay_day <= day)
+        due = sum(amount for pay_day, amount in receivables if pay_day is not None and pay_day <= day)
         cash += due
         receivables = [
-            (pay_day, amount) for pay_day, amount in receivables if pay_day > day
+            (pay_day, amount) for pay_day, amount in receivables if pay_day is None or pay_day > day
         ]
         unpaid = sum(amount for _, amount in receivables)
         opening = {
@@ -301,6 +290,8 @@ def backtest(
                 targets[t] = (
                     int(equity_open * D(weight) / D(opening[t]["price"]) / 100) * 100
                 )
+                if weight > 0 and targets[t] == 0:
+                    below_lot += 1
             # Liquidate reductions before buys. All sizing uses one shared cash book.
             for t in sorted(shares, key=lambda t: (targets[t] > shares[t], t)):
                 delta = targets[t] - shares[t]
@@ -404,6 +395,7 @@ def backtest(
         "price_basis": "raw",
         "data_contract": bundle.get("data_contract", {"price_basis": "raw", "universe_basis": "冻结研究样本"}),
         "risk_loss_basis": "止损价可成交假设下的预算；不保证跳空或跌停时的最大损失",
+        "no_trade_reason": ("分配到单只标的的资金不足以买入一手（100股/份）；可提高初始资金或调整标的、仓位模板" if below_lot and not ledger else "委托均被交易约束或风控拦截，请查看委托明细" if ledger else "该区间策略未产生买入信号，组合保持现金") if not any(r["quantity"] > 0 for r in ledger) else None,
         "filled_orders": sum(r["quantity"] > 0 for r in ledger),
         "blocked_orders": sum(r["quantity"] == 0 for r in ledger),
         "window": window,

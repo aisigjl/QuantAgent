@@ -5,18 +5,19 @@ import pytest
 from agent.core import TradingAgent
 from agent.memory import MemoryStore
 from platform_app.finance.distributions import cash_actions
-from platform_app.finance.portfolio import adjustment_break
+from platform_app.finance import distributions
+from platform_app.finance.corporate_actions import adjustment_breaks
 from skills.analyzer import generate_trading_signal
 
 
 def test_affine_adjustment_distinguishes_regular_move_and_dividend():
-    rows = [
-        dict(close=11.26, adjusted_close=1601.83, spread=.10, adjusted_spread=12.50),
-        dict(close=11.72, adjusted_close=1659.34, spread=.30, adjusted_spread=37.50),
-    ]
-    assert not adjustment_break(rows, 1)
-    rows[1]["adjusted_close"] += 45
-    assert adjustment_break(rows, 1)
+    rows = [dict(date="2023-07-24", open=11.20, high=11.28, low=11.18, close=11.26),
+            dict(date="2023-07-25", open=11.52, high=11.75, low=11.45, close=11.72)]
+    adjusted = {r["date"]: {k: r[k] * 125 + 194.33 for k in ("open","high","low","close")} for r in rows}
+    assert not adjustment_breaks(rows, adjusted)
+    for key in adjusted["2023-07-25"]:
+        adjusted["2023-07-25"][key] += 45
+    assert adjustment_breaks(rows, adjusted)
 
 
 def plan(**kw):
@@ -44,6 +45,14 @@ def test_distributions_are_dated_deduplicated_and_preserve_reviewed_actions():
 def test_unverified_distributions_block_the_run(row):
     with pytest.raises(ValueError):
         cash_actions("000001", [row], "2026-06-01", "2026-07-01", set())
+
+
+def test_payment_date_requires_matching_amount_and_day(monkeypatch):
+    monkeypatch.setattr(distributions, "load_plans", lambda *args: [plan()])
+    row = dict(ticker="000001", effective_date="2026-06-12", cash_per_share=.36, share_multiplier=1, pay_date=None)
+    rows = [row, dict(row, cash_per_share=.4), dict(row, effective_date="2026-06-13"), dict(row, share_multiplier=2)]
+    distributions.attach_payment_dates(None, "000001", rows)
+    assert [a["pay_date"] for a in rows] == ["2026-06-15", None, None, None]
 
 
 def test_signal_uses_structured_result_for_the_requested_ticker_only():

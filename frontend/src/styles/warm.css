@@ -82,7 +82,7 @@ nav .lucide, button .lucide, .search-icon { width: 16px; height: 16px; flex: non
 }
 .search .search-field:focus-within { outline: 2px solid #bea25b; outline-offset: 2px; }
 .search-icon { color: var(--text-muted); }
-.mast .search { flex: 0 0 145px; }
+.mast .search-global { flex: 0 0 clamp(180px, 17vw, 240px); }
 .mast .search-field { color: #fff; background: #233e33; border-color: #51675a; }
 .mast .search-icon, .mast .search kbd { color: #cfdbcf; }
 .mast .search kbd { font: 12px/1.5 system-ui; white-space: nowrap; }
@@ -255,11 +255,13 @@ details[open] > summary { margin-bottom: 10px; }
 @media(max-width:1100px) {
   .mast { gap:10px; } .mast nav a { padding:6px; }
   .mast nav { justify-content:flex-start; }
-  .mast .search { flex-basis: 110px; }
+  .mast .search-global { flex-basis: 180px; }
   .mast .search kbd { display: none; }
 }
 @media(max-width:900px) {
-  .cols,.three,.room-grid,.chatgrid { grid-template-columns:1fr; }
+  .cols,.three,.chatgrid { grid-template-columns:1fr; }
+  .room-grid { grid-template-columns: minmax(0, 1fr); }
+  .room-grid > * { min-width: 0; }
   .index-strip { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .mast { flex-wrap:wrap; justify-content:space-between; }
   .mast nav { order:3; flex:0 0 100%; }
@@ -310,7 +312,7 @@ button.metric-help {
   .workspace { padding: 12px max(12px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .mast { padding-top: max(8px, env(safe-area-inset-top)); }
   .mast .brand { font-size: 19px; }
-  .mast .search { flex: 1 1 100px; max-width: 100%; }
+  .mast .search-global { flex: 1 1 150px; min-width: min(150px, 100%); }
   .eventbar { flex-wrap: wrap; }
   .eventbar input { flex: 1 1 180px; min-width: 0; }
   .holdings td:last-child { min-width: 0; white-space: normal; }

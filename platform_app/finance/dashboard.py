@@ -10,7 +10,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from ..store import now
 from . import market, ledger, fact_pack as fp
-from . import deep_market, distributions
+from . import deep_market
 from .stock_room import generate, TIP
 from .live_events import news
 
@@ -302,33 +302,10 @@ def router(store):
         from .multi_asset import metadata
         if any(not metadata(s)["execution_supported"] for s in body.symbols):
             raise ValueError("所选品种的交易撮合尚未接入，仅支持作战室研究与手工记录")
+        from .backtest_data import prepare
         ident = "selected"
-        symbols=list(dict.fromkeys(body.symbols))
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            list(
-                pool.map(
-                    lambda symbol: [deep_market.adjusted(store, symbol, adj, 1250) for adj in ("raw", "hfq")],
-                    symbols,
-                )
-            )
-        data = bundle_for(store, ident,symbols=symbols)
-        sessions = body.sessions
-        if body.start_date or body.end_date:
-            if not body.start_date or not body.end_date or body.start_date > body.end_date:
-                raise ValueError("请提供有效的起止日期")
-            hi = body.end_date.isoformat()
-            lo = body.start_date.isoformat()
-            data["calendar"] = [d for d in data["calendar"] if d <= hi]
-            for market_data in data["markets"].values():
-                market_data["bars"] = [b for b in market_data["bars"] if b["date"] <= hi]
-            sessions = sum(d >= lo for d in data["calendar"])
-            if not 20 <= sessions <= 750:
-                raise ValueError("所选区间需覆盖 20 至 750 个共同交易日")
-        if len(data["calendar"]) < sessions + 60:
-            raise ValueError(
-                "所选股票池的共同交易日不足以覆盖观察期与预热期，请同步历史行情后重试"
-            )
-        distributions.add_distributions(store, data, sessions)
+        symbols = list(dict.fromkeys(body.symbols))
+        data, sessions = prepare(store, body)
         templates = {
             "mom_nd": "top_k_equal_weight",
             "dividend_yield_pit": "score_weighted_long_only",
@@ -416,6 +393,8 @@ def router(store):
             orders=bt["ledger"],
             experiment_id=bt["experiment_id"],
             price_basis=bt["price_basis"],
+            data_quality=data["data_contract"],
+            warnings=data["data_contract"].get("warnings", []) + ([bt["no_trade_reason"]] if bt.get("no_trade_reason") else []),
             performance=deep_market.performance(bt["equity"], body.capital),
             capital=body.capital,
             profit=round(last - body.capital, 2),

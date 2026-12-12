@@ -84,6 +84,11 @@ def technical(store, body, data):
     data.setdefault("windows", {})["test"] = window
     freeze(data, body.model_dump())
     spec = StrategySpec(mode="timing" if body.pool_id=="selected" and len(data["markets"])==1 and body.factor_id not in ("vol_nd", "downside_vol_nd", "tech.volatility_20d", "tech.atr_pct_14d") else "rank", count=body.top_k, rebalance=body.rebalance)
+    if not any(value is not None for day,row in panel.items() if window[0] <= day <= window[1] for value in row.values()):
+        fields = sorted({name for part in parts for name in ("pe_ttm", "pb", "dividend_yield", "roe", "revenue_yoy", "profit_yoy") if name in (part["expression"] or "")})
+        if fields:
+            raise ValueError("所选区间无法计算该基本面策略（" + "、".join(fields) + "）。历史披露数据尚未覆盖，请改选动量/反转/均线策略，或同步该区间的PIT财务数据；系统不会用今天的数据补历史。")
+        raise ValueError("所选区间没有有效因子值，请检查公式分母、预热周期和标的行情覆盖；未生成零成交的伪回测结果")
     bt = backtest(data, panel, {d: {"values": {}} for d in days}, spec, window,body.capital)
     ev = evaluate_factor(
         panel, data["markets"], days, window, 5, data["actions"]
