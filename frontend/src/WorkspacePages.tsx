@@ -7,6 +7,19 @@ import { api, Item, safeFetchJson } from "./api";
 import { AlertSettings } from "./AlertBell";
 import { SentimentBadge } from "./SentimentBadge";
 
+function EventText({ item }: { item: Item }) {
+  const title = String(item.title || "").trim();
+  const heading = title.match(/^【[^】]+】/)?.[0] || title;
+  const summary = String(item.summary || "").trim() || title;
+  const body = summary.startsWith(heading) ? summary.slice(heading.length).trimStart() : summary;
+  return (
+    <>
+      <h3>{heading}</h3>
+      {body && <p>{body}</p>}
+    </>
+  );
+}
+
 export function Market() {
   const [view, V] = useState(false),
     [o, O] = useState<Item>(),
@@ -237,13 +250,7 @@ export function Market() {
             <h2>事件研判</h2>
             {item ? (
               <>
-                <h3>
-                  {item.title.match(/【[^】]+】/)?.[0] ||
-                    Array.from(item.title as string)
-                      .slice(0, 28)
-                      .join("")}
-                </h3>
-                <p>{item.summary}</p>
+                <EventText item={item} />
                 <p>
                   <a href={item.url} target="_blank" rel="noreferrer">
                     {item.source}原文

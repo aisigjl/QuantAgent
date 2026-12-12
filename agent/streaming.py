@@ -58,7 +58,7 @@ class StreamingTradingAgent(TradingAgent):
             str: Agent 最终回复文本（通过 StopIteration.value）
         """
         step_count = 0
-        self._current_task_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+        self._current_task_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         self.memory.add_message("user", user_message)
 
         # ---- session_start 事件 ----

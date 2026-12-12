@@ -130,16 +130,19 @@ export function StockRoom({ symbol }: { symbol: string }) {
               </strong>
             </h2>
           </div>
-          <button onClick={() => V(revision + 1)}>
-            <RefreshCw aria-hidden="true" />刷新数据</button>
-          <button className="primary"
-            onClick={() =>
-              go("/chat", { state: { stock: { symbol, name: p.name } } })
-            }
-          >
-            <MessagesSquare aria-hidden="true" />
-            带上下文去对话
-          </button>
+          <div className="actions stock-actions">
+            <button onClick={() => V(revision + 1)}>
+              <RefreshCw aria-hidden="true" />刷新数据
+            </button>
+            <button className="primary"
+              onClick={() =>
+                go("/chat", { state: { stock: { symbol, name: p.name } } })
+              }
+            >
+              <MessagesSquare aria-hidden="true" />
+              带上下文去对话
+            </button>
+          </div>
         </div>
         <p>{p.market} · {p.rules_label}{q.data_status === 'stale' ? ' · 行情源不可用，展示历史缓存' : ''}</p>
         {p.limitation && <p>{p.limitation}</p>}
@@ -238,7 +241,11 @@ export function StockRoom({ symbol }: { symbol: string }) {
               return (
                 <div className="factor-meter" key={k}>
                   <b>{n}</b>
-                  <progress value={v ?? 0} max={100} />
+                  {v == null ? (
+                    <span className="factor-unavailable" aria-hidden="true" />
+                  ) : (
+                    <progress aria-label={n} value={v} max={100} />
+                  )}
                   <span>
                     {v == null
                       ? "样本不足"

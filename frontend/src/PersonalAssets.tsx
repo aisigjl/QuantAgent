@@ -357,7 +357,7 @@ export function PersonalAssets() {
                                   {r.name} {r.symbol}
                                 </td>
                                 <td data-label="股数">{r.shares}</td>
-                                <td data-label="平均成本">{r.avg_cost}</td>
+                                <td data-label="平均成本">{currency(r.avg_cost)}</td>
                                 <td data-label="最新价">{currency(price)}</td>
                                 <td data-label="市值">
                                   {currency(r.market_value)}

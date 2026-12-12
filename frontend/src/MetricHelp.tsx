@@ -47,7 +47,8 @@ export function MetricHelp({name}: {name: string}) {
   return <>
     <button type="button" ref={ref} className="metric-help" aria-label={name + "说明"}
       aria-describedby={position ? id : undefined}
-      onMouseEnter={open} onMouseLeave={() => setPosition(undefined)}
+      onPointerEnter={e => { if (e.pointerType === "mouse") open() }}
+      onPointerLeave={e => { if (e.pointerType === "mouse") setPosition(undefined) }}
       onClick={open} onFocus={open} onBlur={() => setPosition(undefined)}
       onKeyDown={e => {if (e.key === "Escape") setPosition(undefined)}}>?</button>
     {position && createPortal(

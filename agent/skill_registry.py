@@ -124,6 +124,11 @@ class SkillRegistry:
         print(f"    ✅ 已挂载: [{func_name}] (来自 {module_path})")
         return True
 
+    def disable(self, name: str) -> None:
+        """Remove a tool from both discovery and execution for this agent."""
+        self._schemas = [s for s in self._schemas if s["function"]["name"] != name]
+        self._callables.pop(name, None)
+
     def get_openai_tools(self) -> list[dict[str, Any]]:
         """返回 OpenAI Function Calling 格式的工具列表。"""
         return self._schemas

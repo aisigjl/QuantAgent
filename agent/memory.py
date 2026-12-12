@@ -98,6 +98,7 @@ class MemoryStore:
     def __init__(self, max_history_tokens: int = 4000):
         self.history: list[Message] = []
         self.working: dict[str, WorkingMemory] = {}  # task_id -> WorkingMemory
+        self._by_ticker: dict[str, dict[str, WorkingMemory]] = {}
         self.max_history_tokens = max_history_tokens
         # 全局摘要
         self.summary: str = ""
@@ -115,6 +116,23 @@ class MemoryStore:
         if task_id not in self.working:
             self.working[task_id] = WorkingMemory(task_id=task_id)
         return self.working[task_id]
+
+    def ticker_memory(self, task_id: str, ticker: str, *, activate: bool = False) -> WorkingMemory:
+        """同一任务可交错分析多只股票，保留完整交易所后缀。"""
+        current = self.get_current_working(task_id)
+        ticker = ticker.strip().upper()
+        if not ticker:
+            return current
+        slots = self._by_ticker.setdefault(current.task_id, {})
+        if ticker not in slots:
+            slots[ticker] = WorkingMemory(task_id=current.task_id, ticker=ticker)
+        if activate:
+            self.working[current.task_id] = slots[ticker]
+        return slots[ticker]
+
+    def sole_ticker(self, task_id: str) -> str:
+        slots = self._by_ticker.get(task_id, {})
+        return next(iter(slots)) if len(slots) == 1 else ""
 
     def update_working(self, key: str, value: dict, task_id: str = None) -> None:
         """更新工作记忆中的指定字段"""

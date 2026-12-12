@@ -146,17 +146,23 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
   }, [query, assetMarket]);
   return (
     <div className="search">
-      <Search className="search-icon" aria-hidden="true" />
-      <input
-        aria-label={guide ? "选股搜索" : "全局搜股"}
-        ref={input}
-        value={query}
-        placeholder={guide ? "输入股票名称或代码" : /Mac|iPhone|iPad/.test(navigator.platform) ? "搜股　⌘K" : "搜股 Ctrl+K"}
-        onChange={(e) => Q(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && rows[0]) go("/stock/" + rows[0].symbol);
-        }}
-      />
+      <label className="search-field">
+        <Search className="search-icon" aria-hidden="true" />
+        <input
+          type="text"
+          aria-label={guide ? "选股搜索" : "全局搜股"}
+          ref={input}
+          value={query}
+          placeholder={guide ? "输入股票名称或代码" : "搜股"}
+          onChange={(e) => Q(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && rows[0]) go("/stock/" + rows[0].symbol);
+          }}
+        />
+        {!guide && !query && (
+          <kbd aria-hidden="true">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}</kbd>
+        )}
+      </label>
       {query && (
         <div className="results">
           <div className="toolbar">{[["ALL","全部"],["CN_A","A股"],["CN_ETF","ETF"],["FOREIGN","港美股"]].map(([id,label])=><button key={id} aria-pressed={assetMarket===id} onClick={()=>Market(id)}>{label}</button>)}</div>

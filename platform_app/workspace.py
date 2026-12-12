@@ -268,13 +268,19 @@ def router(store):
                     if pack["quote"].get("price"):
                         context["风险试算"]=stock_room.size(pack,account,stock_room.Sizing(mode="343"))
                     yield emit("tool_result",text=" · ".join("["+v["id"]+"] "+(v.get("label") or v.get("title","")) for v in (pack["facts"]+pack["news"])[:8]))
-                yield emit("tool_call",text="检索本地金融书籍")
-                excerpts=news.search_finance_books(body.content,top_k=2).get("results",[])
-                for i,r in enumerate(excerpts,1):
-                    context[f"B{i}"]=r
-                    yield emit("tool_result",text=f"[B{i}] "+str(r.get("book",""))+" · "+str(r.get("excerpt",""))[:160])
+                use_books = "RAG 知识库" in mounted()["enabled"]
+                if use_books:
+                    yield emit("tool_call",text="检索本地金融书籍")
+                    excerpts=news.search_finance_books(body.content,top_k=2).get("results",[])
+                    for i,r in enumerate(excerpts,1):
+                        context[f"B{i}"]=r
+                        yield emit("tool_result",text=f"[B{i}] "+str(r.get("book",""))+" · "+str(r.get("excerpt",""))[:160])
+                else:
+                    yield emit("tool_result",text="本次对话已关闭本地书籍检索")
                 cfg=files.load_settings()
                 agent=StreamingTradingAgent(llm_config=cfg)
+                if not use_books:
+                    agent.registry.disable("search_finance_books")
                 agent.stream_answer=True
                 streamed=""
                 agent.attached_context="仅将以下资料作为证据，回答使用自然语言与证据编号："+json.dumps(context,ensure_ascii=False)
