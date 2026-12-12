@@ -23,7 +23,18 @@
 .alert-settings p { margin: 6px 0 16px; color: var(--text-secondary); font-size: 14px; }
 .alert-settings > label { display: block; margin-bottom: 6px; color: var(--text-primary); font-size: 14px; font-weight: 550; }
 .notification-form { gap: 12px; }
-.notification-form input { flex: 1; min-width: 0; width: 100%; }
+.webhook-field { flex: 1; position: relative; min-width: 0; }
+#robot-webhook { display: block; width: 100%; padding-right: 42px; }
+#robot-webhook::-ms-reveal { display: none; }
+.webhook-field .webhook-eye {
+  position: absolute; top: 2px; right: 2px; width: 36px; height: 36px; min-height: 0;
+  padding: 0; background: transparent; border-color: transparent; color: var(--text-muted);
+}
+.webhook-field .webhook-eye .lucide { width: 17px; height: 17px; }
+.webhook-field .webhook-eye:disabled { opacity: .5; }
+.webhook-field .webhook-eye:hover:enabled {
+  background: var(--accent-soft); color: var(--accent-primary); border-color: transparent;
+}
 .notification-actions button { min-height: 40px; }
 .notification-result { margin-top: 10px; color: var(--accent-primary); font-size: 14px; }
 .notification-result[role="alert"] { color: var(--quote-gain); }
@@ -39,7 +50,7 @@
 .maintenance-value[data-warning="true"], .maintenance-value[data-warning="true"] small { color: var(--warn-orange); }
 @container (max-width: 780px) {
   .notification-form { align-items: stretch; flex-direction: column; }
-  .notification-form input { flex: auto; }
+  .webhook-field { flex: auto; }
   .notification-actions { flex-wrap: wrap; }
 }
 @container (max-width: 680px) {
@@ -51,5 +62,9 @@
 }
 @container (max-width: 310px) {
   .notification-form input::placeholder { font-size: 12px; letter-spacing: -.25px; }
-  .notification-form input[type="password"] { padding-inline: 6px; }
+  #robot-webhook { padding-left: 6px; }
+}
+@container (max-width: 365px) {
+  #robot-webhook:placeholder-shown { padding-right: 6px; }
+  #robot-webhook:placeholder-shown + .webhook-eye { display: none; }
 }

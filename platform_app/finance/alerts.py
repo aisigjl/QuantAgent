@@ -7,7 +7,8 @@ from urllib.parse import urlsplit, parse_qs
 from zoneinfo import ZoneInfo
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from . import personal, fact_pack
@@ -37,6 +38,7 @@ def config(store, private=False):
     with store.db() as db:
         r = dict(db.execute("SELECT * FROM alert_config WHERE id=1").fetchone())
     public = dict(desktop_enabled=bool(r['desktop_enabled']), auto_enabled=bool(r['auto_enabled']), webhook_configured=bool(r['webhook_url']),
+                  webhook_length=len(r['webhook_url'] or ''),
                   webhook_provider="飞书" if "open.feishu.cn" in r['webhook_url'] else "钉钉" if r['webhook_url'] else None)
     if private:
         public['webhook_url'] = r['webhook_url']
@@ -265,13 +267,21 @@ def router(store):
     def read_config():
         return config(store)
 
+    @api.post('/config/webhook')
+    def edit_webhook(request: Request):
+        # Only the local editor requests the secret. Never include it in config responses.
+        if not request.headers.get("origin") or request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+            raise HTTPException(403, "请在本机工作台查看地址")
+        return JSONResponse({"webhook_url": config(store, private=True)["webhook_url"]},
+                            headers={"Cache-Control": "no-store"})
+
     @api.put('/config')
     def save_config(body:Config):
         with store.db() as db:
             db.execute("BEGIN IMMEDIATE")
             if body.webhook_url is not None:
-                db.execute('UPDATE alert_config SET webhook_url=?,auto_enabled=0 WHERE id=1',(body.webhook_url,))
-            elif body.auto_enabled is not None:
+                db.execute('UPDATE alert_config SET webhook_url=? WHERE id=1',(body.webhook_url,))
+            if body.auto_enabled is not None:
                 if body.auto_enabled and not db.execute("SELECT webhook_url FROM alert_config WHERE id=1").fetchone()[0]:
                     raise ValueError("请先保存群机器人地址")
                 db.execute('UPDATE alert_config SET auto_enabled=? WHERE id=1',(int(body.auto_enabled),))

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, BellCheck, CheckCheck, SendHorizontal, X } from 'lucide-react';
+import { Bell, BellCheck, CheckCheck, Eye, EyeOff, SendHorizontal, X } from 'lucide-react';
 import { MetricHelp } from './MetricHelp';
 import { api, type Item } from './api';
 import './alerts.css';
@@ -200,8 +200,94 @@ export function AlertBell() {
   </>;
 }
 
+function WebhookField({ length, draft, disabled, onEdit }: {
+  length: number;
+  draft: string | null;
+  disabled: boolean;
+  onEdit: (value: string | null) => void;
+}) {
+  const [visible, setVisible] = useState(false);
+  const [active, setActive] = useState(false);
+  const [saved, setSaved] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const activate = () => {
+    setActive(true);
+    setFailed(false);
+  };
+  const close = () => {
+    setActive(false);
+    setVisible(false);
+    setSaved(undefined);
+    setFailed(false);
+  };
+  useEffect(() => {
+    if (disabled) close();
+  }, [disabled]);
+  useEffect(() => {
+    if (!active || !length || draft !== null || disabled) return;
+    let cancelled = false;
+    api('/alerts/config/webhook', {}).then(({webhook_url}) => {
+      if (cancelled) return;
+      const el = input.current;
+      if (el && document.activeElement === el) {
+        const {selectionStart, selectionEnd} = el;
+        el.value = webhook_url;
+        el.setSelectionRange(selectionStart, selectionEnd);
+      }
+      setSaved(webhook_url);
+    }).catch(() => {
+      if (!cancelled) {
+        setActive(false);
+        setFailed(true);
+        setVisible(false);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [active, length, draft, disabled]);
+
+  const masked = draft === null && saved === undefined && length > 0;
+  const value = draft ?? saved ?? '•'.repeat(length);
+  const revealed = visible && !masked;
+  return <div className="webhook-field" onBlur={e => {
+    if (!e.currentTarget.contains(e.relatedTarget)) close();
+  }}>
+    <input ref={input} id="robot-webhook" type={revealed ? 'text' : 'password'}
+      autoComplete="new-password" autoCapitalize="none" spellCheck={false}
+      value={value} disabled={disabled} placeholder="请粘贴飞书或钉钉群机器人的 Webhook 地址"
+      onFocus={activate} onClick={() => { if (failed) activate(); }}
+      onPaste={e => {
+        const pasted = e.clipboardData.getData('text').trim();
+        if (!pasted.startsWith('https://')) return;
+        e.preventDefault();
+        setSaved(undefined);
+        setFailed(false);
+        onEdit(pasted);
+      }}
+      onChange={e => {
+        // A fast paste can beat the local read. Never save mask characters as an address.
+        const next = masked ? e.target.value.replaceAll('•', '') : e.target.value;
+        onEdit(next);
+        setFailed(false);
+        setSaved(undefined);
+      }}
+      onKeyDown={e => {
+        if (e.key === 'Escape') {
+          onEdit(null);
+          e.currentTarget.blur();
+        }
+      }} />
+    <button type="button" className="webhook-eye" aria-label={revealed ? '隐藏地址' : '显示地址'}
+      aria-controls="robot-webhook" disabled={disabled || !value}
+      onClick={() => { activate(); setVisible(!visible); }}>
+      {revealed ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+    </button>
+    {failed && <small role="alert">地址读取失败，请重新点击输入框或粘贴新地址。</small>}
+  </div>;
+}
+
 export function AlertSettings() {
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState<string | null>(null);
   const [info, setInfo] = useState<Item>();
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
@@ -227,9 +313,10 @@ export function AlertSettings() {
       } else if (action === 'toggle') {
         setInfo(await api('/alerts/config', { auto_enabled: !info?.auto_enabled }, 'PUT'));
       } else {
-        const config = await api('/alerts/config', { webhook_url: action === 'clear' ? '' : url.trim() }, 'PUT');
+        if (action === 'save' && !url?.trim()) return;
+        const config = await api('/alerts/config', { webhook_url: action === 'clear' ? '' : url?.trim() }, 'PUT');
         setInfo(config);
-        setUrl('');
+        setUrl(null);
         setMessage(action === 'clear' ? '已移除配置' : '已保存配置');
       }
     } catch {
@@ -247,28 +334,27 @@ export function AlertSettings() {
     <div className="notification-heading">
       <h3><Bell aria-hidden="true" />外部预警通知（可选）
         <MetricHelp name="外部预警通知" icon="info"
-          description="开启后，浏览 QuantAgent 时每分钟检查一次持仓和自选股。发现风险时，群里会收到股票名称、提醒原因和时间。更换机器人地址后需重新开启。" />
+          description="开启后，浏览 QuantAgent 时每分钟检查一次持仓和自选股。发现风险时，群里会收到股票名称、提醒原因和时间。" />
       </h3>
       <div className="notification-state">
         {info && <span className="pill">{configured ? '已配置' + info.webhook_provider : '未配置'}</span>}
         <label><input type="checkbox" role="switch" checked={!!info?.auto_enabled}
-          disabled={!!busy || !configured || !!url.trim()} onChange={() => perform('toggle')} />自动推送</label>
+          disabled={!!busy || (!configured && !info?.auto_enabled)} onChange={() => perform('toggle')} />自动推送</label>
       </div>
     </div>
     <p>通过飞书或钉钉群机器人接收持仓风险、止损及重大事件提醒。</p>
     <label htmlFor="robot-webhook">群机器人 Webhook 地址</label>
     <div className="notification-form">
-      <input id="robot-webhook" type="password" autoComplete="off" value={url}
-        disabled={!!busy || !info} placeholder="请粘贴飞书或钉钉群机器人的 Webhook 地址"
-        onChange={e => { setUrl(e.target.value); setError(false); setMessage(''); }} />
+      <WebhookField length={info?.webhook_length ?? 0} draft={url} disabled={!!busy || !info}
+        onEdit={value => { setUrl(value); setError(false); setMessage(''); }} />
       <div className="notification-actions">
-        <button className="primary" disabled={!!busy || !url.trim()} onClick={() => perform('save')}>
+        <button className="primary" disabled={!!busy || !url?.trim()} onClick={() => perform('save')}>
           {busy === 'save' ? '保存中…' : '保存配置'}
         </button>
         <button disabled={!!busy || !configured} onClick={() => perform('clear')}>
           {busy === 'clear' ? '移除中…' : '移除配置'}
         </button>
-        <button disabled={!!busy || !configured || !!url.trim()} onClick={() => perform('test')}>
+        <button disabled={!!busy || !configured || url !== null} onClick={() => perform('test')}>
           <SendHorizontal aria-hidden="true" />{busy === 'test' ? '发送中…' : '发送测试消息'}
         </button>
       </div>

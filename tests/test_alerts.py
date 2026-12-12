@@ -72,6 +72,46 @@ def test_configuration_is_private_and_validated(setup):
     assert client.put('/api/v1/alerts/config',json={'webhook_url':''}).json()['webhook_configured'] is False
 
 
+def test_webhook_editor_requires_local_origin_and_disables_caching(setup):
+    _, client = setup
+    path = "/api/v1/alerts/config"
+    editor = path + "/webhook"
+    secret = "https://open.feishu.cn/open-apis/bot/v2/hook/private-token"
+    client.put(path, json={"webhook_url": secret})
+    assert client.post(editor).status_code == 403
+    assert client.post(editor, headers={"origin": "https://example.org"}).status_code == 403
+    origin = {"origin": "http://127.0.0.1:5173"}
+    assert client.post(editor, headers={**origin, "sec-fetch-site": "cross-site"}).status_code == 403
+    response = client.post(editor, headers=origin)
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {"webhook_url": secret}
+    client.put(path, json={"webhook_url": ""})
+    assert not client.post(editor, headers=origin).json()["webhook_url"]
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_saving_webhook_preserves_auto_push_preference(setup, enabled):
+    store, client = setup
+    path = "/api/v1/alerts/config"
+    hook = "https://open.feishu.cn/open-apis/bot/v2/hook/private-one"
+    replacement = "https://open.feishu.cn/open-apis/bot/v2/hook/private-two"
+    client.put(path, json={"webhook_url": hook})
+    client.put(path, json={"auto_enabled": enabled})
+    for value in (hook, replacement, "", hook):
+        response = client.put(path, json={"webhook_url": value})
+        assert response.status_code == 200
+        public = response.json()
+        assert public["auto_enabled"] is enabled
+        assert public["webhook_configured"] is bool(value)
+        assert public["webhook_length"] == len(value)
+        assert "webhook_url" not in public and "private-" not in response.text
+        assert client.get(path).json() == public
+        assert alerts.config(store, True)["webhook_url"] == value
+    assert client.put(path, json={"webhook_url": "•" * len(hook)}).status_code == 422
+    assert client.get(path).json() == public
+    assert alerts.config(store, True)["webhook_url"] == hook
+
+
 def test_demo_no_webhook_and_scan_no_send(setup,monkeypatch):
     store,client=setup
     monkeypatch.setattr(alerts,'deliver',lambda *a:pytest.fail('scan must not send'))
@@ -116,12 +156,12 @@ def test_auto_push_opt_in_and_dedup(setup, monkeypatch):
     assert not client.put(path + "/config", json={"auto_enabled": False}).json()["auto_enabled"]
     replacement = 'https://oapi.dingtalk.com/robot/send?access_token=two'
     client.put(path + "/config", json={"auto_enabled": True})
-    assert not client.put(path + "/config", json={"webhook_url": replacement}).json()["auto_enabled"]
-    assert not client.post(path + "/scan").json()["delivery"]
-    client.put(path + "/config", json={"auto_enabled": True})
+    assert client.put(path + "/config", json={"webhook_url": replacement}).json()["auto_enabled"]
     assert client.post(path + "/scan").json()["delivery"]
     assert len(sent) == 2 and "风险预警" in sent[1]["text"]["content"]
-    assert not client.put(path + "/config", json={"webhook_url": ""}).json()["auto_enabled"]
+    assert client.put(path + "/config", json={"webhook_url": ""}).json()["auto_enabled"]
+    assert client.post(path + "/scan").json()["delivery"] is None
+    assert not client.put(path + "/config", json={"auto_enabled": False}).json()["auto_enabled"]
 
 
 def test_auto_failure_cooldown_and_cancel(setup, monkeypatch):
