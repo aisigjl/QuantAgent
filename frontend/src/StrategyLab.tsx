@@ -340,6 +340,7 @@ export default function StrategyLab() {
             ['累计收益',out.performance.total_return,'%'],['年化收益率',out.performance.annual_return,'%'],['夏普比率（Sharpe）',out.performance.sharpe,''],['最大回撤',out.drawdown/100,'%'],['相对沪深300超额收益',out.excess_return,'%']
           ].map(([label,value,unit])=><article key={label as string}><small>{label}</small><strong>{value == null ? '—' : (Number(value)*(unit==='%'?100:1)).toFixed(2)+unit}</strong></article>)}</div>
           <small>日胜率 {out.performance.win_rate == null ? '—' : (out.performance.win_rate*100).toFixed(2)+'%'} · 成交 {out.trades?.length || 0} 笔 · 夏普按252交易日年化，无风险利率0；超额收益为累计收益差，非回归 Alpha。</small>
+          {out.warnings?.map((message: string) => <p role="status" key={message}>{message}</p>)}
           <h2>本次检验标的（{out.members.length} 只）</h2>
           <p>{names(out.members)}</p>
           <p>

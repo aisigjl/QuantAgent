@@ -145,13 +145,13 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
     };
   }, [query, assetMarket]);
   return (
-    <div className="search">
+    <div className={guide ? "search search-guide" : "search search-global"}>
       <Search className="search-icon" aria-hidden="true" />
       <input
         aria-label={guide ? "选股搜索" : "全局搜股"}
         ref={input}
         value={query}
-        placeholder={guide ? "输入股票名称或代码" : "搜股　⌘K"}
+        placeholder={guide ? "输入股票名称或代码" : "名称 / 代码"}
         onChange={(e) => Q(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && rows[0]) go("/stock/" + rows[0].symbol);

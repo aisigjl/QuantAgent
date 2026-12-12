@@ -56,7 +56,7 @@ def collect(kind, *args):
             period="daily",
             start_date=start.replace("-", ""),
             end_date=end.replace("-", ""),
-            adjust=adj,
+            adjust="" if adj == "raw" else adj,
         )
         if not df.empty:
             return [
@@ -77,10 +77,10 @@ def collect(kind, *args):
     except (ValueError, KeyError, requests.RequestException, TypeError):
         pass
     df = ak.stock_zh_a_hist_tx(
-        symbol=("sh" if symbol.startswith("6") else "sz") + symbol,
+        symbol=("sh" if symbol.startswith(("5", "6")) else "sz") + symbol,
         start_date=start.replace("-", ""),
         end_date=end.replace("-", ""),
-        adjust=adj,
+        adjust="" if adj == "raw" else adj,
     )
     return [
         [
@@ -157,29 +157,32 @@ def futures(store, industry):
 
 
 def tencent(symbol, start, end, adj):
-    key = ("sh" if symbol.startswith("6") else "sz") + symbol
+    key = ("sh" if symbol.startswith(("5", "6")) else "sz") + symbol
     rows = []
+    flag = "" if adj == "raw" else adj
     while start <= end:
         finish = min(start + timedelta(days=650), end)
-        r = requests.get(
-            "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
-            params={"param": f"{key},day,{start},{finish},640,{adj}"},
-            timeout=5,
-        )
-        data = r.json()["data"][key]
-        rows.extend(
-            [
-                [b[0], b[1], b[3], b[4], b[2], b[5], None, None, "腾讯财经"]
-                for b in data.get(adj + "day", [])
-            ]
-        )
+        # The public proxy is also used by AKShare; the legacy host can return
+        # an HTML firewall page instead of JSON. Keep successful chunks.
+        for url in ("https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get",
+                    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"):
+            try:
+                r = requests.get(url, params={"param": f"{key},day,{start},{finish},640,{flag}"}, timeout=(3, 10))
+                data = r.json()["data"][key]
+                bars = data.get(flag + "day", data.get("day", []))
+                rows.extend([b[0], b[1], b[3], b[4], b[2], b[5], None, None, "腾讯财经"]
+                            for b in bars if str(start) <= b[0] <= str(finish))
+                break
+            except (requests.RequestException, ValueError, KeyError, TypeError):
+                continue
         start = finish + timedelta(days=1)
     return rows
 
 
-def adjusted(store, symbol, adj, days=1250):
-    end = date.today()
-    start = end - timedelta(days=days)
+def adjusted(store, symbol, adj, days=1250, *, start_date=None, end_date=None):
+    end = end_date or date.today()
+    start = start_date or end - timedelta(days=days)
+    days = (end-start).days
     cache = LocalCacheFallbackProvider(store)
     existing = cache.bars(symbol, adj)
 

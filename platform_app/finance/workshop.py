@@ -48,9 +48,8 @@ def bundle_for(store, dataset_id, industry=None, *, adjust="raw", union_calendar
                 markets[symbol] = {"bars": bars, "price_basis": adjust}
                 if adjust == "raw":
                     adjusted = {b["date"]: b for b in cache.bars(symbol, "hfq")}
-                    markets[symbol]["adjustment_checks"] = [
-                        {"date": b["date"], "ratio": adjusted[b["date"]]["close"] / b["close"]}
-                        for b in bars if b["date"] in adjusted and b["close"] > 0]
+                    from .corporate_actions import adjustment_breaks
+                    markets[symbol]["adjustment_breaks"] = adjustment_breaks(bars, adjusted)
 
         missing=set(symbols)-set(markets)
         if dataset_id == "selected" and missing:
@@ -72,7 +71,8 @@ def bundle_for(store, dataset_id, industry=None, *, adjust="raw", union_calendar
         common = set(days)
         for m in markets.values():
             m["bars"] = [b for b in m["bars"] if b["date"] in common]
-        actions = [a for a in store.list("corporate_actions") if a["ticker"] in markets]
+        from .corporate_actions import records
+        actions = records(store, markets)
         return dict(markets=markets,calendar=days,actions=actions,edges=[],event=None,
                     data_contract={"price_basis": adjust, "calendar": calendar_basis,
                                    "universe_basis": "当前所选代表样本，非历史指数成分",
