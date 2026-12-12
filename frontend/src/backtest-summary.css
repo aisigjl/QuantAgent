@@ -1,0 +1,33 @@
+.bt-summary { container-type:inline-size; }
+.bt-upper,.bt-upper>div { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 16px; }
+.bt-upper { justify-content:space-between; font-size:14px; color:var(--text-secondary); margin-bottom:15px; }
+.bt-upper h2 { margin:0; font-size:19px; color:var(--text-primary); }
+.bt-upper b { color:var(--text-primary); font-size:16px; margin:0 2px; }
+.bt-upper small,.bt-stats small { color:var(--text-secondary); font-size:13px; font-weight:400; white-space:nowrap; }
+.bt-stats { display:grid; grid-template-columns:1fr 1fr 1.26fr 1fr 1fr 1fr; margin:0; padding:17px 0; background:#f4f7f2; border-radius:10px; row-gap:19px; }
+.bt-stats > div { min-width:0; padding:0 clamp(10px,1.55cqw,22px); }
+.bt-stats > div + div { border-left:1px solid #dbe4d9; }
+.bt-stats dt { display:flex; align-items:center; min-height:22px; font-size:14px; color:var(--text-secondary); }
+.bt-stats dd { margin:6px 0 0; font-size:clamp(19px,1.9cqw,25px); font-weight:650; line-height:1.35; overflow-wrap:anywhere; }
+.bt-stats button.metric-help { transform:scale(.78); opacity:.72; }
+.bt-stats .bt-missing {color:var(--text-muted);font-weight:400}
+.bt-summary p { margin:12px 0 0; color:var(--warn-orange); font-size:14px; }
+@container(max-width:1000px){
+ .bt-stats { grid-template-columns:repeat(3,1fr) }
+ .bt-stats > div:nth-child(4) { border-left:none }
+}
+@container(max-width:590px){
+ .bt-stats { grid-template-columns:repeat(2,1fr); row-gap:16px; }
+ .bt-stats > div:nth-child(odd) { border-left:none }
+ .bt-stats > div:nth-child(even) { border-left:1px solid #dbe4d9 }
+ .bt-stats dt,.bt-upper { font-size:13px }
+ .bt-stats dd { font-size:18px; margin-top:3px; }
+ .bt-upper>div { gap:4px 10px; }
+ .bt-upper { gap:10px; }
+}
+@container(max-width:305px){
+ .bt-stats { grid-template-columns:1fr; padding:4px 12px; gap:0; }
+ .bt-stats > div:nth-child(n) { display:flex; justify-content:space-between; align-items:center; gap:2px 10px; flex-wrap:wrap; padding:9px 0; border:0; }
+ .bt-stats > div + div:nth-child(n) { border-top:1px solid #dbe4d9; }
+ .bt-stats dd { margin:0 0 0 auto; font-size:16px; }
+}

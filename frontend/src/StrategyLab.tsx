@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { api, ApiError, type Item } from "./api";
 import { TargetUniversePicker } from "./TargetUniversePicker";
 import BacktestPipeline from "./BacktestPipeline";
+import { BacktestSummary } from "./BacktestSummary";
 import { MetricHelp } from "./MetricHelp";
 const Comparison = lazy(() => import("./ReturnComparison"));
 const tabs: Record<string, string> = {
@@ -339,7 +340,14 @@ export default function StrategyLab() {
         {runs.length > 1 && <section className="panel strategy-comparison"><h2>策略对比</h2>
           <p>点击某个策略查看对应的 Pipeline、净值和交易明细。不同实际区间的结果不能直接比较；历史收益不代表未来表现。</p>
           <div className="table-scroll"><table><thead><tr>{['策略','实际区间','累计收益','最大回撤','成交','详情'].map(v => <th key={v}>{v}</th>)}</tr></thead>
-            <tbody>{runs.map(r => <tr key={r.id}><td>{r.name}</td><td>{r.result?.window.join(' → ') || '未完成'}</td><td>{r.result ? (r.result.performance.total_return * 100).toFixed(2) + '%' : '—'}</td><td>{r.result ? r.result.drawdown.toFixed(2) + '%' : '—'}</td><td>{r.result?.trades.length ?? '—'}</td><td><button disabled={busy} onClick={() => {Current(r.name); O(r.result); Pipeline(r.result?.pipeline || r.pipeline); E(r.error || '');}}>{r.error ? '查看阻塞原因' : '查看结果'}</button>{r.error && <small>{r.error}</small>}</td></tr>)}</tbody>
+            <tbody>{runs.map(r => <tr key={r.id}>
+              <td>{r.name}</td>
+              <td>{r.result?.window?.join(' → ') || '未完成'}</td>
+              <td>{r.result?.performance?.total_return == null ? '—' : (r.result.performance.total_return * 100).toFixed(2) + '%'}</td>
+              <td>{r.result?.drawdown == null ? '—' : r.result.drawdown.toFixed(2) + '%'}</td>
+              <td>{r.result?.trades?.length ?? '—'}</td>
+              <td><button disabled={busy} onClick={() => {Current(r.name); O(r.result); Pipeline(r.result?.pipeline || r.pipeline); E(r.error || '');}}>{r.error ? '查看阻塞原因' : '查看结果'}</button>{r.error && <small>{r.error}</small>}</td>
+            </tr>)}</tbody>
           </table></div>
         </section>}
       </>}
@@ -363,17 +371,9 @@ export default function StrategyLab() {
       {error && <p role="alert" style={{border:"1px solid #9b3b32",padding:12,color:"#9b3b32"}}>{error}</p>}
       {tab === "strategy" && out && (
         <section className="panel" id="backtest-result">
-          <div className="market-strip">{[
-            ['累计收益',out.performance.total_return,'%'],['年化收益率',out.performance.annual_return,'%'],['夏普比率（Sharpe）',out.performance.sharpe,''],['最大回撤',out.drawdown/100,'%'],['相对沪深300超额收益',out.excess_return,'%']
-          ].map(([label,value,unit])=><article key={label as string}><small>{label}<MetricHelp name={String(label)} /></small><strong>{value == null ? '—' : (Number(value)*(unit==='%'?100:1)).toFixed(2)+unit}</strong></article>)}</div>
-          <small>日胜率 {out.performance.win_rate == null ? '—' : (out.performance.win_rate*100).toFixed(2)+'%'} · 成交 {out.trades?.length || 0} 笔 · 夏普按252交易日年化，无风险利率0；超额收益为累计收益差，非回归 Alpha。</small>
-          {out.warnings?.map((message: string) => <p role="status" key={message}>{message}</p>)}
+          <BacktestSummary result={out} />
           <h2>本次检验标的（{out.members.length} 只）</h2>
           <p>{names(out.members)}</p>
-          <p>
-            {out.factorName} · {out.sessions} 个交易日 · 累计收益 {out.profit}{" "}
-            元
-          </p>
           <button className="primary"
             disabled={busy}
             onClick={() =>
@@ -449,9 +449,9 @@ export default function StrategyLab() {
           </p>
           {pro && (
             <p>
-              Sortino {out.performance.sortino?.toFixed(3)} · CVaR{" "}
-              {Number(out.performance.cvar95 * 100).toFixed(2)}% · 胜率{" "}
-              {Number(out.performance.win_rate * 100).toFixed(1)}%
+              Sortino {out.performance?.sortino?.toFixed(3) ?? "—"} · CVaR{" "}
+              {out.performance?.cvar95 == null ? "—" : (out.performance.cvar95 * 100).toFixed(2) + "%"} · 胜率{" "}
+              {out.performance?.win_rate == null ? "—" : (out.performance.win_rate * 100).toFixed(1) + "%"}
             </p>
           )}
         </section>
