@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { api, Item, safeFetchJson } from "./api";
 
-export function Knowledge({ manage = false }: { manage?: boolean }) {
+export function Knowledge({ manage = false, onUpload }: { manage?: boolean; onUpload?:(doc:Item)=>void }) {
   const [docs, D] = useState<Item[]>([]),
     [busy, B] = useState(false),
     [msg, M] = useState("");
   const load = () => api("/knowledge/docs").then(D);
   useEffect(() => {
-    if (manage) load().catch((e) => M(e.message));
+    if (manage || onUpload) load().catch((e) => M(e.message));
   }, [manage]);
   async function upload(file?: File) {
     if (!file) return;
@@ -20,6 +20,7 @@ export function Knowledge({ manage = false }: { manage?: boolean }) {
         method: "POST",
         body: data,
       });
+      onUpload?.({...r,filename:file.name});
       M("已切分 " + r.chunks + " 段 · 已加入 RAG 检索");
       if (manage) await load();
     } catch (e) {
@@ -38,12 +39,13 @@ export function Knowledge({ manage = false }: { manage?: boolean }) {
   }
   return (
     <section>
+      {onUpload && docs.some(d=>d.enabled) && <select aria-label="挂载已有研报" value="" onChange={e=>{const doc=docs.find(d=>d.id===e.target.value);if(doc)onUpload(doc)}}><option value="">挂载已有研报</option>{docs.filter(d=>d.enabled).map(d=><option key={d.id} value={d.id}>{d.filename}</option>)}</select>}
       {manage && <h2>我的知识库（自动 RAG）</h2>}
       <label className="skill-drop">
         ＋ 上传资料入库
         <input
           type="file"
-          accept=".pdf,.txt,.md,.docx"
+          accept=".pdf,.txt,.md,.docx,.csv"
           disabled={busy}
           onChange={(e) => {
             upload(e.target.files?.[0]);
@@ -120,15 +122,16 @@ export function SkillSelect({
   );
 }
 export function Evidence({ data }: { data?: Item }) {
+  if(!data)return null;
   return (
-    <>
+    <details className="research-audit"><summary>🧩 技能与知识调用审计条</summary>{data.tools?.map((t:Item,i:number)=><small key={i}>{t.name} · {t.seconds.toFixed(2)}s　</small>)}
       {!!data?.checks?.length && (
         <section>
           <h3>🧩 技能规则核查卡</h3>
           {data.checks.map((c: Item) => (
             <p key={c.skill + c.rule}>
               <b>
-                {c.status} · {c.rule}
+                {c.skill} · {c.status} · {c.rule}
               </b>
               <br />
               {c.text} {c.refs.map((s: string) => "[" + s + "]").join(" ")}
@@ -149,7 +152,7 @@ export function Evidence({ data }: { data?: Item }) {
           )}
         </details>
       ))}
-    </>
+    </details>
   );
 }
 export function MemoryNotice({ symbol }: { symbol?: string }) {

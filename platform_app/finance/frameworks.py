@@ -28,8 +28,8 @@ def selected(names):
 
 def structured(system, data):
     cfg=load_settings()
-    if not cfg.get("llm_api_key"):return {}
-    client=OpenAI(base_url=cfg["llm_base_url"],api_key=cfg["llm_api_key"],timeout=40,max_retries=0)
+    if not cfg.get("llm_api_key") and not cfg.get("llm_base_url","").startswith(("http://localhost:", "http://127.0.0.1:")):return {}
+    client=OpenAI(base_url=cfg["llm_base_url"],api_key=cfg["llm_api_key"] or "local",timeout=40,max_retries=0)
     try:
         response=client.chat.completions.create(model=cfg["llm_model"],temperature=cfg["temperature"],
             messages=[dict(role="system",content=system),dict(role="user",content=json.dumps(data,ensure_ascii=False,default=str))])

@@ -1,5 +1,5 @@
 import {StockSearch} from "./App";
-import {SkillSelect,Evidence,MemoryNotice} from "./ResearchContext";
+import {Knowledge,SkillSelect,Evidence,MemoryNotice} from "./ResearchContext";
 import { SentimentBadge } from "./SentimentBadge";
 import { HistoryEvidence, TechnicalPanel } from "./StockInsights";
 import { StockHeader } from "./StockHeader";
@@ -26,6 +26,7 @@ const fmt = (n: any) =>
 export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
   const go = useNavigate();
   const [graph,Graph]=useState<Item>();
+  const [docs,Docs]=useState<Item[]>([]);
   const [skills,setSkills]=useState<string[]>([]);
   const [view,setView]=useState("综合研判"),[recent,Recent]=useState<Item[]>([]),[excluded,Exclude]=useState<string[]>([]);
   useEffect(()=>{let live=true;if(view==="资讯与传导")api("/finance/knowledge-graph/subgraph?depth=2&entity="+encodeURIComponent(symbol)).then(g=>live&&Graph(g)).catch(e=>M(e.message));return()=>{live=false}},[symbol,view]);
@@ -260,7 +261,7 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
               <strong>已选因子等权平均分 {(()=>{const values=Object.entries(p.dimensions).filter(([k,v])=>!excluded.includes(k)&&typeof v==="number").map(([,v])=>Number(v));return values.length?(values.reduce((a,b)=>a+b,0)/values.length).toFixed(1):"—"})()}</strong></fieldset><HistoryEvidence pack={p} />
           </section>
           <section className="panel decision-panel" hidden={view!=="综合研判"}><h2>综合研判</h2>{report&&<p><b>一句话决断</b>　{report.sections[0].text} · {report.pipeline.nodes.risk.reasons[0]}</p>}
-            <MemoryNotice symbol={symbol}/><SkillSelect value={skills} onChange={setSkills}/><Evidence data={report}/><AgentPipelineTrace nodes={pipeline} mode={report?.mode} interrupted={pipelineInterrupted} phase={phase} />
+            <MemoryNotice symbol={symbol}/><details><summary>＋ 挂载大师视角与研报</summary><SkillSelect value={skills} onChange={setSkills}/><Knowledge onUpload={d=>Docs(v=>[...v.filter(r=>r.id!==d.id),d].slice(-8))}/></details>{docs.map(d=><button key={d.id} onClick={()=>Docs(docs.filter(x=>x.id!==d.id))}>{d.filename} ×</button>)}<Evidence data={report}/><AgentPipelineTrace nodes={pipeline} mode={report?.mode} interrupted={pipelineInterrupted} phase={phase} />
             <div className="eventbar">
               <input
                 aria-label="补充突发事件或关注点"
@@ -284,7 +285,7 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
                       {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ focus: input, skills }),
+                        body: JSON.stringify({ focus: input, skills, documents:docs.map(d=>d.id) }),
                       },
                     );
                     if (!response.ok || !response.body)

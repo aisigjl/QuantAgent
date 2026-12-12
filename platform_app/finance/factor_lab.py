@@ -10,6 +10,8 @@ from .execution import TEMPLATES
 from . import fundamentals, company_graph
 
 LIBRARY = {
+    "event_sentiment_decay": ("事件情感衰减","情感与事件","event_sentiment_decay",None,"交易日半衰期 5 天"),
+    "event_intensity_5d": ("事件强度","情感与事件","event_intensity_5d",None,"近 5 日事件强度"),
     "mom_nd": ("N 日动量", "动量", "ts_return(close,{n})", 20, "趋势延续"),
     "mom_long_nd": ("中长期动量", "动量", "ts_return(close,{n})", 60, "中长期趋势"),
     "rev_short_nd": ("短期反转", "反转", "-ts_return(close,{n})", 5, "均值回归"),

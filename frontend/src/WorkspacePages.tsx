@@ -45,7 +45,9 @@ export function Market() {
         .then(R)
         .catch((e) => E(e.message));
   }, []);
+  const activeEvent=useRef("");
   function pick(id: string) {
+    activeEvent.current=id;
     S(id);
     A(undefined);
   }
@@ -55,12 +57,13 @@ export function Market() {
     try {
       if (which === "event") {
         const ids = await api("/skills/mounted");
-        A(
-          await api("/market/flash-news/analyze", {
+        const eventId=item.id;
+        activeEvent.current=eventId;
+        const result=await api("/market/flash-news/analyze", {
             id: item.id,
             skills: ids.enabled,
-          }),
-        );
+          });
+        if(activeEvent.current===eventId)A(result);
       } else {
         O(await api("/market/" + which, {}));
         if (which === "refresh") {
@@ -261,9 +264,13 @@ export function Market() {
                 </button>
                 {report && (
                   <>
-                    <p>
+                    <Evidence data={report}/><h3>核心结论</h3><p>
                       {report.report} {report.refs.join(" · ")}
                     </p>
+                    {report.article&&<><h3>正文关键数据</h3><small>{report.article.fetch_status==="full_article"?"已读取全文":"抓取受限 · 使用快讯摘要"} · {report.article.char_count} 字 · {report.article.table_rows_count} 行表格</small>
+                      {report.article.tables.map((t:Item,i:number)=><div className="answer-table" key={i}><table><tbody>{t.rows.map((row:string[],j:number)=><tr key={j}>{row.map((v,k)=><td key={k}>{v}</td>)}</tr>)}</tbody></table></div>)}
+                      <h3>三维情感因子</h3>{[["polarity","文本极性"],["intensity","事件强度"],["confirmation","市场验证"]].map(([k,n])=><p key={k}>{n}　<meter min={k==="intensity"?0:-1} max={1} value={report.sentiment[k]??0}/>　{report.sentiment[k]?.toFixed(2)??"待核验"}</p>)}<p>事件 Alpha {report.sentiment.event_alpha??"—"} · {report.sentiment.signal}</p>
+                      <h3>正文关联个股</h3>{report.stocks.map((r:Item)=><article key={r.symbol}><Link to={"/stock/"+r.symbol}>{r.name} {r.symbol} →</Link><p>{r.institutions!=null&&r.institutions+" 家机构 · "}现价 {r.price??"—"} · 今日 {r.change_pct?.toFixed(2)??"—"}% · 近 5 日 {r.change_5d_pct?.toFixed(2)??"—"}%</p><small>{r.evidence}</small></article>)}</>}
                     {Object.entries(report.related).map(([k, n]) => (
                       <Link key={k} to={"/stock/" + k} state={{ stockName: String(n) }}>
                         {String(n)} {k}　
@@ -282,7 +289,9 @@ export function Market() {
 }
 
 export function Chat() {
-  const [skills,setSkills]=useState<string[]>([]),[evidence,setEvidence]=useState<Item>(),[factor,setFactor]=useState(""),[stockQuery,stockSearch]=useState(""),[matches,setMatches]=useState<Item[]>([]);
+  const [skills,setSkills]=useState<string[]>([]),[evidence,setEvidence]=useState<Item>(),[attachedFactors,setFactors]=useState<string[]>([useLocation().state?.factor].filter(Boolean)),[stockQuery,stockSearch]=useState(""),[matches,setMatches]=useState<Item[]>([]);
+  const [menu,Menu]=useState(""),[docs,Docs]=useState<Item[]>([]),[catalog,Catalog]=useState<Item[]>([]),[models,Models]=useState<Item[]>([]);
+  useEffect(()=>{api("/settings/models").then(Models).catch(e=>M(e.message));api("/finance/factors/catalog").then(Catalog).catch(e=>M(e.message))},[]);
   useEffect(()=>{let live=true;const t=setTimeout(()=>{if(stockQuery)api("/finance/securities/search?q="+encodeURIComponent(stockQuery)).then(r=>live&&setMatches(r));else setMatches([])},200);return()=>{live=false;clearTimeout(t)}},[stockQuery]);
 
   const loc = useLocation(),
@@ -373,7 +382,7 @@ export function Chat() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          content: text, skills, factors:factor?[factor]:[],
+          content: text, skills, documents:docs.map(d=>d.id), factors:attachedFactors,
           attached_context: chip
             ? { type: "stock_fact_pack", symbol: chip.symbol }
             : undefined,
@@ -433,7 +442,7 @@ export function Chat() {
   }
   return (
     <>
-      <h1>研究对话</h1><MemoryNotice symbol={chip?.symbol}/><details><summary>关联股票、挂载因子与大师视角</summary><input placeholder="关联股票 · 名称或代码" value={stockQuery} onChange={e=>stockSearch(e.target.value)}/>{matches.slice(0,8).map(m=><button key={m.symbol} onClick={()=>{C(m);stockSearch("")}}>{m.name} {m.symbol}</button>)}<label>关注因子<select value={factor} onChange={e=>setFactor(e.target.value)}>{["","量价趋势","财报估值","事件催化","宏观风险"].map(v=><option key={v} value={v}>{v||"选择因子"}</option>)}</select></label><SkillSelect value={skills} onChange={setSkills}/><details><summary>已启用技能</summary><ActiveSkills/></details><details><summary>切换模型</summary><ChatModel/></details></details>
+      <h1>研究对话</h1><MemoryNotice symbol={chip?.symbol}/>
       <div className="chatgrid">
         <section>
           <h2>历史会话</h2>
@@ -537,26 +546,7 @@ export function Chat() {
               <ArrowDown aria-hidden="true" />回到最新
             </button>}
           </div>
-          <Knowledge/>
-          {chip && (
-            <>
-              <button onClick={() => C(undefined)}>
-                <Paperclip aria-hidden="true" />
-                已关联：{chip.name} {chip.symbol} · 实时事实包与持仓 ×
-              </button>
-              <div className="toolbar">
-                {[
-                  "按我的持仓算分批加仓方案",
-                  "对比行业龙头",
-                  "结合金融书籍评估当前形态",
-                ].map((v) => (
-                  <button key={v} onClick={() => T(v)}>
-                    {v}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+          <div className="toolbar">{chip&&<button onClick={()=>C(undefined)}>{chip.name} {chip.symbol} ×</button>}{skills.map(n=><button key={n} onClick={()=>setSkills(skills.filter(s=>s!==n))}>{n} ×</button>)}{attachedFactors.map(f=><button key={f} onClick={()=>setFactors(attachedFactors.filter(v=>v!==f))}>{f} ×</button>)}{docs.map((d,i)=><button key={d.id} onClick={()=>Docs(docs.filter(x=>x.id!==d.id))}>{d.filename} [K{i+1}] ×</button>)}</div>
           <div className="chat-composer">
             <textarea
               aria-label="研究问题"
@@ -572,6 +562,14 @@ export function Chat() {
                 }
               }}
             />
+            <div className="composer-tools"><button aria-label="添加研究上下文" aria-expanded={!!menu} onClick={()=>Menu(menu?"":"选择")}>＋</button>
+            {menu&&<section className="composer-menu"><div className="toolbar">{["上传资料","大师视角","关联股票","量化因子"].map(v=><button key={v} aria-pressed={menu===v} onClick={()=>Menu(v)}>{v}</button>)}</div>
+              {menu==="上传资料"&&<Knowledge onUpload={d=>{Docs(prev=>[...prev.filter(r=>r.id!==d.id),d].slice(-8));Menu("")}}/>}
+              {menu==="大师视角"&&<SkillSelect value={skills} onChange={setSkills}/>}
+              {menu==="关联股票"&&<><input placeholder="输入股票名称或代码" value={stockQuery} onChange={e=>stockSearch(e.target.value)}/>{matches.map(m=><button key={m.symbol} onClick={()=>{C(m);stockSearch("");Menu("")}}>{m.name} {m.symbol}</button>)}</>}
+              {menu==="量化因子"&&<select aria-label="挂载因子" value="" onChange={e=>{setFactors([...new Set([...attachedFactors,e.target.value])].slice(-12));Menu("")}}><option value="">选择因子</option>{catalog.map(f=><option key={f.factor_id} value={f.name+" · "+(f.formula_dsl||f.dsl_expression||f.factor_id)}>{f.name}</option>)}</select>}
+            </section>}
+            <select aria-label="当前模型" value={models.find(m=>m.active)?.id||""} onChange={async e=>{try{Models(await api("/settings/models/"+e.target.value,{}))}catch(err){M((err as Error).message)}}}>{models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select>
             <HoverTip as="button"
               className="primary"
               aria-label={busy ? "正在生成回答" : "发送"}
@@ -580,7 +578,7 @@ export function Chat() {
               onClick={send}
             >
               {busy ? <LoaderCircle className="chat-wait" aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
-            </HoverTip>
+            </HoverTip></div>
           </div>
           {msg && (
             <p role="alert">
@@ -623,16 +621,6 @@ const skillLabels: Record<string, { name: string; description: string }> = {
 };
 
 
-function ActiveSkills(){
-  const [rows,setRows]=useState<string[]>([]);
-  useEffect(()=>{api("/skills/mounted").then(v=>setRows(v.enabled)).catch(()=>setRows([]))},[]);
-  return <p>{rows.join("、")||"未启用"}　<Link to="/settings">管理技能</Link></p>
-}
-function ChatModel(){
-  const [cfg,setCfg]=useState<Item>(),[model,setModel]=useState(""),[message,setMessage]=useState("");
-  useEffect(()=>{api("/settings/llm").then(v=>{setCfg(v);setModel(v.llm_model)}).catch(e=>setMessage(e.message))},[]);
-  return <div><label>当前服务的模型名称<input value={model} onChange={e=>setModel(e.target.value)}/></label><button disabled={!cfg||!model.trim()} onClick={async()=>{try{await api("/settings/llm",{...cfg,llm_model:model.trim()},"PUT");setMessage("全站模型已更新")}catch(e){setMessage((e as Error).message)}}}>使用此模型</button> <Link to="/settings">切换服务商</Link><small>{message}</small></div>
-}
 export function Settings() {
   const [cfg, C] = useState<Item>(),
     [skills, S] = useState<Item>(),

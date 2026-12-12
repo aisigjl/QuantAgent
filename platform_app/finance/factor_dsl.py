@@ -6,10 +6,11 @@ import math
 import numpy as np
 import pandas as pd
 
-FIELDS = set("open close high low volume amount news_impact pe_ttm pb dividend_yield roe revenue_yoy profit_yoy news_driven_score".split())
+FIELDS = set("open close high low volume amount turnover roe_pit dividend_yield_pit event_sentiment_5d event_sentiment_decay event_intensity_5d news_impact pe_ttm pb dividend_yield roe revenue_yoy profit_yoy news_driven_score".split())
 WINDOW = {"ts_mean": "mean", "ts_std": "std", "ts_min": "min", "ts_max": "max"}
 ARITY = {
     **dict.fromkeys((*WINDOW, "ts_return", "delay", "ts_ratio"), 2),
+    "delta":2,"ts_rank":2,"ts_corr":3,"decay_linear":2,
     "cs_rank": 1,
     "cs_zscore": 1,
     "abs": 1,
@@ -57,8 +58,8 @@ def validate(expression):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             name = node.func.id
             if name in ARITY and len(node.args) == ARITY[name] and not node.keywords:
-                if name in (*WINDOW, "ts_return", "delay"):
-                    n = node.args[1]
+                if name in (*WINDOW, "ts_return", "delay","delta","ts_rank","ts_corr","decay_linear"):
+                    n = node.args[-1]
                     if (
                         not isinstance(n, ast.Constant)
                         or type(n.value) != int
@@ -94,6 +95,15 @@ def calculate(expression, fields):
         x = panel(x)
         if name in WINDOW:
             return getattr(x.rolling(args[0]), WINDOW[name])()
+        if name == "delta":
+            return x.diff(args[0])
+        if name == "ts_rank":
+            return x.rolling(args[0]).rank(pct=True)
+        if name == "ts_corr":
+            return x.rolling(args[1]).corr(panel(args[0]))
+        if name == "decay_linear":
+            weights=np.arange(1,args[0]+1)
+            return x.rolling(args[0]).apply(lambda a: np.dot(a,weights)/weights.sum(),raw=True)
         if name == "ts_return":
             return x / x.shift(args[0]) - 1
         if name == "delay":

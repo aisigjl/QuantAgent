@@ -543,3 +543,13 @@ button.metric-help {
 .room-history > * { flex:none; }
 .results [role="listbox"] { display:grid; gap:3px; }
 .results [role="option"][aria-selected="true"] { background:var(--accent-soft); color:var(--accent-primary); }
+
+.workspace .chat-composer { display:flex; flex-direction:column; align-items:stretch; }
+.composer-tools { position:relative; display:flex; align-items:center; gap:8px; }
+.composer-tools select { margin-left:auto; max-width:65%; }
+.composer-tools > button.primary { border-radius:50%; }
+.composer-menu { position:absolute; bottom:calc(100% + 8px); left:0; z-index:8; background:white; border:1px solid #E5DFD3; border-radius:12px; padding:12px; max-height:40vh; overflow:auto; }
+.research-audit { border:1px solid #E5DFD3; padding:8px; border-radius:10px; }
+.chatgrid .messages { height:80dvh; max-height:80dvh; }
+.chat-composer { border-color:#E5DFD3; }
+.flash-list .flash[aria-pressed="true"]:hover:enabled { background:var(--accent-soft); }

@@ -17,3 +17,5 @@ frontend/dist/
 
 
 /data/*.json
+
+data/model_profiles.json

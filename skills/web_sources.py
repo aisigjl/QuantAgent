@@ -19,6 +19,8 @@ from urllib.request import Request, urlopen
 
 
 ALLOWED_DOMAINS = {
+    "finance.eastmoney.com": "东方财富",
+    "stock.10jqka.com.cn": "同花顺",
     "www.cls.cn": "财联社",
     "cls.cn": "财联社",
     "finance.sina.com.cn": "新浪财经",

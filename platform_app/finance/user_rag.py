@@ -52,12 +52,12 @@ def sections(filename, data):
                 heading, paragraphs = p.text, []
             paragraphs.append(p.text)
         yield heading, "\n".join(paragraphs)
-    elif ext in {".md", ".txt"}:
+    elif ext in {".md", ".txt", ".csv"}:
         for i, section in enumerate(re.split(r"(?m)(?=^#{1,6} )", data.decode("utf-8-sig")), 1):
             if section.strip():
                 yield section.splitlines()[0][:100] if section.startswith("#") else f"第 {i} 节", section
     else:
-        raise ValueError("支持 PDF、DOCX、Markdown 和 TXT")
+        raise ValueError("支持 PDF、DOCX、Markdown、CSV 和 TXT")
 
 
 def chunks(text):

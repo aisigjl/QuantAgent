@@ -17,6 +17,8 @@ from .finance import company_graph, fact_pack, stock_room, research_accounts, pe
 from .finance import user_rag, frameworks, review_memory
 from .finance.market import exchange
 from .finance.multi_asset import AssetSymbol as Symbol
+from .agent.context_bus import AgentContextAssembler
+from .finance import event_article
 from .store import now
 import requests
 from .store import Store
@@ -31,6 +33,7 @@ class Message(BaseModel):
     content: str = Field(min_length=1,max_length=12000)
     skills: list[str] = Field(default_factory=list,max_length=2)
     factors: list[str] = Field(default_factory=list,max_length=12)
+    documents: list[str] = Field(default_factory=list,max_length=8)
     attached_context: Context | None = None
 
 
@@ -64,6 +67,7 @@ def effective(body):
 
 def router(store):
     api = APIRouter(prefix="/api/v1")
+    event_article.init(store)
     api.include_router(user_rag.router(store), prefix="")
     api.include_router(review_memory.router(store), prefix="")
     @api.get("/skills/frameworks")
@@ -156,17 +160,56 @@ def router(store):
         except ValueError:
             graph={"names":{},"paths":[]}
         evidence["F1"]=graph["paths"]
-        if "RAG 知识库" in body.skills:
-            evidence["B1"]=news.search_finance_books(item["title"],top_k=2).get("results",[])
-        answer=stock_room.generate(store,"事件研究员",evidence,"解释快讯影响，注明证据编号")
-        return dict(report=answer["text"] if answer else "模型暂不可用，请核对配置。",refs=answer["refs"] if answer else [],related=graph["names"])
+        bus=AgentContextAssembler(store)
+        article=bus.run(event_article.fetch_article_fulltext,store,item)
+        stocks=bus.run(event_article.entities,store,article)
+        scores=bus.run(event_article.calc_event_sentiment,article,stocks)
+        sources=[dict(ref="E1",source=item["title"],url=item["url"],excerpt=article["text"])]
+        sources.extend(dict(ref=f"E{i}",source="原文表格",url=item["url"],excerpt=t["markdown"]) for i,t in enumerate(article["tables"],2))
+        evidence.update({r["ref"]:r for r in sources})
+        enabled=mounted()["enabled"]
+        assembly=bus.assemble(item["title"],[n for n in enabled if n in frameworks.catalog()][:2],books="RAG 知识库" in enabled,evidence=evidence)
+        evidence.update({r["ref"]:r for r in assembly["sources"]})
+        evidence.update(规则=assembly["protocols"],核查=assembly["checks"],情感=scores)
+        answer=stock_room.generate(store,"事件研究员",evidence,"依据原文及其表格解释核心结论，注明证据编号")
+        if article["fetch_status"]=="full_article":
+            with store.db() as db:
+                for stock in stocks:
+                    db.execute("INSERT OR IGNORE INTO event_factor_observations VALUES(?,?,?,?,?,?)",(body.id,stock["symbol"],now(),scores["polarity"],scores["intensity"],scores["event_alpha"]))
+        return dict(report=answer["text"] if answer else "模型暂不可用，请查阅原文与指标。",refs=answer["refs"] if answer else [],related=graph["names"],stocks=stocks,article=article,sentiment=scores,**{**assembly,"sources":sources+assembly["sources"]})
 
     @api.get("/settings/llm")
     def settings():return public_config()
 
+    profile_file=files.get_data_dir()/"model_profiles.json"
+    model_lock=threading.RLock()
+    def profiles():
+        items=json.loads(profile_file.read_text()) if profile_file.exists() else {}
+        current=files.load_settings()
+        key=sha256((current["llm_base_url"]+"|"+current["llm_model"]).encode()).hexdigest()
+        items[key]=current
+        return key,items
+
+    @api.get("/settings/models")
+    def list_models():
+        active,items=profiles()
+        return [dict(id=k,name=v["llm_model"],active=k==active) for k,v in items.items()]
+
+    @api.post("/settings/models/{key}")
+    def activate_model(key:str):
+        with model_lock:
+            _,items=profiles()
+            if key not in items:raise HTTPException(404,"找不到已配置模型")
+            files._atomic_write(profile_file,items)
+            files.save_settings(items[key])
+        return list_models()
+
     @api.put("/settings/llm")
     def save(body:ModelConfig):
-        if not files.save_settings(effective(body)):raise HTTPException(500,"保存配置失败")
+        with model_lock:
+            _,items=profiles()
+            files._atomic_write(profile_file,items)
+            if not files.save_settings(effective(body)):raise HTTPException(500,"保存配置失败")
         return public_config()
 
     @api.post("/settings/llm/test")
@@ -212,10 +255,12 @@ def router(store):
                 yield emit(phase="准备可追溯的行情与证据")
                 pack=fact_pack.get_pack(store,symbol)
                 focus=str(body.get("focus",""))[:1000]
-                sources=user_rag.retrieve_knowledge(store,pack["name"]+" "+focus,symbol)
+                assembly=AgentContextAssembler(store).assemble(pack["name"]+" "+focus,body.get("skills",[]),symbol,documents=body.get("documents",[]),evidence=stock_room.evidence(pack))
+                sources=assembly["sources"]
                 memories=review_memory.recall(store,symbol,focus)
                 extra={r["ref"]:r for r in sources+memories}
-                checks=frameworks.checks(frames,{**stock_room.evidence(pack),**extra})
+                checks=assembly["checks"]
+                extra["技能协议"]=assembly["protocols"]
                 report=None
                 for event in stock_room.proposal_events(store,pack,focus,extra,checks):
                     if "report" in event:
@@ -258,11 +303,12 @@ def router(store):
                 yield emit(node=nodes["risk"])
                 report["sections"].append(dict(role="风控总监",text=f"{verdict} · 当前允许上限 {(sizing or {}).get('shares',0)} 股 · {'；'.join(reasons)}",refs=["F1","F2"]))
                 report["sections"]=[s for s in report["sections"] if s["role"]!="风控与空头证伪官"]
-                report.update(sources=sources,memories=memories,checks=checks)
+                assembly["tools"].append(dict(name="risk_veto_check",seconds=nodes["risk"]["elapsed_seconds"]))
+                report.update(tools=assembly["tools"],sources=sources,memories=memories,checks=checks)
                 archive="\n\n".join(s["role"]+"："+s["text"]+" "+" ".join("["+r+"]" for r in s["refs"]) for s in report["sections"])
                 archive+="".join("\n\n"+r["rule"]+"："+r["status"]+" · "+r["text"] for r in checks)
                 with chats:
-                    files.create_chat_session("研判归档 · "+pack["name"]+" "+symbol,[dict(role="assistant",content=archive,research=dict(checks=checks,sources=sources,memories=memories))])
+                    files.create_chat_session("研判归档 · "+pack["name"]+" "+symbol,[dict(role="assistant",content=archive,research=dict(tools=assembly["tools"],checks=checks,sources=sources,memories=memories))])
                 yield emit(phase="研判完成",report=report)
             except Exception:
                 yield emit(error="研判未完成，请检查数据或模型连接")
@@ -320,14 +366,15 @@ def router(store):
                 use_books = "RAG 知识库" in mounted()["enabled"]
                 symbol=body.attached_context.symbol if body.attached_context else ""
                 yield emit("tool_call",text="检索用户资料与复盘记忆"+("、金融书籍" if use_books else "（已关闭本地书籍检索）"))
-                sources=user_rag.retrieve_knowledge(store,body.content,symbol,books=use_books)
+                assembly=AgentContextAssembler(store).assemble(body.content,body.skills,symbol,use_books,body.documents,context)
+                sources=assembly["sources"]
                 memories=review_memory.recall(store,symbol,body.content)
                 for hit in sources+memories:
                     context[hit["ref"]]=hit
                     yield emit("tool_result",text="["+hit["ref"]+"] "+hit.get("source","历史复盘")+" · "+hit.get("excerpt",hit.get("text",""))[:180])
                 frames=frameworks.selected(body.skills)
-                checks=frameworks.checks(frames,context)
-                yield emit("research_evidence",sources=sources,checks=checks,memories=memories)
+                checks=assembly["checks"]
+                yield emit("research_evidence",tools=assembly["tools"],sources=sources,checks=checks,memories=memories)
                 context["技能协议"]=[f["protocol"] for f in frames]
                 context["规则核查"]=checks
                 context["关注因子"]=body.factors
@@ -361,7 +408,7 @@ def router(store):
                         return
                     if kind=="final":
                         answer=e["content"]
-                        with chats:files.save_chat_session(sid,row["messages"]+[dict(role="user",content=body.content),dict(role="assistant",content=answer,research=dict(checks=checks,sources=sources,memories=memories))])
+                        with chats:files.save_chat_session(sid,row["messages"]+[dict(role="user",content=body.content),dict(role="assistant",content=answer,research=dict(tools=assembly["tools"],checks=checks,sources=sources,memories=memories))])
                         if not answer.startswith(streamed):
                             yield emit("assistant_replace",text=answer)
                         elif len(answer)>len(streamed):

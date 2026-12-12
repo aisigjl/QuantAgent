@@ -71,6 +71,8 @@ def bundle_for(store, dataset_id, industry=None, *, adjust="raw", union_calendar
         common = set(days)
         for m in markets.values():
             m["bars"] = [b for b in m["bars"] if b["date"] in common]
+        from .event_article import align_observations
+        align_observations(store,markets,days)
         from .corporate_actions import records
         actions = records(store, markets)
         return dict(markets=markets,calendar=days,actions=actions,edges=[],event=None,
@@ -174,6 +176,8 @@ def resolve(store, sel):
         if not isfinite(w) or not 0 < abs(w) <= 2:
             raise ValueError("请选择非零权重（−2 至 2）")
         expr = None
+        if key.startswith("favorite."):
+            key=key.removeprefix("favorite.")
         if key == "draft":
             expr = sel.dsl_expression
         elif key in factor_lab.LIBRARY:
@@ -251,7 +255,7 @@ def scores(data, parts, half_life=5):
                     [graph[d].get(t, {}).get("news.event_impact", 0.0 if not data.get("event") else None) for d in days]
                     if col == "news_impact"
                     else pd.Series({b["date"]:b.get(
-                            col, b["close"] * b["volume"] if col == "amount" else None
+                            col, b["close"] * b["volume"] if col == "amount" else b.get("turnover_rate") if col=="turnover" else None
                         )
                         for b in m["bars"]}).reindex(days)
                 )
@@ -259,6 +263,8 @@ def scores(data, parts, half_life=5):
             },
             index=days,
         )
+    fields["roe_pit"]=fields["roe"]
+    fields["dividend_yield_pit"]=fields["dividend_yield"]
     technical = {}
     for part in parts:
         key = part["id"]
@@ -348,16 +354,27 @@ def router(store):
             "CREATE TABLE IF NOT EXISTS custom_factors(id TEXT PRIMARY KEY,name TEXT,raw_prompt TEXT,dsl_expression TEXT,plain_explanation TEXT,params_json TEXT,validation_status TEXT,created_at TEXT,updated_at TEXT)"
         )
 
+        db.execute("CREATE TABLE IF NOT EXISTS factor_measurements(id TEXT PRIMARY KEY,metrics TEXT)")
+    @api.post("/favorite")
+    def favorite(body:dict):
+        spec=next((r for r in builtin() if r["factor_id"]==body.get("id")),None)
+        if not spec:raise ValueError("未知内置因子")
+        ident="favorite."+spec["factor_id"]
+        with store.db() as db:
+            db.execute("INSERT OR IGNORE INTO custom_factors VALUES(?,?,?,?,?,?,?,?,?)",(ident,spec["name"],"",spec.get("formula_dsl") or spec.get("dsl_expression") or "",spec["plain_description"],"{}","passed",now(),now()))
+        return {"factor_id":ident}
+
     @api.get("/catalog")
     def catalog():
         with store.db() as db:
+            measurements=dict(db.execute("SELECT id,metrics FROM factor_measurements"))
             rows = db.execute(
                 "SELECT * FROM custom_factors ORDER BY updated_at DESC"
             ).fetchall()
         return builtin() + [
             dict(
                 **dict(r),
-                factor_id=r["id"],
+                factor_id=r["id"],last_metrics=json.loads(measurements.get(r["id"],"null")),
                 source="custom",
                 category="custom",
                 category_label="自定义",
@@ -370,6 +387,16 @@ def router(store):
             )
             for r in rows
         ]
+
+    from .factor_composite import Composite, evaluate
+    @api.post("/composite")
+    def composite(body:Composite):
+        return evaluate(store,body)
+
+    @api.post("/generate")
+    def generate(body:dict):
+        from .ai_factor_gen import generate
+        return generate(body)
 
     @api.post("/draft")
     def draft(body: dict):

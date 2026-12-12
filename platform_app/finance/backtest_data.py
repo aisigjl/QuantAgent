@@ -14,6 +14,8 @@ def warmup(parts):
     def depth(node):
         if isinstance(node, ast.Call):
             name = node.func.id
+            if name in ('delta','ts_rank','ts_corr','decay_linear'):
+                return max(depth(a) for a in node.args[:-1])+node.args[-1].value
             if name in ('ts_mean','ts_std','ts_min','ts_max','ts_return','delay'):
                 return depth(node.args[0]) + node.args[1].value - (name not in ('ts_return','delay'))
             return max((depth(arg) for arg in node.args), default=0)

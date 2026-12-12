@@ -1,3 +1,4 @@
+import {FactorStudio} from "./FactorStudio";
 import { ListChecks, Play, Repeat2, SlidersHorizontal } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { api, ApiError, type Item } from "./api";
@@ -75,7 +76,7 @@ export default function StrategyLab() {
     }
   }
   const symbols = stocks.map((r) => r.symbol);
-  async function run() {
+  async function run(override?:string) {
     reset();
     await work(async () => {
       const request = (
@@ -97,8 +98,8 @@ export default function StrategyLab() {
         });
       if (tab === "factors") {
         const results: Item[] = [];
-        for (const id of selectedFactors) {
-          const row = await request(id, id === "draft" ? dsl : undefined);
+        for (const id of override?["draft"]:selectedFactors) {
+          const row = await request(id, id === "draft" ? override||dsl : undefined);
           results.push({
             id,
             rank_ic: row.rank_ic,
@@ -140,7 +141,7 @@ export default function StrategyLab() {
         (tab === "factors" &&
           (!selectedFactors.length || stocks.length < 5))
       }
-      onClick={run}
+      onClick={()=>run()}
     >
       <Play aria-hidden="true" />
       {busy
@@ -171,6 +172,7 @@ export default function StrategyLab() {
         disabled={busy}
         style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
       >
+        {tab==="factors"&&<FactorStudio stocks={stocks} catalog={factors} reload={async()=>F(await api("/finance/factors/catalog"))} run={async expr=>{D(expr);chooseFactors(["draft"]);await run(expr)}}/>}
         <TargetUniversePicker
           value={stocks}
           onChange={(v) => {
@@ -194,7 +196,7 @@ export default function StrategyLab() {
               <fieldset className="factor-options">
                 <legend>选择因子</legend>
                 <div className="factor-groups">
-                  {["量价动量", "波动与风险", "估值与财务", "自定义公式"].map(
+                  {["量价动量", "波动与风险", "估值与财务", "自定义公式","情感与事件"].map(
                     (group, i) => (
                       <fieldset key={group}>
                         <legend>{group}</legend>
@@ -208,7 +210,7 @@ export default function StrategyLab() {
                           : factors.filter(
                               (f) =>
                                 f.applicable_regime &&
-                                (f.factor_id.endsWith("_pit")
+                                (f.category==="情感与事件"?4:f.factor_id.endsWith("_pit")
                                   ? 2
                                   : f.category === "波动"
                                     ? 1
