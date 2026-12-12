@@ -1,3 +1,4 @@
+import { Check, CheckCheck, Copy, ListChecks, ListRestart } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type Item } from "./api";
 const root = "/finance/rebalance-plans";
@@ -122,7 +123,8 @@ export function RebalancePlans({
             ))}
           </select>
         </label>
-        <button disabled={!source || busy} onClick={() => generate()}>
+        <button className="primary" disabled={!source || busy} onClick={() => generate()}>
+          <ListChecks aria-hidden="true" />
           生成今日调仓清单
         </button>
       </div>
@@ -176,6 +178,7 @@ export function RebalancePlans({
                 }
               }}
             >
+              <Copy aria-hidden="true" />
               复制 Markdown
             </button>
             <a
@@ -203,6 +206,7 @@ export function RebalancePlans({
                       disabled={!r.approved_shares || busy}
                       onClick={() => E(r.id)}
                     >
+                      <Check aria-hidden="true" />
                       已下单
                     </button>
                     <button
@@ -216,6 +220,7 @@ export function RebalancePlans({
                         })
                       }
                     >
+                      <ListRestart aria-hidden="true" />
                       {r.execution_status === "skipped" ? "恢复待执行" : "跳过"}
                     </button>
                   </>
@@ -283,7 +288,8 @@ export function RebalancePlans({
                     <input name="journal" type="checkbox" defaultChecked />
                     写入交易日志
                   </label>
-                  <button disabled={busy}>确认已下单</button>
+                  <button className="primary" disabled={busy}>
+                    <CheckCheck aria-hidden="true" />确认已下单</button>
                 </form>
               )}
             </article>
