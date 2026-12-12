@@ -49,13 +49,12 @@
 }
 .alert-list:has(.alert-empty) { background: transparent; border: 0; padding-block: 2px; min-height: 76px; }
 .alert-empty {
-  display: flex; gap: 12px; align-items: center; justify-content: center;
-  min-height: 72px; padding: 12px; color: #164c3c; font-weight: 600;
-  background: #e0f2eb; border: 1px solid #a3cdbd; border-radius: 10px;
+  display: flex; gap: 8px; align-items: center; justify-content: center;
+  min-height: 72px; padding: 12px; color: var(--text-muted); font-weight: 400;
+  background: #edf6f1; border: 1px solid #c8dfd4; border-radius: 10px;
 }
 .alert-empty .lucide {
-  width: 36px; height: 36px; padding: 8px; border-radius: 50%;
-  color: white; background: var(--accent-primary);
+  width: 20px; height: 20px; color: #729084; stroke-width: 1.7;
 }
 .alert-row {
   display: grid; gap: 4px; padding: 10px 12px; border-radius: 8px;
