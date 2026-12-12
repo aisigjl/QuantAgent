@@ -112,7 +112,7 @@ function DefaultStock() {
   );
 }
 type StockQuery = { query: string; assetMarket: string };
-function StockSearch({ guide = false }: { guide?: boolean }) {
+export function StockSearch({ guide = false }: { guide?: boolean }) {
   const [search, setSearch] = useState<StockQuery>({ query: "", assetMarket: "ALL" });
   const { query, assetMarket } = search;
   const [result, setResult] = useState<{ search: StockQuery; rows: Item[]; failed?: boolean }>();

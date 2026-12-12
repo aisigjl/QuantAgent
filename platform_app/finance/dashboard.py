@@ -232,7 +232,12 @@ def build(store, session, analyze=True):
 
 
 class Beginner(BaseModel):
-    symbols: list[market.Symbol] = Field(min_length=1,max_length=20)
+    rebalance: int = Field(5,ge=1,le=60)
+    max_weight: float = Field(.25,gt=0,le=1)
+    stop_pct: float = Field(.08,gt=0,lt=1)
+    commission: float = Field(.00025,ge=0,le=.05)
+    slippage_bps: float = Field(10,ge=0,le=50)
+    symbols: list[market.Symbol] = Field(min_length=1,max_length=10000)
     strategy_template: Literal["top_k_equal_weight","score_weighted_long_only","inv_vol_weighting","drawdown_guard_defensive"] | None = None
     idea: str = "mom_nd"
     strategy_id: str | None = None
@@ -342,7 +347,8 @@ def router(store):
                     capital=body.capital,
                     sessions=sessions,
                     strategy_template=body.strategy_template or templates.get(body.idea,"top_k_equal_weight"),
-                    execution_constraints={} if body.real else None,
+                    rebalance=body.rebalance, max_weight=body.max_weight, stop_pct=body.stop_pct,
+                    execution_constraints=dict(buy_commission_rate=body.commission,sell_commission_rate=body.commission,slippage_bps=body.slippage_bps) if body.real else None,
                 ),
                 data,
             )
@@ -390,8 +396,32 @@ def router(store):
                 adv.append(100 * (r["equity"] / last - bench[d] / bench[prior]))
             prior = d
             last = r["equity"]
+        paired = []
+        prior_day, prior_value = prev, body.capital
+        for row in bt["equity"]:
+            day = row["date"]
+            if bench.get(day) and bench.get(prior_day) and prior_value:
+                paired.append((bench[day]/bench[prior_day]-1, row["equity"]/prior_value-1))
+            prior_day, prior_value = day, row["equity"]
+        alpha = None
+        if len(paired)>1:
+            xbar, ybar = (sum(v)/len(v) for v in zip(*paired))
+            variance = sum((x-xbar)**2 for x,y in paired)
+            if variance:
+                beta = sum((x-xbar)*(y-ybar) for x,y in paired)/variance
+                alpha = 252*(ybar-beta*xbar)
+        contribution={s:0.0 for s in symbols}
+        for order in bt["ledger"]:
+            side=1 if order["side"].lower()=="sell" else -1
+            contribution[order["ticker"]]+=side*order["quantity"]*order["price"]-order["fee"]
+        for action in bt.get("corporate_actions",[]):
+            contribution[action["ticker"]]+=action["dividend_receivable"]
+        for symbol,quantity in bt["equity"][-1]["positions"].items():
+            if quantity:
+                close=next(b["close"] for b in reversed(data["markets"][symbol]["bars"]) if b["date"]==hi)
+                contribution[symbol]+=close*quantity
         return dict(
-            pipeline=pipeline.completed(body,data,study),
+            pipeline=pipeline.completed(body,data,study),contributions=contribution,alpha=alpha,
             strategy_id=body.strategy_id,
             symbols=symbols, scores=study["metrics"]["latest_scores"],rank_ic=study["metrics"]["rank_ic_mean"],
             icir=study["metrics"]["icir"], rank_icir=study["metrics"]["rank_icir"],

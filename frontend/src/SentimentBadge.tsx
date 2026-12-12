@@ -20,7 +20,7 @@ export function SentimentMeter({ value }: { value: Item | undefined }) {
             aria-valuemin={-100} aria-valuemax={100} aria-valuenow={score}>
             −<span className="tone-track"><span style={{ left: `${50 + score / 2}%` }} /></span>+
           </span>
-        </> : <span className="stat-note">暂无数据</span>}
+        </> : <span className="stat-note">未收录可评分的个股新闻</span>}
       </div>
     </div>
   );

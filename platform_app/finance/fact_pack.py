@@ -513,7 +513,7 @@ def get_pack(store, symbol, refresh=False):
 
         momentum = (
             percentile(mom(series[symbol]), [mom(v) for v in recent])
-            if bars and len(bars) >= 21
+            if len(series.get(symbol, [])) >= 21 and bars and len(bars) >= 21
             else None
         )
         macro = (
@@ -606,6 +606,12 @@ def get_pack(store, symbol, refresh=False):
             technical=tech,
             anchors=anchors,
             dimensions=dimensions,
+            factor_inputs={
+                "macro_chain_score": {"formula":"锚点近 5 日收益均值在同期股票收益中的百分位","raw":mean(anchor_returns) if anchor_returns else None,"samples":len(recent)},
+                "fundamental_pit_score":{"formula":"最新已披露 ROE 在可比财报中的百分位","raw":pit[-1]["roe"] if pit else None,"samples":len(fundamental_rows)},
+                "price_volume_score":{"formula":"20 日收益 + 收盘价相对 MA20 偏离 − 日收益样本标准差" if momentum is not None else "同业当日报价涨跌幅百分位","raw":mom(series[symbol]) if momentum is not None else quote.get("change_pct"),"samples":len(recent) if momentum is not None else len(peer_changes)},
+                "event_catalyst_score":{"formula":"产业链传播分 + 利多标题词命中数 − 利空标题词命中数","raw":scores[symbol],"samples":len(scores)}
+            },
             analogues=analog,
             candles=candles,
             chart_basis="前复权" if adjusted_bars else "不复权",

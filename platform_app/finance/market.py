@@ -121,7 +121,7 @@ def router(store):
     api = APIRouter(prefix="/api/v1/finance")
 
     @api.get("/securities/search")
-    def search(q: str="", industry: str="", asset_market: str="ALL", limit: int=Query(15, ge=1, le=100)):
+    def search(q: str="", industry: str="", asset_market: str="ALL", limit: int=Query(15, ge=1, le=10000)):
         from .multi_asset import metadata, SEEDS
         from .rules import ETF_RULES
         etfs="("+",".join("'"+symbol+"'" for symbol in sorted(set(ETF_RULES)|{s for s,r in SEEDS.items() if r[1]=="CN_ETF"}))+ ")"

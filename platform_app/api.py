@@ -322,6 +322,8 @@ def create_app(db_path=None, classic=False):
         from web.services.news import _load_live_news
         return [item for item in _load_live_news() if item["source"] in ("财联社", "新浪财经")]
 
+    from .finance.holding_health import router as health_router
+    app.include_router(health_router(store))
     from .workspace import router as workspace_router
     app.include_router(workspace_router(store))
     from .finance.alerts import router as alerts_router

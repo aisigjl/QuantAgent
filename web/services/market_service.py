@@ -258,7 +258,7 @@ def generate_ai_analysis(market_data: dict) -> dict:
         return result
 
 
-def get_cached_market_analysis(force_refresh: bool = False, cache_only: bool = False, analyze: bool = True, analyze_cached: bool = False) -> dict:
+def get_cached_market_analysis(force_refresh: bool = False, cache_only: bool = False, analyze: bool = True, analyze_cached: bool = False, observations: dict | None = None) -> dict:
     """
     获取市场分析结果（带缓存）。
 
@@ -298,6 +298,7 @@ def get_cached_market_analysis(force_refresh: bool = False, cache_only: bool = F
             raise ValueError('缓存没有可分析的行情，请先刷新行情。')
     else:
         market_data = fetch_market_data()
+    if observations: market_data={**market_data,**observations}
     ai_analysis = generate_ai_analysis(market_data) if analyze else {'market_summary':'行情已更新，尚未调用模型分析。'}
 
     payload = {
@@ -354,9 +355,11 @@ def _serialize_market_data(md: dict) -> str:
             )
         lines.append("")
 
+    for anchor in md.get("macro_anchors",[]):
+        lines.append(f"海外与大宗：{anchor['name']} {anchor['change_pct']}% · {anchor['as_of_time']}")
     if md.get("news_headlines"):
         lines.append("## 今日财经头条")
-        for i, news in enumerate(md["news_headlines"][:10], 1):
+        for i, news in enumerate(md["news_headlines"], 1):
             lines.append(f"{i}. [{news.get('source', '')}] {news.get('title', '')}")
         lines.append("")
 

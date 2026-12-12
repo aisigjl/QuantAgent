@@ -1,3 +1,5 @@
+import {HoldingHealth} from "./HoldingHealth";
+import {DailyReview} from "./ResearchContext";
 import { Activity, FolderInput, ListMinus, Pencil, Save, ShieldCheck, Trash2, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { RebalancePlans } from "./RebalancePlans";
@@ -33,7 +35,7 @@ function Importer({
     [busy, B] = useState(false);
   useEffect(() => {
     dlg.current?.scrollIntoView({ block: "center" });
-  }, []);
+  }, [tab]);
   async function action(f: () => Promise<void>) {
     B(true);
     M("");
@@ -163,7 +165,6 @@ export function PersonalAssets() {
     ),
     [state, S] = useState<Item>(),
     [health, H] = useState<Item>(),
-    [visible, V] = useState(false),
     [importing, I] = useState<Item | null | undefined>(
       new URLSearchParams(location.search).has("add") ? null : undefined,
     ),
@@ -175,8 +176,12 @@ export function PersonalAssets() {
     [edit, E] = useState(""),
     [profile, P] = useState<Item>({}),
     [message, M] = useState("");
-  async function refresh() {
-    const data = await api("/assets/snapshot");
+  const requestId = useRef(0);
+  async function refresh(force = false) {
+    const id = ++requestId.current;
+    const mode = tab === "持仓体检" ? "?health_mode=" + (force ? "refresh" : "latest") : "";
+    const data = await api("/assets/snapshot" + mode);
+    if (id !== requestId.current) return;
     const s = {
       plans: data.rebalance_plans,
       positions: data.holdings,
@@ -194,7 +199,7 @@ export function PersonalAssets() {
   }
   useEffect(() => {
     refresh().catch((e) => M(e.message));
-  }, []);
+  }, [tab]);
   async function action(f: () => Promise<unknown>) {
     M("");
     try {
@@ -204,23 +209,7 @@ export function PersonalAssets() {
       M((e as Error).message);
     }
   }
-  const [checking, check] = useState(false);
-  const result = useRef<HTMLElement>(null);
-  async function diagnose() {
-    check(true);
-    try {
-      await refresh();
-      V(true);
-      requestAnimationFrame(() => {
-        result.current?.focus({ preventScroll: true });
-        result.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      });
-    } catch (e) {
-      M((e as Error).message);
-    } finally {
-      check(false);
-    }
-  }
+
   function links(t: string, name: string) {
     return (
       <Link className="stock-action" to={"/stock/" + t} state={{ stockName: name }}>
@@ -232,26 +221,21 @@ export function PersonalAssets() {
     <>
       <h1>资产与复盘</h1>
       <div className="toolbar tab-strip">
-        {["持仓与自选", "每日调仓清单", "一键持仓体检"].map((t) => (
+        {["持仓与自选", "每日调仓清单", "持仓体检","每日复盘与记忆"].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => T(t)}>
             {t}
           </button>
         ))}
       </div>
       {message && <p role="alert">{message}</p>}
-      {tab === "每日调仓清单"
+      {tab === "每日复盘与记忆" ? <DailyReview/> : tab === "每日调仓清单"
         ? state && <RebalancePlans plans={state.plans} refresh={refresh} />
         : state &&
           health && (
             <>
               {tab === "持仓与自选" && (
                 <>
-                  <SecurityPicker
-                    group={group}
-                    items={state.items}
-                    position={I}
-                    refresh={refresh}
-                  />
+
                   <section className="panel">
                     <div className="section-title">
                       <h2>个人资产总览</h2>
@@ -423,91 +407,7 @@ export function PersonalAssets() {
                   </section>
                 </>
               )}
-              {tab === "一键持仓体检" && (
-                <section
-                  className={"panel " + (visible ? "health-focus" : "")}
-                  tabIndex={-1}
-                  ref={result}
-                  id="health-results"
-                >
-                  <div className="section-title">
-                    <h2>持仓量化体检</h2>
-                    <button className="primary"
-                      disabled={checking || !state.positions.length}
-                      onClick={diagnose}
-                    >
-                      <Activity aria-hidden="true" />
-                      {checking ? "体检中..." : "一键持仓体检"}
-                    </button>
-                  </div>
-                  {!state.positions.length && (
-                    <p>请先添加至少 1 只持仓股票即可生成量化体检</p>
-                  )}
-                  {visible && state.positions.length > 0 && (
-                    <>
-                      <div className="stat-strip health-kpis">
-                        <div>
-                          <small>仓位集中度</small>
-                          <strong>
-                            {health.max_position_pct == null
-                              ? "暂无可用报价"
-                              : "最大单票 " +
-                                (100 * health.max_position_pct).toFixed(1) +
-                                "% · " +
-                                (health.concentrated
-                                  ? "已超限"
-                                  : health.total_equity == null
-                                    ? "按已估值资产计算"
-                                    : "未超限")}
-                          </strong>
-                        </div>
-                        <div>
-                          <small>止损预算</small>
-                          <strong>{health.budget_summary}</strong>
-                        </div>
-                        <details>
-                          <summary>
-                            近 7 日关联公告 · {health.notices.length} 条
-                          </summary>
-                          {health.notices.map((n: Item) => (
-                            <p key={n.url}>
-                              <a href={n.url}>{n.title}</a>
-                            </p>
-                          ))}
-                        </details>
-                      </div>
-                      {health.cards
-                        .filter((c: Item) => c.shares)
-                        .map((c: Item) => (
-                          <article key={c.symbol}>
-                            <div className="section-title">
-                              <h3>
-                                {c.name} · {c.status}
-                              </h3>
-                              <Link to={"/stock/" + c.symbol} state={{ stockName: c.name }}>
-                                前往个股分析复核 →
-                              </Link>
-                            </div>
-                            <p>
-                              {["tech.return_20d", "tech.volatility_20d"]
-                                .map(
-                                  (k, i) =>
-                                    (i ? "日均波动 " : "近 20 日涨跌 ") +
-                                    (c.factors[k] == null
-                                      ? "暂无行情"
-                                      : (100 * c.factors[k]).toFixed(2) + "%"),
-                                )
-                                .join(" · ")}
-                              · 持仓浮盈 {currency(c.pnl)}
-                            </p>
-                            <p>建议止损保护价 {currency(c.stop_price)}</p>
-                          </article>
-                        ))}
-                    </>
-                  )}
-                  <p>{health.disclaimer}</p>
-                </section>
-              )}
+              {tab==="持仓体检"&&<HoldingHealth health={health} positions={state.positions} refresh={refresh}/>}
               <section hidden={tab !== "持仓与自选"} className="panel">
                 <h2>自选股分组</h2>
                 <div className="toolbar">
@@ -524,6 +424,12 @@ export function PersonalAssets() {
                     </button>
                   ))}
                 </div>
+                  <SecurityPicker
+                    group={group}
+                    items={state.items}
+                    position={I}
+                    refresh={refresh}
+                  />
                 <details className="watchlist-management">
                   <summary>管理分组</summary>
                   <div className="toolbar control-row group-fields">

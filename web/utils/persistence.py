@@ -170,7 +170,7 @@ def _normalize_chat_messages(messages: list[dict]) -> list[dict]:
         role = msg.get("role")
         content = str(msg.get("content", ""))
         if role in {"user", "assistant"} and content:
-            clean.append({"role": role, "content": content})
+            clean.append({"role": role, "content": content, **({"research":msg["research"]} if role=="assistant" and isinstance(msg.get("research"),dict) else {})})
     return clean[-MAX_CHAT_MESSAGES:]
 
 

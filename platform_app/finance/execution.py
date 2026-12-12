@@ -36,6 +36,7 @@ class Options(StrictModel):
         ]
         | None
     ) = None
+    stop_pct: float = Field(0.08,gt=0,lt=1)
     max_weight: float = Field(0.25, gt=0, le=1)
     drawdown_threshold: float = Field(0.08, gt=0, le=1)
     defensive_exposure: float = Field(0.5, ge=0, le=1)

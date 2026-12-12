@@ -125,3 +125,19 @@ def _slugify(text: str) -> str:
     slug = "".join(ch if ch.isalnum() else "_" for ch in raw)
     slug = "_".join(part for part in slug.split("_") if part)
     return slug[:48] or "uploaded_skill"
+
+def article_detail(item):
+    """Resolve abbreviated wire headings from the publisher's article page."""
+    from skills.web_sources import _fetch_text, _validate_allowed_url
+    from bs4 import BeautifulSoup
+    try:
+        page=BeautifulSoup(_fetch_text(_validate_allowed_url(item["url"]),timeout=4),"html.parser")
+        meta=page.select_one('meta[property="og:title"]')
+        title=meta.get("content","") if meta else page.title.get_text(strip=True) if page.title else ""
+        body=page.select_one("article, #artibody, .article-content")
+        desc=page.select_one('meta[name="description"], meta[property="og:description"]')
+        summary=body.get_text(" ",strip=True) if body else desc.get("content","") if desc else ""
+        return dict(item,title=title.strip() if len(title.strip())>=8 else item["title"],
+                    summary=summary.strip()[:4000] or item.get("summary") or item["title"])
+    except (OSError, ValueError, TimeoutError):
+        return item

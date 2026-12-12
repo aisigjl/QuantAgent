@@ -50,7 +50,7 @@ export function TargetUniversePicker({
               (mode.startsWith("指定") && !query)
             ? Promise.resolve([])
             : api(
-                "/finance/securities/search?limit=100&asset_market="+assetMarket+"&" +
+                "/finance/securities/search?limit="+(mode==="按行业板块"?"10000":"100")+"&asset_market="+assetMarket+"&" +
                   (mode === "按行业板块"
                     ? "industry=" + encodeURIComponent(industry)
                     : "q=" + encodeURIComponent(query)),
@@ -73,7 +73,7 @@ export function TargetUniversePicker({
           "按行业板块",
           "透明代表池",
         ].map((m) => (
-          <button key={m} aria-pressed={mode === m} onClick={() => {M(m); if(m==="我的持仓池") onChange(holdings.slice(0,20)); if(m==="自选股池") onChange(watchlist.slice(0,20));}}>
+          <button key={m} aria-pressed={mode === m} onClick={() => {M(m);Market("ALL"); onChange(m==="我的持仓池"?holdings:m==="自选股池"?watchlist:m==="透明代表池"?(pools.find(p=>p.id===pool)?.members||[]):[]); Q("");}}>
             {m}
 
           </button>
@@ -92,7 +92,7 @@ export function TargetUniversePicker({
       ) : mode === "按行业板块" ? (
         <label>
           行业
-          <select value={industry} onChange={(e) => I(e.target.value)}>
+          <select value={industry} onChange={(e) => {I(e.target.value);onChange([])}}>
             <option value="">请选择</option>
             {industries.map((i) => (
               <option key={i}>{i}</option>
@@ -102,7 +102,7 @@ export function TargetUniversePicker({
       ) : mode === "透明代表池" ? (
         <label>
           代表池
-          <select value={pool} onChange={(e) => P(e.target.value)}>
+          <select value={pool} onChange={(e) => {P(e.target.value);onChange(pools.find(p=>p.id===e.target.value)?.members||[])}}>
             <option value="">请选择</option>
             {pools.map((p) => (
               <option key={p.id} value={p.id}>
@@ -112,12 +112,13 @@ export function TargetUniversePicker({
           </select>
         </label>
       ) : null}
+      {mode==="按行业板块"&&<label>筛选行业成分<input value={query} onChange={e=>Q(e.target.value)}/></label>}
       <div className="toolbar">
-        {rows.map((r) => (
+        {rows.filter(r=>mode!=="按行业板块"||!query||(r.name+r.symbol).includes(query)).map((r) => (
           <button
             key={r.symbol}
             aria-pressed={has(r.symbol)}
-            disabled={!has(r.symbol) && value.length >= 20}
+
             onClick={() =>
               onChange(
                 has(r.symbol)
@@ -129,13 +130,14 @@ export function TargetUniversePicker({
             {r.name} {r.symbol}
           </button>
         ))}
-        {rows.length > 0 && rows.length <= 20 && !mode.startsWith("指定") && (
+        {rows.length > 0 && !mode.startsWith("指定") && (
           <button onClick={() => onChange(rows)}>
-            <ListPlus aria-hidden="true" />选用此池全部标的</button>
+            <ListPlus aria-hidden="true" />全选当前池</button>
         )}
       </div>
+      <div className="toolbar"><button onClick={()=>onChange([])}>清空已选</button><button onClick={()=>onChange(rows.slice(0,20))}>Top 20 快选</button></div>
       {value.some(r=>r.execution_supported===false || (r.currency && r.currency!=="CNY")) && <p role="status">所选标的的交易撮合暂不支持，仍可查看个股分析并记录持仓。<a href={"/stock/"+value.find(r=>r.execution_supported===false || (r.currency && r.currency!=="CNY"))?.symbol}>打开个股分析 →</a></p>}
-      <p>已选 {value.length} / 20</p>
+      <p>已选 {value.length} 只</p>
       <div className="toolbar">
         {value.map((r) => (
           <button

@@ -100,3 +100,5 @@ xlrd==2.0.2
 yfinance==0.2.66
 
 pypinyin==0.55.0
+pypdf==7.3.1
+python-docx==1.2.0

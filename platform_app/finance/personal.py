@@ -180,6 +180,7 @@ def health(store, state=None):
     }
     known.update({s: b["close"] for s,b in live_prices.items()})
     with store.db() as db:
+        saved_stops = dict(db.execute("SELECT symbol,stop FROM position_protection WHERE ledger_id='real_synced'"))
         for symbol in assets:
             row=db.execute("SELECT latest_price,price_updated_at FROM security_master WHERE symbol=?",(symbol,)).fetchone()
             if row and row[0] and row[1] and (symbol not in latest or row[1][:10]>=latest[symbol][2]):
@@ -193,6 +194,7 @@ def health(store, state=None):
         evidence = []
         links = []
         risk = False
+        planned_excess = 0
         ratio = stop = excess = None
         factors = {}
         if symbol in latest:
@@ -210,29 +212,7 @@ def health(store, state=None):
                     else "其他持仓缺少估值，仓位占比待核对"
                 )
                 lows = [b["low"] for b in market["bars"][-20:] if b.get("low")]
-                support = min(lows) if lows and min(lows) < price else None
-                try:
-                    stop, loss = protection(
-                        price, q, profile["max_single_trade_risk"], symbol, support
-                    )
-                    # Cost-to-current drawdown estimates fee-inclusive loss already incurred.
-                    _, cost_loss = protection(
-                        a["cost"] / q, q, profile["max_single_trade_risk"], symbol
-                    )
-                    excess = round(
-                        max(0, float(cost_loss(price)) - profile["max_single_trade_risk"]),
-                        2,
-                    )
-                    risk |= excess > 0 or stop is None or (stop is not None and loss(stop) > D(profile["max_single_trade_risk"]))
-                    if stop is not None:
-                        evidence.append(f"价格失效位 {stop:.2f}，按该价退出的预算损失 {float(loss(stop)):.2f} 元；超预算应减仓，不抬高止损位")
-                    evidence.append(
-                        f"含费用单笔预算 {profile['max_single_trade_risk']:,.2f} 元，超出单笔风险预算敞口 {excess:,.2f} 元（成本至收盘亏损含费用）"
-                    )
-                except ValueError:
-                    risk = True
-                    stop = excess = None
-                    evidence.append("该品种交易规则尚未接入：保留人民币估值，保护价与含费风险预算暂不可计算")
+                support = max(min(lows), price * .92) if lows and min(lows) < price else None
             tech = point_in_time_technicals(
                 market["bars"], [x for x in data["actions"] if x["ticker"] == symbol]
             )[quote_day]
@@ -265,13 +245,44 @@ def health(store, state=None):
                 evidence.append(f"已公开公告影响因子 {impact:.6f}")
         else:
             evidence.append("本地冻结行情面板未覆盖此标的，估值与因子待补充")
+        if a["shares"] and symbol in known:
+            price = known[symbol]
+            q = a["shares"]
+            if symbol not in latest:
+                support = None
+            try:
+                stop, loss = protection(
+                    price, q, profile["max_single_trade_risk"], symbol, support
+                )
+                if saved_stops.get(symbol):
+                    stop = max(stop or 0, saved_stops[symbol])
+                # Cost-to-current drawdown estimates fee-inclusive loss already incurred.
+                _, cost_loss = protection(
+                    a["cost"] / q, q, profile["max_single_trade_risk"], symbol
+                )
+                excess = round(
+                    max(0, float(cost_loss(price)) - profile["max_single_trade_risk"]),
+                    2,
+                )
+                planned_excess=max(0,float(loss(stop))-profile["max_single_trade_risk"]) if stop else 0
+                risk |= excess > 0 or stop is None or (stop is not None and loss(stop) > D(profile["max_single_trade_risk"]))
+                if stop is not None:
+                    evidence.append(f"价格失效位 {stop:.2f}，按该价退出的预算损失 {float(loss(stop)):.2f} 元；超预算应减仓，不抬高止损位")
+                evidence.append(
+                    f"含费用单笔预算 {profile['max_single_trade_risk']:,.2f} 元，超出单笔风险预算敞口 {excess:,.2f} 元（成本至收盘亏损含费用）"
+                )
+            except ValueError:
+                risk = True
+                stop = excess = None
+                evidence.append("该品种交易规则尚未接入：保留人民币估值，保护价与含费风险预算暂不可计算")
         cards.append(
             dict(
                 symbol=symbol,
                 name=a["name"],
                 shares=a["shares"],latest_price=known.get(symbol),pnl=a["shares"]*known[symbol]-a["cost"] if symbol in known else None,
                 status="风险提示" if risk else "持有观察" if a["shares"] else "关注",
-                position_pct=ratio,
+                position_pct=(a["shares"]*known[symbol]/total if complete_value and symbol in known and total else None),
+                budget_excess=max(excess or 0,planned_excess),
                 stop_price=stop,
                 excess_risk=excess,
                 factors=factors,
@@ -282,6 +293,7 @@ def health(store, state=None):
         )
     held={s for s,a in assets.items() if a["shares"]}
     notices={}
+    adverse={}
     cutoff=(date.today()-timedelta(days=6)).isoformat()
     with store.db() as db:
         for symbol in held:
@@ -289,12 +301,22 @@ def health(store, state=None):
             for n in json.loads(row[0]).get("news",[]) if row else []:
                 if cutoff<=str(n.get("published_at",""))[:10]<=str(date.today()) and "公告" in str(n.get("source","")):
                     notices[n["url"]]=n
-    exceeded=[c["name"] for c in cards if c["shares"] and (c["excess_risk"] or 0)>0]
+                    if any(k in n["title"] for k in ("被立案调查","重大违法","退市决定","债务违约")):
+                        adverse.setdefault(symbol,[]).append(n["title"])
+    from .holding_health import diagnose
+    positions=[c for c in cards if c["shares"]]
+    for c in positions:c.update(diagnose(c,profile["max_single_position_pct"],adverse.get(c["symbol"],[])))
+    penalties={"healthy":0,"watch":18,"alert":45}
+    score=round(100-sum(penalties[c["risk_level"]] for c in positions)/len(positions)) if positions else None
+    near=sum(c["stop_loss_cushion_pct"] is not None and c["stop_loss_cushion_pct"]<3 for c in positions)
+    exceeded=[c["name"] for c in cards if c["shares"] and c["budget_excess"]>0]
     missing=sum(c["stop_price"] is None for c in cards if c["shares"])
     budget=(str(len(exceeded))+" 只超出止损预算（"+"、".join(exceeded)+"）" if exceeded else "全部在预算内" if not missing else "已确认超预算 0 只")
+    if near:budget+=f" · {near} 只接近止损线"
     if missing:budget+=f" · {missing} 只缺少保护价"
     return dict(
-        notices=list(notices.values()),budget_summary=budget,
+        notices=list(notices.values()),budget_summary=budget,health_score=score,checked_at=now(),
+        health_label=("暂无持仓" if score is None else "整体稳健" if score>=85 else "需要留意" if score>=70 else "优先复核"),
         date=day,
         max_position_pct=max((a["shares"]*known[s]/total for s,a in assets.items() if s in known and a["shares"] and total),default=None),
         total_equity=total if complete_value else None,
@@ -306,12 +328,12 @@ def health(store, state=None):
             (c["position_pct"] or 0) > profile["max_single_position_pct"] for c in cards
         ),
         budget_covered=all(
-            c["stop_price"] is not None and not c["excess_risk"]
+            c["stop_price"] is not None and not c["budget_excess"]
             for c in cards
             if c["shares"]
         ),
         event_alerts=sum(bool(c["links"]) for c in cards),
-        cards=sorted(cards, key=lambda c: c["status"] != "风险提示"),
+        cards=sorted(cards, key=lambda c: {"alert": 0, "watch": 1, "healthy": 2}.get(c.get("risk_level"), 3)),
         disclaimer=DISCLAIMER,
     )
 

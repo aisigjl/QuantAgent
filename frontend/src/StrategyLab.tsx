@@ -13,6 +13,7 @@ const tabs: Record<string, string> = {
 const names = (rows: Item[]) =>
   rows.map((r) => r.name + " " + r.symbol).join("、");
 export default function StrategyLab() {
+  const [parameters,setParameters]=useState<Record<string,number>>({rebalance:5,max_weight:.25,stop_pct:.08,commission:.00025,slippage_bps:10});
   const [tab, T] = useState(
       new URLSearchParams(location.search).get("tab") || "strategy",
     ),
@@ -85,7 +86,7 @@ export default function StrategyLab() {
       ) =>
         api("/finance/strategies/beginner", {
           idea,
-          strategy_id: strategyId,
+          ...(pro?parameters:{}),strategy_id: strategyId,
           strategy_template: weighting,
           symbols,
           dsl_expression: expression,
@@ -241,7 +242,14 @@ export default function StrategyLab() {
                     aria-label="自定义因子公式"
                     value={dsl}
                     onChange={(e) => {D(e.target.value); reset();}}
-                  /><button type="button" onClick={() => {D('(close - ts_mean(close,20)) / ts_mean(close,20)'); chooseFactors(['draft']); reset();}}>填入合法示例</button><button type="button" onClick={() => {D('close.shift(-1) / close - 1'); chooseFactors(['draft']); reset();}}>测试未来函数拦截</button><small>点击回测执行 AST 静态校验；禁止未来数据与任意方法调用。</small></div>
+                  /><button type="button" onClick={() => {D('(close - ts_mean(close,20)) / ts_mean(close,20)'); chooseFactors(['draft']); reset();}}>填入合法示例</button><button type="button" onClick={async () => {
+                    const expression = 'close.shift(-1) / close - 1';
+                    D(expression); chooseFactors(['draft']); reset();
+                    try {
+                      const response = await fetch('/api/v1/finance/factors/validate', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dsl_expression:expression})});
+                      E(response.status===422?'已拦截未来函数（HTTP 422）':'校验返回 HTTP '+response.status);
+                    } catch { E('校验服务连接失败'); }
+                  }}>测试未来函数拦截</button><small>点击回测执行 AST 静态校验；禁止未来数据与任意方法调用。</small></div>
                 )}
               </fieldset>
             ) : (
@@ -319,7 +327,8 @@ export default function StrategyLab() {
           </div>
           {tab === 'strategy' && <div className="strategy-explanation">
             <p>{strategies.find(s => s.id === template)?.description}</p>
-            <small>共同约束：每5日调仓、单标的目标仓位上限25%，剩余资金保留现金；叠加止损与风控。默认含佣金、税费、滑点及停牌/涨跌停约束。</small>
+            {pro&&<fieldset><legend>专业撮合参数</legend>{Object.entries(parameters).map(([key,v],i)=><label key={key}>{["调仓周期（交易日）","单票权重上限（比例）","止损比例","佣金率","滑点（基点）"][i]}<input type="number" step="any" value={v} onChange={e=>{setParameters({...parameters,[key]:Number(e.target.value)});reset()}}/></label>)}</fieldset>}
+            {!pro&&<small>共同约束：每5日调仓、单标的目标仓位上限25%，剩余资金保留现金；叠加止损与风控。默认含佣金、税费、滑点及停牌/涨跌停约束。</small>}
             <label><input type="checkbox" checked={compare} onChange={e => {Compare(e.target.checked); reset();}} />同参数对比多个策略（2–4个）</label>
             {compare && <fieldset><legend>选择对比策略</legend>{strategies.map(s => <label key={s.id}>
               <input type="checkbox" checked={compareIds.includes(s.id)} disabled={!compareIds.includes(s.id) && compareIds.length >= 4} onChange={e => {CompareIds(e.target.checked ? [...compareIds, s.id] : compareIds.filter(id => id !== s.id)); reset();}} />{s.name}
@@ -332,11 +341,11 @@ export default function StrategyLab() {
                 <Repeat2 aria-hidden="true" />一键切换代表池</button>
             </p>
           )}
-          {tab !== "factors" && runButton}
+          {tab !== "factors" && <>{runButton}<BacktestPipeline stages={pipeline} busy={busy} current={current}/></>}
         </section>
       </fieldset>
       {tab === 'strategy' && <>
-        <BacktestPipeline stages={pipeline} busy={busy} current={current} />
+
         {runs.length > 1 && <section className="panel strategy-comparison"><h2>策略对比</h2>
           <p>点击某个策略查看对应的 Pipeline、净值和交易明细。不同实际区间的结果不能直接比较；历史收益不代表未来表现。</p>
           <div className="table-scroll"><table><thead><tr>{['策略','实际区间','累计收益','最大回撤','成交','详情'].map(v => <th key={v}>{v}</th>)}</tr></thead>
@@ -370,7 +379,7 @@ export default function StrategyLab() {
       )}
       {error && <p role="alert" style={{border:"1px solid #9b3b32",padding:12,color:"#9b3b32"}}>{error}</p>}
       {tab === "strategy" && out && (
-        <section className="panel" id="backtest-result">
+        <section className="panel" id="backtest-result"><details><summary>全部标的盈亏贡献</summary><table><tbody>{Object.entries(out.contributions||{}).map(([s,v])=><tr key={s}><td>{s}</td><td>{Number(v).toFixed(2)} 元</td></tr>)}</tbody></table></details>
           <BacktestSummary result={out} />
           <h2>本次检验标的（{out.members.length} 只）</h2>
           <p>{names(out.members)}</p>

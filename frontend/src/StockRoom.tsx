@@ -1,3 +1,5 @@
+import {StockSearch} from "./App";
+import {SkillSelect,Evidence,MemoryNotice} from "./ResearchContext";
 import { SentimentBadge } from "./SentimentBadge";
 import { HistoryEvidence, TechnicalPanel } from "./StockInsights";
 import { StockHeader } from "./StockHeader";
@@ -23,6 +25,10 @@ const fmt = (n: any) =>
     : Number(n).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
 export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
   const go = useNavigate();
+  const [graph,Graph]=useState<Item>();
+  const [skills,setSkills]=useState<string[]>([]);
+  const [view,setView]=useState("综合研判"),[recent,Recent]=useState<Item[]>([]),[excluded,Exclude]=useState<string[]>([]);
+  useEffect(()=>{let live=true;if(view==="资讯与传导")api("/finance/knowledge-graph/subgraph?depth=2&entity="+encodeURIComponent(symbol)).then(g=>live&&Graph(g)).catch(e=>M(e.message));return()=>{live=false}},[symbol,view]);
   const stopId = useId();
   const base = "/finance/stocks/" + symbol,
     [p, P] = useState<Item>(),
@@ -44,7 +50,7 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
     [holding, G] = useState(false),
     [foreignRecord, ForeignRecord] = useState<Item>(),
     [cost, Cost] = useState(0);
-  const key = useRef(crypto.randomUUID());
+  const keys = useRef({plan:crypto.randomUUID(),ledger:crypto.randomUUID()});
   useEffect(() => {
     let ok = true;
     P(undefined);
@@ -58,6 +64,9 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
       .then((v) => {
         if (!ok) return;
         P(v);
+        const history=JSON.parse(localStorage.getItem("quantagent.recent")||"[]") as Item[];
+        const next=[{symbol,name:v.name},...history.filter(r=>r.symbol!==symbol)].slice(0,10);
+        Recent(next);localStorage.setItem("quantagent.recent",JSON.stringify(next));
         localStorage.setItem("quantagent.lastStock", symbol);
         localStorage.setItem("quantagent.lastStockLabel", JSON.stringify({ symbol, name: v.name }));
         E(v.quote.price || 0);
@@ -72,7 +81,7 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
   useEffect(() => {
     let ok = true;
     K(undefined);
-    key.current = crypto.randomUUID();
+    keys.current = {plan:crypto.randomUUID(),ledger:crypto.randomUUID()};
     if (entry > 0 && stop > 0 && stop < entry && p?.execution_supported !== false)
       api(base + "/size", { entry, stop, account_id: account, mode })
         .then((r) => ok && K(r))
@@ -102,6 +111,10 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
         key={k}
         onClick={() => {
           F(k);
+          if(k.startsWith("N"))setView("资讯与传导");
+          const source=report?.sources?.find((r:Item)=>r.ref===k);
+          if(source){const el=document.getElementById("research-"+k) as HTMLDetailsElement|null;if(el)el.open=true}
+          requestAnimationFrame(()=>document.getElementById("evidence-"+k)?.scrollIntoView({block:"center"}));
           document
             .getElementById("evidence-" + k)
             ?.scrollIntoView({ block: "center" });
@@ -118,7 +131,8 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
     { label: "技术位", price: calc?.technical_stop },
   ];
   return (
-    <div className="room">
+    <div className="room" data-view={view}><div className="room-nav"><StockSearch guide/><select aria-label="最近查看" value="" onChange={e=>go("/stock/"+e.target.value)}><option value="">最近查看 ▾</option>{recent.map(r=><option key={r.symbol} value={r.symbol}>{r.name} {r.symbol}</option>)}</select>
+      {["综合研判","技术与执行","多因子拆解","资讯与传导"].map(v=><button key={v} aria-pressed={v===view} onClick={()=>setView(v)}>{v}</button>)}</div>
       <section className="panel stock-overview">
         <StockHeader pack={p} symbol={symbol}>
           <HoverTip as="button"
@@ -196,15 +210,15 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
       {msg && <p role="status">{msg}</p>}
       <div className="room-grid">
         <div>
-          <Suspense fallback={<ChartLoading />}>
+          {view==="技术与执行"&&<Suspense fallback={<ChartLoading />}>
             <StockChart
               pack={p}
               entry={entry}
               stop={stop}
               tranches={mode === "343" ? calc?.tranches : undefined}
             />
-          </Suspense>
-          <section className="panel">
+          </Suspense>}
+          <section className="panel" hidden={view!=="多因子拆解"}>
             <h2>多因子共振</h2>
             {Object.entries(labels).map(([k, n]) => {
               const v = p.dimensions[k];
@@ -232,10 +246,14 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
                 </div>
               );
             })}
-            <HistoryEvidence pack={p} />
+            <fieldset><legend>参与综合评分的因子</legend>{Object.entries(labels).map(([key,label])=>{
+              const input=p.factor_inputs?.[key];
+              return <div key={key}><label><input type="checkbox" checked={!excluded.includes(key)} onChange={e=>Exclude(e.target.checked?excluded.filter(v=>v!==key):[...excluded,key])}/>{label}</label>
+                <details><summary>公式与计算过程</summary>{input?.formula||"历史快照未保存原始公式"} · 原始值 {input?.raw==null?"—":Number(input.raw).toFixed(3)} · 截面样本 {input?.samples??"—"} · 百分位 {p.dimensions[key]??"—"}</details></div>})}
+              <strong>已选因子等权平均分 {(()=>{const values=Object.entries(p.dimensions).filter(([k,v])=>!excluded.includes(k)&&typeof v==="number").map(([,v])=>Number(v));return values.length?(values.reduce((a,b)=>a+b,0)/values.length).toFixed(1):"—"})()}</strong></fieldset><HistoryEvidence pack={p} />
           </section>
-          <section className="panel decision-panel">
-            <AgentPipelineTrace nodes={pipeline} mode={report?.mode} interrupted={pipelineInterrupted} phase={phase} />
+          <section className="panel decision-panel" hidden={view!=="综合研判"}><h2>综合研判</h2>{report&&<p><b>一句话决断</b>　{report.sections[0].text} · {report.pipeline.nodes.risk.reasons[0]}</p>}
+            <MemoryNotice symbol={symbol}/><SkillSelect value={skills} onChange={setSkills}/><Evidence data={report}/><AgentPipelineTrace nodes={pipeline} mode={report?.mode} interrupted={pipelineInterrupted} phase={phase} />
             <div className="eventbar">
               <input
                 aria-label="补充突发事件或关注点"
@@ -259,7 +277,7 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
                       {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ focus: input }),
+                        body: JSON.stringify({ focus: input, skills }),
                       },
                     );
                     if (!response.ok || !response.body)
@@ -328,10 +346,10 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
               </p>
             ))}
           </section>
-          <TechnicalPanel key={symbol} symbol={symbol} pack={p} />
+          {view==="技术与执行"&&<TechnicalPanel key={symbol} symbol={symbol} pack={p} />}
         </div>
         <div>
-          <section className="panel position-sizing" hidden={p.execution_supported === false}>
+          <section className="panel position-sizing" hidden={p.execution_supported === false || view!=="技术与执行"}>
             <div className="sizing-heading">
               <h2>止损与分批建仓</h2>
               <span className="pill">实盘账本</span>
@@ -380,6 +398,7 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
               ))}
             </div>
             {stop >= entry && <p role="alert">止损价须低于买入价</p>}
+            {!calc&&stop>0&&stop<entry&&<small role="status">正在核对价格与账户预算…</small>}
             {calc && (
               <>
                 <h3>
@@ -398,21 +417,22 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
                   </div>
                 ))}
                 <small>跳空或跌停可能导致实际损失超过预算。</small>
+                {msg&&<p role="status">{msg}</p>}
                 <div className="toolbar">
                   <button
                     disabled={busy || !calc.shares}
                     onClick={() =>
                       act(async () => {
-                        const r = await api(base + "/save-plan", {
+                        await api(base + "/save-plan", {
                           account_id: account,
                           entry,
                           stop,
                           mode,
                           destination: "plan",
                           ledger_id: "real_synced",
-                          request_id: key.current,
+                          request_id: keys.current.plan,
                         });
-                        M("已加入今日调仓清单 · " + r.id);
+                        M("已加入今日调仓清单");
                       })
                     }
                   >
@@ -430,7 +450,7 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
                           mode,
                           destination: "ledger",
                           ledger_id: "real_synced",
-                          request_id: key.current,
+                          request_id: keys.current.ledger,
                         });
                         M("已记录首档成交与保护位");
                       })
@@ -443,8 +463,10 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
               </>
             )}
           </section>
-          <section className="panel">
-            <h2>个股资讯与公告</h2>
+          <section className="panel" hidden={view!=="资讯与传导"}>
+            <h2>产业链传导 · 一至两跳</h2>
+            {graph?.edges.map((edge:Item)=><p key={edge.edge_id}>{graph.nodes.find((n:Item)=>n.id===edge.source_entity)?.name} → {graph.nodes.find((n:Item)=>n.id===edge.target_entity)?.name} · {edge.evidence_note}</p>)}
+            {graph&&!graph.edges.length&&<p>当前关系库尚未收录可核验的传导路径。</p>}<h2>个股资讯与公告</h2>
             {p.news.slice(0, 15).map((n: Item) => (
               <p
                 key={n.id}

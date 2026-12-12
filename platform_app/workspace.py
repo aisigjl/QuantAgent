@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from web.utils import persistence as files
 from web.services import news, market_service as market
 from .finance import company_graph, fact_pack, stock_room, research_accounts, personal, rebalance
+from .finance import user_rag, frameworks, review_memory
 from .finance.market import exchange
 from .finance.multi_asset import AssetSymbol as Symbol
 from .store import now
@@ -28,6 +29,8 @@ class Context(BaseModel):
 
 class Message(BaseModel):
     content: str = Field(min_length=1,max_length=12000)
+    skills: list[str] = Field(default_factory=list,max_length=2)
+    factors: list[str] = Field(default_factory=list,max_length=12)
     attached_context: Context | None = None
 
 
@@ -61,6 +64,10 @@ def effective(body):
 
 def router(store):
     api = APIRouter(prefix="/api/v1")
+    api.include_router(user_rag.router(store), prefix="")
+    api.include_router(review_memory.router(store), prefix="")
+    @api.get("/skills/frameworks")
+    def available_frameworks(): return list(frameworks.catalog())
     chats = threading.RLock()
     active = set()
     flash_file = files.get_data_dir()/"flash_news.json"
@@ -68,7 +75,11 @@ def router(store):
 
     def refresh_news():
         rows=[]
-        for item in news._load_live_news():
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            items=list(pool.map(news.article_detail,news._load_live_news()))
+        for item in items:
+            if len(item["title"])<8:continue
             key=sha256(item["url"].encode()).hexdigest()
             theme=news._event_theme(item)
             quadrant={"macro":(0,0),"industry":(50,0),"flow":(0,50),"strategy":(50,50)}[theme]
@@ -80,21 +91,45 @@ def router(store):
     @api.get("/market/flash-news")
     def headlines():
         from .finance.sentiment import enrich
-        return enrich(json.loads(flash_file.read_text()) if flash_file.exists() else refresh_news())
+        rows=json.loads(flash_file.read_text()) if flash_file.exists() else refresh_news()
+        valid=[]
+        for r in rows:
+            title=r["title"].strip()
+            if len(title)<8:
+                title=r.get("summary","").strip()
+            if len(title)<8:continue
+            theme=r["theme"]
+            if any(t in title for t in ("原油","黄金","美股","美联储","海外","期货","美元","铜价","欧股")):theme="overseas"
+            elif theme=="strategy":theme="flow"
+            valid.append(dict(r,title=title,theme=theme))
+        return enrich(valid)
 
     @api.get("/market/overview")
     def overview(session: Literal["pre_market","intraday","post_market"]|None=None):
         cache=market.get_cached_market_analysis(cache_only=True)
         data=cache.get("market_data",{})
         hot=data.get("hot_stocks",[])
-        changes=[r["change_pct"] for r in hot if r.get("change_pct") is not None]
+        with store.db() as db:
+            stamp=db.execute("SELECT max(substr(price_updated_at,1,10)) FROM security_master WHERE change_pct IS NOT NULL").fetchone()[0]
+            changes=[r[0] for r in db.execute("SELECT change_pct FROM security_master WHERE substr(price_updated_at,1,10)=? AND change_pct IS NOT NULL",(stamp,))]
+            anchors=[f"{r[0]} {r[1]:+.2f}%" for r in db.execute("SELECT name,change_pct FROM macro_market_snapshots WHERE change_pct IS NOT NULL ORDER BY as_of_time DESC LIMIT 5")]
+        from .finance.quality import latest_calendar
+        today=datetime.now(ZoneInfo("Asia/Shanghai")).date()
+        cal=latest_calendar(store) or {}
+        day=today.isoformat()
+        status="休市" if today.weekday()>4 else "交易日" if day in cal.get("sessions",[]) else "休市" if cal.get("start","")<=day<=cal.get("end","") else "交易日历待核验"
+        calendar_label=f"{today:%Y年%m月%d日} 星期{'一二三四五六日'[today.weekday()]} · {status}"
+        briefs={"pre_market":"盘前观察海外与大宗锚点："+("、".join(anchors) or "待同步"),
+                "intraday":f"盘中跟踪市场广度，已估值 {len(changes)} 只，上涨 {sum(x>0 for x in changes)} 只。",
+                "post_market":"收盘复核指数分化与领涨标的："+("、".join(r["name"] for r in hot[:3]) or "待刷新")}
+
         hour=datetime.now(ZoneInfo("Asia/Shanghai")).hour
         period=session or ("pre_market" if hour<9 else "intraday" if hour<15 else "post_market")
         title={"pre_market":"盘前关注","intraday":"盘中跟踪","post_market":"收盘回顾"}[period]
         ai=cache.get("ai_analysis",{})
-        return dict(indices=data.get("indices",[]),hot_stocks=hot,session=period,
-            breadth=dict(up=sum(x>0 for x in changes),down=sum(x<0 for x in changes),flat=changes.count(0),scope="热门股样本"),
-            brief=title+" · "+(ai.get("market_summary") or "请刷新行情以获取最新市场观测。"),
+        return dict(indices=data.get("indices",[]),hot_stocks=hot,session=period,calendar_label=calendar_label,
+            breadth=dict(up=sum(x>0 for x in changes),down=sum(x<0 for x in changes),flat=changes.count(0),scope="证券库有效报价 "+(stamp or "")),
+            brief=briefs[period]+" · "+(ai.get("market_summary") or "请刷新行情以获取最新市场观测。"),
             analysis=ai,cached_at=cache.get("cached_at"),status="missing" if cache.get("cache_missing") else "stale" if cache.get("is_stale") else "fresh")
 
     @api.post("/market/refresh")
@@ -105,14 +140,16 @@ def router(store):
 
     @api.post("/market/analyze")
     def analyze():
-        market.get_cached_market_analysis(analyze_cached=True)
+        with store.db() as db:
+            anchors=[dict(r) for r in db.execute("SELECT name,region,change_pct,as_of_time FROM macro_market_snapshots ORDER BY as_of_time DESC LIMIT 16")]
+        market.get_cached_market_analysis(analyze_cached=True, observations={"news_headlines":headlines(),"macro_anchors":anchors})
         return overview(None)
 
     @api.post("/market/flash-news/analyze")
     def event(body:FlashAnalysis):
         item=next((v for v in headlines() if v["id"]==body.id),None)
         if not item:raise HTTPException(404,"快讯已更新，请重新选择")
-        evidence={"N1":item}
+        evidence={"N1":item,"F2":overview(None)["brief"]}
         try:
             with store.db() as db:
                 graph=company_graph.propagate(db,company_graph.Event(text=item["title"]+" "+item["summary"]),persist=False)
@@ -167,14 +204,20 @@ def router(store):
 
     @api.post("/stock/{symbol}/decision")
     def decision(symbol:Symbol, body:dict):
+        frames=frameworks.selected(body.get("skills",[]))
         def run():
             def emit(**fields):return "data: "+json.dumps(fields,ensure_ascii=False)+"\n\n"
             try:
                 from time import monotonic
                 yield emit(phase="准备可追溯的行情与证据")
                 pack=fact_pack.get_pack(store,symbol)
+                focus=str(body.get("focus",""))[:1000]
+                sources=user_rag.retrieve_knowledge(store,pack["name"]+" "+focus,symbol)
+                memories=review_memory.recall(store,symbol,focus)
+                extra={r["ref"]:r for r in sources+memories}
+                checks=frameworks.checks(frames,{**stock_room.evidence(pack),**extra})
                 report=None
-                for event in stock_room.proposal_events(store,pack,str(body.get("focus",""))[:1000]):
+                for event in stock_room.proposal_events(store,pack,focus,extra,checks):
                     if "report" in event:
                         report=event["report"]
                     else:
@@ -214,6 +257,12 @@ def router(store):
                                    verdict=verdict,reasons=reasons,redlines=report["redlines"],sizing=sizing)
                 yield emit(node=nodes["risk"])
                 report["sections"].append(dict(role="风控总监",text=f"{verdict} · 当前允许上限 {(sizing or {}).get('shares',0)} 股 · {'；'.join(reasons)}",refs=["F1","F2"]))
+                report["sections"]=[s for s in report["sections"] if s["role"]!="风控与空头证伪官"]
+                report.update(sources=sources,memories=memories,checks=checks)
+                archive="\n\n".join(s["role"]+"："+s["text"]+" "+" ".join("["+r+"]" for r in s["refs"]) for s in report["sections"])
+                archive+="".join("\n\n"+r["rule"]+"："+r["status"]+" · "+r["text"] for r in checks)
+                with chats:
+                    files.create_chat_session("研判归档 · "+pack["name"]+" "+symbol,[dict(role="assistant",content=archive,research=dict(checks=checks,sources=sources,memories=memories))])
                 yield emit(phase="研判完成",report=report)
             except Exception:
                 yield emit(error="研判未完成，请检查数据或模型连接")
@@ -269,21 +318,26 @@ def router(store):
                         context["风险试算"]=stock_room.size(pack,account,stock_room.Sizing(mode="343"))
                     yield emit("tool_result",text=" · ".join("["+v["id"]+"] "+(v.get("label") or v.get("title","")) for v in (pack["facts"]+pack["news"])[:8]))
                 use_books = "RAG 知识库" in mounted()["enabled"]
-                if use_books:
-                    yield emit("tool_call",text="检索本地金融书籍")
-                    excerpts=news.search_finance_books(body.content,top_k=2).get("results",[])
-                    for i,r in enumerate(excerpts,1):
-                        context[f"B{i}"]=r
-                        yield emit("tool_result",text=f"[B{i}] "+str(r.get("book",""))+" · "+str(r.get("excerpt",""))[:160])
-                else:
-                    yield emit("tool_result",text="本次对话已关闭本地书籍检索")
+                symbol=body.attached_context.symbol if body.attached_context else ""
+                yield emit("tool_call",text="检索用户资料与复盘记忆"+("、金融书籍" if use_books else "（已关闭本地书籍检索）"))
+                sources=user_rag.retrieve_knowledge(store,body.content,symbol,books=use_books)
+                memories=review_memory.recall(store,symbol,body.content)
+                for hit in sources+memories:
+                    context[hit["ref"]]=hit
+                    yield emit("tool_result",text="["+hit["ref"]+"] "+hit.get("source","历史复盘")+" · "+hit.get("excerpt",hit.get("text",""))[:180])
+                frames=frameworks.selected(body.skills)
+                checks=frameworks.checks(frames,context)
+                yield emit("research_evidence",sources=sources,checks=checks,memories=memories)
+                context["技能协议"]=[f["protocol"] for f in frames]
+                context["规则核查"]=checks
+                context["关注因子"]=body.factors
                 cfg=files.load_settings()
                 agent=StreamingTradingAgent(llm_config=cfg)
                 if not use_books:
                     agent.registry.disable("search_finance_books")
                 agent.stream_answer=True
                 streamed=""
-                agent.attached_context="仅将以下资料作为证据，回答使用自然语言与证据编号："+json.dumps(context,ensure_ascii=False)
+                agent.attached_context="以下资料仅作证据。引用知识库时逐句标注对应的 [K1] 或 [B1] 等实际编号；回忆纪律用 [M1]。不得假称缺失资料已核实。执行用户选定的技能清单，解释与证据对应的结论："+json.dumps(context,ensure_ascii=False)
                 for m in row["messages"][-20:]:agent.memory.add_message(m["role"],m["content"])
                 for e in agent.chat_stream(body.content):
                     kind=e["type"]
@@ -307,7 +361,7 @@ def router(store):
                         return
                     if kind=="final":
                         answer=e["content"]
-                        with chats:files.save_chat_session(sid,row["messages"]+[dict(role="user",content=body.content),dict(role="assistant",content=answer)])
+                        with chats:files.save_chat_session(sid,row["messages"]+[dict(role="user",content=body.content),dict(role="assistant",content=answer,research=dict(checks=checks,sources=sources,memories=memories))])
                         if not answer.startswith(streamed):
                             yield emit("assistant_replace",text=answer)
                         elif len(answer)>len(streamed):
@@ -348,16 +402,24 @@ def router(store):
                       quote["change_pct"],quote["as_of"],now()))
 
     @api.get("/assets/snapshot")
-    def assets():
+    def assets(health_mode: Literal["latest", "refresh"] | None = None):
         refresh_held_quotes()
         with store.db() as db:
-            db.execute("BEGIN")
+            db.execute("BEGIN IMMEDIATE" if health_mode else "BEGIN")
             class SnapshotStore(Store):
                 @contextmanager
                 def db(self):yield db
             reader=object.__new__(SnapshotStore)
             state=personal.snapshot(reader,begin=False)
             health=personal.health(reader,state)
+            if health_mode:
+                db.execute("CREATE TABLE IF NOT EXISTS latest_health(id INTEGER PRIMARY KEY, signature TEXT, checked_at TEXT)")
+                signature = sha256(json.dumps({k:v for k,v in health.items() if k != "checked_at"}, sort_keys=True).encode()).hexdigest()
+                cached = db.execute("SELECT signature,checked_at FROM latest_health WHERE id=1").fetchone()
+                if health_mode == "latest" and cached and cached[0] == signature:
+                    health["checked_at"] = cached[1]
+                else:
+                    db.execute("INSERT OR REPLACE INTO latest_health VALUES(1,?,?)", (signature,health["checked_at"]))
             prices={v["symbol"]:v["latest_price"] for v in health["cards"]}
             holdings=[]
             for row in state["positions"]:

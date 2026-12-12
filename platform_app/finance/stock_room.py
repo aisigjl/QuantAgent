@@ -113,7 +113,7 @@ def redlines(pack):
     )
 
 
-def proposal_events(store, pack, focus=""):
+def proposal_events(store, pack, focus="", extra=None, checks=None):
     """Two independent analysts; timings and citations belong to actual executions."""
     facts = evidence(pack)
     roles = [("intelligence", "情报分析师"), ("technical", "技术与因子分析师")]
@@ -142,6 +142,8 @@ def proposal_events(store, pack, focus=""):
         started = monotonic()
         _, role = roles[i]
         ev, prompt = contexts[i]
+        ev = {**ev, **(extra or {})}
+        if checks: prompt += "。按以下核查结果作答：" + json.dumps(checks,ensure_ascii=False)
         part = generate(store, role, ev, pack["name"] + "：" + prompt + ("。关注点：" + focus if focus else ""))
         return part, round(monotonic() - started, 3)
 

@@ -24,7 +24,7 @@ export default defineConfig({
     rollupOptions: {
       // The React Flow entry declares a Next.js client boundary. Studio is a client-only SPA.
       onwarn(warning, warn) {
-        if (warning.code === "MODULE_LEVEL_DIRECTIVE" && (warning.id?.includes("/@xyflow/react/") || warning.id?.includes("/react-router/")) && warning.message.includes("use client")) return;
+        if (warning.code === "MODULE_LEVEL_DIRECTIVE" && (warning.id?.includes("/@xyflow/react/") || warning.id?.includes("/react-router/") || warning.id?.includes("/lucide-react/")) && warning.message.includes("use client")) return;
         warn(warning);
       },
       output: {

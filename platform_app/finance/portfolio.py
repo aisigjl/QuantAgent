@@ -317,7 +317,7 @@ def backtest(
                     "policy": policy,
                 }
                 proposal = {"ticker": t, "action": side, "quantity": abs(delta),
-                            "stop_price": float(px * D(".92")) if delta > 0 and px > 0 else None}
+                            "stop_price": float(px * (1 - D(options.stop_pct))) if delta > 0 and px > 0 else None}
                 risk = portfolio_risk(acct, proposal, {**opening, t: q}, day, limits,
                                       sectors, history[t][prior]["volume"],
                                       curve[-1]["drawdown_pct"] if curve else 0, news[prior]["values"])
@@ -342,7 +342,7 @@ def backtest(
                 reasons = list(risk["reasons"])
                 qty = risk["quantity"]
                 if delta > 0 and qty:
-                    stops[t] = max(stops.get(t, D(0)), px * D(".92"))
+                    stops[t] = max(stops.get(t, D(0)), px * (1 - D(options.stop_pct)))
                 if t in stopped:
                     reasons.append("前收盘触及止损条件")
                 fee = D(risk["calculation"].get("estimated_fees", 0))

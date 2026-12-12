@@ -1,0 +1,118 @@
+.holding-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(240px, 3fr);
+  gap: 16px;
+  align-items: start;
+}
+.holding-desk .adjust-panel {
+  position: sticky;
+  top: 84px;
+  background: #fff;
+  border: 1px solid #e5dfd3;
+  border-radius: 12px;
+  padding: 16px;
+}
+.adjust-panel fieldset {
+  display: grid;
+  gap: 12px;
+}
+.adjust-panel label {
+  display: grid;
+  gap: 4px;
+}
+.adjust-panel footer {
+  position: sticky;
+  bottom: 0;
+  background: #faf8f4;
+  padding: 10px;
+}
+.adjust-panel footer label {
+  display: block;
+}
+.holding-desk a {
+  color: #8c4a32;
+}
+.holding-desk button.primary {
+  background: #8c4a32;
+}
+.holding-desk button.primary:hover {
+  background: #733b27;
+}
+.diagnostic-kpis,
+.health-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.diagnostic-kpis > div {
+  min-height: 96px;
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  background: #faf8f4;
+  border: 1px solid #e5dfd3;
+  border-radius: 12px;
+  padding: 10px;
+}
+.diagnostic-kpis button {
+  justify-self: start;
+}
+.health-metrics dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.health-card {
+  margin-block: 12px;
+}
+.risk-badge,
+.trigger,
+.preview-label {
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-size: 0.85rem;
+}
+.risk-badge.healthy {
+  background: #e9f5ee;
+  color: #346549;
+}
+.risk-badge.watch {
+  background: #fff1d2;
+  color: #835a16;
+  border: 1px solid #c58b2b;
+}
+.risk-badge.alert {
+  background: #fceceb;
+  color: #b83b2a;
+}
+.trigger,
+.preview-label {
+  background: #f5eae3;
+  color: #733b27;
+}
+.holding-desk .mobile-adjust {
+  display: none;
+}
+@media (max-width: 850px) {
+  .holding-desk {
+    display: block;
+  }
+  .holding-desk .mobile-adjust {
+    display: inline-flex;
+  }
+  .holding-desk .adjust-panel {
+    display: none;
+  }
+  .holding-desk .adjust-panel.open {
+    display: block;
+    position: fixed;
+    inset: auto 0 0;
+    max-height: 85dvh;
+    overflow: auto;
+    z-index: 40;
+    box-shadow: 0 -4px 24px #231f2026;
+  }
+  .health-metrics,
+  .diagnostic-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -50,6 +50,8 @@ export function BacktestSummary({ result }: { result: Item }) {
           <dd>{valueLabel(percent(result.excess_return), "个百分点", true)}</dd>
         </div>
         <div>
+          <dt>年化 Alpha · 沪深 300</dt><dd>{valueLabel(percent(result.alpha), "%", true)}</dd>
+        </div><div>
           <dt>最大回撤<MetricHelp name="最大回撤" /></dt>
           <dd>{valueLabel(result.drawdown, "%")}</dd>
         </div>

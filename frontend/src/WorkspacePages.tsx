@@ -1,3 +1,4 @@
+import {Knowledge,SkillSelect,Evidence,MemoryNotice} from "./ResearchContext";
 import { Activity, ArrowDown, ArrowUp, Cable, LoaderCircle, Paperclip, RefreshCw, Save, ScanSearch, Sparkles, SquarePen, Trash2 } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -24,8 +25,7 @@ function EventText({ item }: { item: Item }) {
 }
 
 export function Market() {
-  const [view, V] = useState(false),
-    [o, O] = useState<Item>(),
+  const [o, O] = useState<Item>(),
     [rows, R] = useState<Item[]>([]),
     [selected, S] = useState(""),
     [report, A] = useState<Item>(),
@@ -40,11 +40,11 @@ export function Market() {
       .catch((e) => E(e.message));
   }, []);
   useEffect(() => {
-    if (view && !rows.length)
+    if (!rows.length)
       api("/market/flash-news")
         .then(R)
         .catch((e) => E(e.message));
-  }, [view]);
+  }, []);
   function pick(id: string) {
     S(id);
     A(undefined);
@@ -101,17 +101,8 @@ export function Market() {
           </button>
         </div>
       </div>
-      <div className="toolbar tab-strip">
-        {["盘面与热门", "快讯与事件地图"].map((v, i) => (
-          <button key={v} aria-pressed={view === !!i} onClick={() => V(!!i)}>
-            {v}
-          </button>
-        ))}
-      </div>
-      {err && <p role="alert">{err}</p>}
-      {!view && !o && !err && <p role="status">正在读取市场概览…</p>}
-      {!view && o && (
-        <>
+      {err&&<p role="alert">{err}</p>}<div className="market-desk"><div>
+      {o && <><p>{o.calendar_label}</p>
           <div className="index-strip">
             {["上证指数", "深证成指", "创业板指", "科创50"].map((n) => {
               const q = o.indices.find((r: Item) => r.name === n);
@@ -196,8 +187,8 @@ export function Market() {
             </section>
           </div>
         </>
-      )}
-      {view && (
+      }
+      </div><div>
         <div className="three">
           <section>
             <h2>市场快讯</h2>
@@ -222,14 +213,15 @@ export function Market() {
             <h2>事件地图</h2>
             <div className="map">
               {Object.entries({
-                macro: ["宏观与利率", "#936020"],
+                macro: ["宏观与政策", "#936020"],
                 industry: ["行业与公司", "#A65B3F"],
                 flow: ["市场与资金", "#28694f"],
-                strategy: ["量化策略", "#4B6B8A"],
+                overseas: ["海外与大宗", "#4B6B8A"],
               }).map(([theme, [name, color]]) => (
                 <div className="quadrant" key={theme}>
                   <small>{name}</small>
                   <div>
+                    {!rows.some(r=>r.theme===theme)&&<small>本期未收录相关快讯</small>}
                     {rows.map(
                       (r, i) =>
                         r.theme === theme && (
@@ -284,13 +276,15 @@ export function Market() {
               <p>正在获取公开快讯…</p>
             )}
           </section>
-        </div>
-      )}
+        </div></div></div>
     </>
   );
 }
 
 export function Chat() {
+  const [skills,setSkills]=useState<string[]>([]),[evidence,setEvidence]=useState<Item>(),[factor,setFactor]=useState(""),[stockQuery,stockSearch]=useState(""),[matches,setMatches]=useState<Item[]>([]);
+  useEffect(()=>{let live=true;const t=setTimeout(()=>{if(stockQuery)api("/finance/securities/search?q="+encodeURIComponent(stockQuery)).then(r=>live&&setMatches(r));else setMatches([])},200);return()=>{live=false;clearTimeout(t)}},[stockQuery]);
+
   const loc = useLocation(),
     [chip, C] = useState<Item | undefined>(loc.state?.stock),
     [rows, R] = useState<Item[]>([]),
@@ -302,6 +296,7 @@ export function Chat() {
     [msg, M] = useState(""),
     [draft, D] = useState<Item[]>([]);
   const current = rows.find((r) => r.id === id);
+  useEffect(()=>{setEvidence(undefined)},[id]);
   const title = current?.title || "新对话";
   const firstQuestion = current?.messages?.[0]?.content ?? draft[0]?.content;
   const showTitle = !firstQuestion || (title !== "新对话" && title !== firstQuestion &&
@@ -378,7 +373,7 @@ export function Chat() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          content: text,
+          content: text, skills, factors:factor?[factor]:[],
           attached_context: chip
             ? { type: "stock_fact_pack", symbol: chip.symbol }
             : undefined,
@@ -395,6 +390,7 @@ export function Chat() {
         while ((pos = buf.indexOf("\n\n")) >= 0) {
           const event = JSON.parse(buf.slice(0, pos).slice(6));
           buf = buf.slice(pos + 2);
+          if(event.type==="research_evidence")setEvidence(event);
           if (event.type.startsWith("tool_")) {
             H((old) => [...old, event.text]);
             if (!answer) waiting(event.type === "tool_call" ? "正在查询资料…" : "正在分析…");
@@ -437,7 +433,7 @@ export function Chat() {
   }
   return (
     <>
-      <h1>研究对话</h1>
+      <h1>研究对话</h1><MemoryNotice symbol={chip?.symbol}/><details><summary>关联股票、挂载因子与大师视角</summary><input placeholder="关联股票 · 名称或代码" value={stockQuery} onChange={e=>stockSearch(e.target.value)}/>{matches.slice(0,8).map(m=><button key={m.symbol} onClick={()=>{C(m);stockSearch("")}}>{m.name} {m.symbol}</button>)}<label>关注因子<select value={factor} onChange={e=>setFactor(e.target.value)}>{["","量价趋势","财报估值","事件催化","宏观风险"].map(v=><option key={v} value={v}>{v||"选择因子"}</option>)}</select></label><SkillSelect value={skills} onChange={setSkills}/><details><summary>已启用技能</summary><ActiveSkills/></details><details><summary>切换模型</summary><ChatModel/></details></details>
       <div className="chatgrid">
         <section>
           <h2>历史会话</h2>
@@ -449,7 +445,7 @@ export function Chat() {
             新建对话
           </button>
           <div className="stack">
-            {rows.map((r) => (
+            {["自由研究对话","多智能体研判归档"].map((group,i)=><div key={group}><h3>{group}</h3>{rows.filter(r=>r.title.startsWith("研判归档 · ")===Boolean(i)).map((r) => (
               <button
                 key={r.id}
                 disabled={busy || loading}
@@ -459,6 +455,8 @@ export function Chat() {
                   setFollowing(true);
                   D([]);
                   I(r.id);
+                  const code=r.title.startsWith("研判归档 · ")&&r.title.split(" ").at(-1);
+                  if(code)C({symbol:code,name:r.title.split(" ").slice(2,-1).join(" ")});
                   H([]);
                   M("");
                 }}
@@ -470,7 +468,7 @@ export function Chat() {
                       .slice(5, 19)
                   : r.title}
               </button>
-            ))}
+            ))}</div>)}
           </div>
           {id && (
             <button className="danger"
@@ -531,6 +529,7 @@ export function Chat() {
                       {m.content}
                     </Markdown>
                   </div>}
+                  {m.research&&i!==(current?.messages?.length||0)-1&&<Evidence data={m.research}/>}
                 </article>
               ))}
             </div>
@@ -538,6 +537,7 @@ export function Chat() {
               <ArrowDown aria-hidden="true" />回到最新
             </button>}
           </div>
+          <Knowledge/>
           {chip && (
             <>
               <button onClick={() => C(undefined)}>
@@ -593,6 +593,7 @@ export function Chat() {
         </section>
         <section>
           <h2>分析过程</h2>
+          <Evidence data={evidence||current?.messages?.at(-1)?.research}/>
           {trace.map((v, i) => (
             <p key={i}>{v}</p>
           ))}
@@ -622,6 +623,16 @@ const skillLabels: Record<string, { name: string; description: string }> = {
 };
 
 
+function ActiveSkills(){
+  const [rows,setRows]=useState<string[]>([]);
+  useEffect(()=>{api("/skills/mounted").then(v=>setRows(v.enabled)).catch(()=>setRows([]))},[]);
+  return <p>{rows.join("、")||"未启用"}　<Link to="/settings">管理技能</Link></p>
+}
+function ChatModel(){
+  const [cfg,setCfg]=useState<Item>(),[model,setModel]=useState(""),[message,setMessage]=useState("");
+  useEffect(()=>{api("/settings/llm").then(v=>{setCfg(v);setModel(v.llm_model)}).catch(e=>setMessage(e.message))},[]);
+  return <div><label>当前服务的模型名称<input value={model} onChange={e=>setModel(e.target.value)}/></label><button disabled={!cfg||!model.trim()} onClick={async()=>{try{await api("/settings/llm",{...cfg,llm_model:model.trim()},"PUT");setMessage("全站模型已更新")}catch(e){setMessage((e as Error).message)}}}>使用此模型</button> <Link to="/settings">切换服务商</Link><small>{message}</small></div>
+}
 export function Settings() {
   const [cfg, C] = useState<Item>(),
     [skills, S] = useState<Item>(),
@@ -669,7 +680,7 @@ export function Settings() {
   }
   return (
     <>
-      <h1>技能与模型配置</h1>
+      <h1>技能与模型配置</h1><Knowledge manage/>
       {msg && <p role="status">{msg}</p>}
       <div className="cols settings-columns">
         <section className="forms">
