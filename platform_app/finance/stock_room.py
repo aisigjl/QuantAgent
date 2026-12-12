@@ -1,7 +1,8 @@
 """Evidence-bound stock research, risk sizing and explicit manual records."""
 
 import json, re
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from time import monotonic
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -112,9 +113,10 @@ def redlines(pack):
     )
 
 
-def report(store, pack, focus=""):
+def proposal_events(store, pack, focus=""):
+    """Two independent analysts; timings and citations belong to actual executions."""
     facts = evidence(pack)
-    roles = ["情报分析师", "技术与因子分析师", "风控与空头证伪官"]
+    roles = [("intelligence", "情报分析师"), ("technical", "技术与因子分析师")]
     price = pack["quote"].get("price") or 0
     breakouts = [
         dict(field=k, value=v, label=label, ref="F2")
@@ -123,54 +125,70 @@ def report(store, pack, focus=""):
     ]
     limits = redlines(pack)
     contexts = [
-        (
-            {k: v for k, v in facts.items() if k.startswith("N") or k == "F3"},
-            "只分析事件是否得到公告印证、机构动向和上游传导。",
-        ),
-        (
-            {k: v for k, v in facts.items() if k in ("F2", "F4", "F5")},
-            "分析趋势、支撑与突破条件、历史样本的局限。已分类的突破位："
-            + str(breakouts),
-        ),
-        (
-            {"F2": {"失效条件": limits}, "F5": facts["F5"], "F6": facts["F6"]},
-            "只给出最可能造成亏损的三个风险、对应证伪条件和仓位纪律。禁止复述看多理由。",
-        ),
+        ({k: v for k, v in facts.items() if k.startswith("N") or k == "F3"},
+         "只分析事件是否得到公告印证、机构动向和上游传导。"),
+        ({k: v for k, v in facts.items() if k in ("F2", "F4", "F5")},
+         "分析趋势、支撑与突破条件、历史样本的局限。已分类的突破位：" + str(breakouts)),
     ]
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        tasks = [
-            pool.submit(generate, store, role, ev, pack["name"] + "：" + prompt + ("。关注点："+focus if focus else ""))
-            for role, (ev, prompt) in zip(roles, contexts)
-        ]
-        parts = [task.result() for task in tasks]
     fallback = [
-        dict(
-            text=(
-                pack["news"][0]["title"]
-                if pack["news"]
-                else "当前没有可引用的个股资讯。"
-            ),
-            refs=["N1"] if pack["news"] else [],
-            role=roles[0],
-        ),
-        dict(
-            text="观察价格能否守住近期低点，并留意上方均线能否突破。",
-            refs=["F2"],
-            role=roles[1],
-        ),
-        dict(
-            text="历史样本的数量与最深回调决定这次类比的参考范围。",
-            refs=["F5"],
-            role=roles[2],
-        ),
+        dict(text=pack["news"][0]["title"] if pack["news"] else "当前没有可引用的个股资讯。",
+             refs=[pack["news"][0]["id"]] if pack["news"] else [], role=roles[0][1]),
+        dict(text="观察价格能否守住近期低点，并留意上方均线能否突破。",
+             refs=["F2"] if "F2" in facts else [], role=roles[1][1]),
     ]
-    return dict(
-        mode="model" if all(parts) else "partial" if any(parts) else "facts",
-        sections=[p or f for p, f in zip(parts, fallback)],
-        redlines=limits,
-        breakouts=breakouts,
-        notice="" if all(parts) else TIP,
-    )
+    parts, nodes = [None, None], {}
+
+    def analyze(i):
+        started = monotonic()
+        _, role = roles[i]
+        ev, prompt = contexts[i]
+        part = generate(store, role, ev, pack["name"] + "：" + prompt + ("。关注点：" + focus if focus else ""))
+        return part, round(monotonic() - started, 3)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = {}
+        for i, (key, label) in enumerate(roles):
+            futures[pool.submit(analyze, i)] = i
+            yield {"node": dict(id=key, label=label, status="running", elapsed_seconds=None, evidence_count=None)}
+        for future in as_completed(futures):
+            i = futures[future]
+            parts[i], elapsed = future.result()
+            section = parts[i] or fallback[i]
+            key, label = roles[i]
+            nodes[key] = dict(id=key, label=label, status="completed", elapsed_seconds=elapsed,
+                              evidence_count=len(set(section["refs"])), mode="model" if parts[i] else "facts")
+            yield {"node": nodes[key]}
+    mode = "model" if all(parts) else "partial" if any(parts) else "facts"
+    yield {"report": dict(
+        mode=mode,
+        sections=[part or default for part, default in zip(parts, fallback)] + [
+            dict(role="风控与空头证伪官", text="规则核对：历史相似样本仅供参考；证伪位需结合账户风险预算。",
+                 refs=["F5"] if "F5" in facts else [])],
+        redlines=limits, breakouts=breakouts, notice="" if all(parts) else TIP,
+        pipeline={"nodes": nodes, "mode": mode},
+    )}
+
+
+def report(store, pack, focus=""):
+    """Preserve the legacy three-commentator report; the DAG uses proposal_events directly."""
+    for event in proposal_events(store, pack, focus):
+        if "report" not in event:
+            continue
+        result = event["report"]
+        facts = evidence(pack)
+        risk = generate(
+            store, "风控与空头证伪官",
+            {"F2": {"失效条件": result["redlines"]}, "F5": facts["F5"], "F6": facts["F6"]},
+            pack["name"] + "：只给出最可能造成亏损的三个风险、对应证伪条件和仓位纪律。禁止复述看多理由。"
+            + ("。关注点：" + focus if focus else ""),
+        )
+        generated = [node["mode"] == "model" for node in result["pipeline"]["nodes"].values()] + [bool(risk)]
+        result["mode"] = "model" if all(generated) else "partial" if any(generated) else "facts"
+        result["notice"] = "" if all(generated) else TIP
+        result["pipeline"]["mode"] = result["mode"]
+        if risk:
+            result["sections"][2] = risk
+        return result
 
 
 class Sizing(BaseModel):

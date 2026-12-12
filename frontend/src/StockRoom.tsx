@@ -3,6 +3,7 @@ import { lazy, Suspense } from "react";
 const StockChart = lazy(() => import("./StockChart"));
 import { useEffect, useRef, useState } from "react";
 import { api, type Item } from "./api";
+import { AgentPipelineTrace } from "./AgentPipelineTrace";
 const labels: Record<string, string> = {
   macro_chain_score: "上游与宏观",
   fundamental_pit_score: "财报与估值",
@@ -19,6 +20,8 @@ export function StockRoom({ symbol }: { symbol: string }) {
     [p, P] = useState<Item>(),
     [revision, V] = useState(0),
     [report, R] = useState<Item>(),
+    [pipeline, SetPipeline] = useState<Item>({}),
+    [pipelineInterrupted, SetPipelineInterrupted] = useState(false),
     [matrix, Matrix] = useState<Item>(),
     [phase, Phase] = useState(""),
     [input, I] = useState(""),
@@ -38,6 +41,9 @@ export function StockRoom({ symbol }: { symbol: string }) {
     let ok = true;
     P(undefined);
     R(undefined);
+    SetPipeline({});
+    SetPipelineInterrupted(false);
+    Phase("");
     M("");
 
     api(base + "/fact-pack?refresh=" + !!revision)
@@ -250,6 +256,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
           </section>
           <section className="panel">
             <h2>多智能体研判</h2>
+            <AgentPipelineTrace nodes={pipeline} mode={report?.mode} interrupted={pipelineInterrupted} />
             <div className="eventbar">
               <input
                 aria-label="补充突发事件或关注点"
@@ -262,6 +269,12 @@ export function StockRoom({ symbol }: { symbol: string }) {
                 disabled={busy}
                 onClick={() =>
                   act(async () => {
+                    R(undefined);
+                    SetPipeline({});
+                    SetPipelineInterrupted(false);
+                    Phase("正在准备证据…");
+                    let completed = false;
+                    try {
                     const response = await fetch(
                       "/api/v1/stock/" + symbol + "/decision",
                       {
@@ -285,9 +298,20 @@ export function StockRoom({ symbol }: { symbol: string }) {
                         const ev = JSON.parse(buf.slice(6, i));
                         buf = buf.slice(i + 2);
                         if (ev.phase) Phase(ev.phase);
-                        if (ev.report) R(ev.report);
+                        if (ev.node) SetPipeline((previous) => ({ ...previous, [ev.node.id]: { ...previous[ev.node.id], ...ev.node } }));
+                        if (ev.report) {
+                          R(ev.report);
+                          SetPipeline(ev.report.pipeline?.nodes || {});
+                          completed = true;
+                        }
                         if (ev.error) throw Error(ev.error);
                       }
+                    }
+                    if (!completed) throw Error("研判流已中断，请重新运行");
+                    } catch (error) {
+                      SetPipelineInterrupted(true);
+                      Phase("研判中断，未生成最终裁决");
+                      throw error;
                     }
                   })
                 }

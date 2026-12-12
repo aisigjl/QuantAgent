@@ -322,6 +322,8 @@ def create_app(db_path=None, classic=False):
 
     from .workspace import router as workspace_router
     app.include_router(workspace_router(store))
+    from .finance.alerts import router as alerts_router
+    app.include_router(alerts_router(store))
     frontend = Path(__file__).resolve().parents[1] / "frontend/dist"
     from fastapi.staticfiles import StaticFiles
     app.mount("/assets", StaticFiles(directory=frontend/"assets",check_dir=False),name="assets")

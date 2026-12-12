@@ -168,16 +168,48 @@ def router(store):
         def run():
             def emit(**fields):return "data: "+json.dumps(fields,ensure_ascii=False)+"\n\n"
             try:
-                yield emit(phase="情报分析师 · 核对报价、公告与关联事实")
+                from time import monotonic
+                yield emit(phase="准备可追溯的行情与证据")
                 pack=fact_pack.get_pack(store,symbol)
-                yield emit(phase="技术与因子分析师 · 分析量价和证伪条件")
-                report=stock_room.report(store,pack,str(body.get("focus",""))[:1000])
-                yield emit(phase="确定性策略引擎 · 计算分批和止损")
-                acct=research_accounts.describe(store,"real_synced")
-                sizing=stock_room.size(pack,acct,stock_room.Sizing(mode="343")) if pack["quote"].get("price") else None
-                yield emit(phase="风控总监 · 校验仓位与风险预算")
-                verdict={"APPROVED":"通过","CLAMPED":"裁剪","REJECTED":"拒绝"}[(sizing or {}).get("status","REJECTED")]
-                report["sections"].append(dict(role="风控总监",text=f"{verdict} · 当前允许上限 {(sizing or {}).get('shares',0)} 股",refs=["F1","F2"]))
+                report=None
+                for event in stock_room.proposal_events(store,pack,str(body.get("focus",""))[:1000]):
+                    if "report" in event:
+                        report=event["report"]
+                    else:
+                        yield emit(phase="情报与技术分析师 · 并行独立提议",**event)
+                nodes=report["pipeline"]["nodes"]
+                started=monotonic()
+                yield emit(phase="确定性策略引擎 · 汇聚可核验评分",node=dict(id="strategy",status="running"))
+                # The score is the existing reproducible evidence formula, never an LLM probability.
+                summary=dict(score=pack.get("confidence"), confidence=pack.get("confidence"),
+                             formula=pack.get("formula"), breakdown=pack.get("breakdown",[]),
+                             sample_count=pack.get("analogues",{}).get("sample_count"))
+                nodes["strategy"]=dict(id="strategy",label="确定性策略引擎",status="completed",
+                                       elapsed_seconds=round(monotonic()-started,3),evidence_count=len([r for r in pack["facts"] if r["id"] in ("F4","F5","F6")]),**summary)
+                yield emit(node=nodes["strategy"])
+                started=monotonic()
+                yield emit(phase="风控总监 · 代码级硬否决",node=dict(id="risk",status="running"))
+                reasons=[]
+                try:
+                    acct=research_accounts.describe(store,"real_synced")
+                    sizing=stock_room.size(pack,acct,stock_room.Sizing(mode="343")) if pack["quote"].get("price") else None
+                    if not sizing:
+                        reasons.append("缺少可核验现价，拒绝新增仓位")
+                    elif sizing["status"]=="REJECTED":
+                        reasons.append("现金、仓位上限或止损风险预算不足以支持最小交易单位")
+                    elif sizing["status"]=="CLAMPED":
+                        reasons.append("按现金、仓位上限与止损风险预算裁剪")
+                    else:
+                        reasons.append("通过当前现金、仓位与止损风险预算检查")
+                except ValueError as error:
+                    sizing=None
+                    reasons.append(str(error))
+                verdict={"APPROVED":"PASSED","CLAMPED":"CLAMPED","REJECTED":"REJECTED"}[(sizing or {}).get("status","REJECTED")]
+                nodes["risk"]=dict(id="risk",label="风控总监 · 代码级硬否决",status="completed",
+                                   elapsed_seconds=round(monotonic()-started,3),evidence_count=len([r for r in pack["facts"] if r["id"] in ("F1","F2")]),
+                                   verdict=verdict,reasons=reasons,redlines=report["redlines"],sizing=sizing)
+                yield emit(node=nodes["risk"])
+                report["sections"].append(dict(role="风控总监",text=f"{verdict} · 当前允许上限 {(sizing or {}).get('shares',0)} 股 · {'；'.join(reasons)}",refs=["F1","F2"]))
                 yield emit(phase="研判完成",report=report)
             except Exception:
                 yield emit(error="研判未完成，请检查数据或模型连接")
