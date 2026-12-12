@@ -1,4 +1,4 @@
-import { Activity, ChartCandlestick, MessagesSquare, PanelsTopLeft, Search, Settings2, SlidersHorizontal, Wallet } from "lucide-react";
+import { Activity, ChartCandlestick, Command, MessagesSquare, PanelsTopLeft, Search, Settings2, SlidersHorizontal, Wallet } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   BrowserRouter,
@@ -170,6 +170,7 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
         <input
           type="text"
           aria-label={guide ? "选股搜索" : "全局搜股"}
+          aria-keyshortcuts={guide ? undefined : "Control+K Meta+K"}
           ref={input}
           value={query}
           placeholder={guide ? "输入股票名称或代码" : "股票名称/代码"}
@@ -183,7 +184,9 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
           }}
         />
         {!guide && !query && (
-          <kbd aria-hidden="true">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}</kbd>
+          <kbd aria-hidden="true" title={/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}>
+            <Command size={12} strokeWidth={2.5} />K
+          </kbd>
         )}
       </label>
       {query.trim() && (

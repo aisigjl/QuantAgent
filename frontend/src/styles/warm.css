@@ -85,7 +85,7 @@ nav .lucide, button .lucide, .search-icon { width: 16px; height: 16px; flex: non
 .mast .search-global { flex: 0 0 clamp(204px, 17vw, 240px); }
 .mast .search-field { color: #fff; background: #233e33; border-color: #51675a; }
 .mast .search-icon, .mast .search kbd { color: #cfdbcf; }
-.mast .search kbd { font: 12px/1.5 system-ui; white-space: nowrap; }
+.mast .search kbd { display: inline-flex; align-items: center; gap: 1px; font: 600 12px/1.5 system-ui; }
 .mast .search input::placeholder { color: #cfdbcf; }
 .results { position: absolute; right: 0; top: calc(100% + 6px); z-index: 12; display: grid; gap: 3px; width: 240px; max-height: 350px; overflow: auto; background: var(--bg-card); border: 1px solid var(--border); padding: 5px; border-radius: 10px; box-shadow: 0 8px 26px #152b2428; }
 .results button { justify-content: flex-start; }
