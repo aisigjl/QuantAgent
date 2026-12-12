@@ -1,3 +1,4 @@
+import {IndustryUniverse} from "./IndustryUniverse";
 import { ListPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type Item } from "./api";
@@ -11,8 +12,6 @@ export function TargetUniversePicker({
   const [mode, M] = useState("透明代表池"),
     [query, Q] = useState(""),
     [assetMarket, Market] = useState("ALL"),
-    [industry, I] = useState(""),
-    [industries, Is] = useState<string[]>([]),
     [pool, P] = useState("hs300_core_sample"),
     [pools, Ps] = useState<Item[]>([]),
     [holdings, H] = useState<Item[]>([]),
@@ -22,13 +21,11 @@ export function TargetUniversePicker({
   useEffect(() => {
     Promise.all([
       api("/finance/watchlist"),
-      api("/finance/industries"),
       api("/finance/pools"),
     ])
-      .then(([w, i, p]) => {
+      .then(([w, p]) => {
         const unique = (rows:Item[]) => Array.from(new Map(rows.map(r=>[r.symbol,r])).values());
         H(unique(w.positions)); W(unique(w.items));
-        Is(i);
         Ps(
           p.filter(
             (r: Item) =>
@@ -46,22 +43,16 @@ export function TargetUniversePicker({
         ? Promise.resolve(mode === "我的持仓池" ? holdings : watchlist)
         : mode === "透明代表池"
           ? Promise.resolve(pools.find((p) => p.id === pool)?.members || [])
-          : (mode === "按行业板块" && !industry) ||
-              (mode.startsWith("指定") && !query)
+          : mode === "按行业板块" || !query.trim()
             ? Promise.resolve([])
-            : api(
-                "/finance/securities/search?limit="+(mode==="按行业板块"?"10000":"100")+"&asset_market="+assetMarket+"&" +
-                  (mode === "按行业板块"
-                    ? "industry=" + encodeURIComponent(industry)
-                    : "q=" + encodeURIComponent(query)),
-              );
+            : api("/finance/securities/search?limit=100&asset_market="+assetMarket+"&q="+encodeURIComponent(query.trim()));
     pending
       .then((r: Item[]) => live && R(r))
       .catch((e) => live && E(e.message));
     return () => {
       live = false;
     };
-  }, [mode, query, industry, pool, pools, holdings, watchlist, assetMarket]);
+  }, [mode, query, pool, pools, holdings, watchlist, assetMarket]);
   const has = (s: string) => value.some((v) => v.symbol === s);
   return (
     <section className="panel universe-picker">
@@ -90,15 +81,7 @@ export function TargetUniversePicker({
           />
         </label>
       ) : mode === "按行业板块" ? (
-        <label>
-          行业
-          <select value={industry} onChange={(e) => {I(e.target.value);onChange([])}}>
-            <option value="">请选择</option>
-            {industries.map((i) => (
-              <option key={i}>{i}</option>
-            ))}
-          </select>
-        </label>
+        <IndustryUniverse value={value} onChange={onChange}/>
       ) : mode === "透明代表池" ? (
         <label>
           代表池
@@ -112,9 +95,8 @@ export function TargetUniversePicker({
           </select>
         </label>
       ) : null}
-      {mode==="按行业板块"&&<label>筛选行业成分<input value={query} onChange={e=>Q(e.target.value)}/></label>}
       <div className="toolbar">
-        {rows.filter(r=>mode!=="按行业板块"||!query||(r.name+r.symbol).includes(query)).map((r) => (
+        {rows.map((r) => (
           <button
             key={r.symbol}
             aria-pressed={has(r.symbol)}
@@ -135,7 +117,7 @@ export function TargetUniversePicker({
             <ListPlus aria-hidden="true" />全选当前池</button>
         )}
       </div>
-      <div className="toolbar"><button onClick={()=>onChange([])}>清空已选</button><button onClick={()=>onChange(rows.slice(0,20))}>Top 20 快选</button></div>
+      {mode!=="按行业板块"&&<div className="toolbar"><button onClick={()=>onChange([])}>清空已选</button><button onClick={()=>onChange(rows.slice(0,20))}>Top 20 快选</button></div>}
       {value.some(r=>r.execution_supported===false || (r.currency && r.currency!=="CNY")) && <p role="status">所选标的的交易撮合暂不支持，仍可查看个股分析并记录持仓。<a href={"/stock/"+value.find(r=>r.execution_supported===false || (r.currency && r.currency!=="CNY"))?.symbol}>打开个股分析 →</a></p>}
       <p>已选 {value.length} 只</p>
       <div className="toolbar">

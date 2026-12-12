@@ -617,6 +617,12 @@ def router(store):
             db.execute("BEGIN IMMEDIATE")
             event=db.execute("SELECT journal_id FROM ledger_events WHERE ledger_id=? AND id=?",(ident,tid)).fetchone()
             if not event:raise KeyError("成交不存在")
+            review=db.execute("SELECT id FROM trade_journal WHERE event_id=?",(tid,)).fetchone()
+            if review:
+                from .review_rag import unindex
+                unindex(db,"T",review[0])
+                db.execute("DELETE FROM trade_journal WHERE id=?",(review[0],))
+            db.execute("DELETE FROM ledger_event_clock WHERE event_id=?",(tid,))
             db.execute("DELETE FROM ledger_events WHERE id=?",(tid,))
             db.execute("DELETE FROM trade_journals WHERE id=?",tuple(event))
             db.execute("UPDATE rebalance_items SET execution_status='pending',trade_id=NULL,journal_id=NULL WHERE trade_id=?",(tid,))

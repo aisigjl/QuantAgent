@@ -1,6 +1,6 @@
 """Shared, evidence-labelled inputs to event, chat and stock research."""
 from time import perf_counter
-from ..finance import frameworks, user_rag
+from ..finance import frameworks, user_rag, review_rag
 
 
 class AgentContextAssembler:
@@ -15,7 +15,7 @@ class AgentContextAssembler:
         finally:
             self.tools.append({"name": fn.__name__, "seconds": round(perf_counter()-start, 3)})
 
-    def assemble(self, query, skills=(), symbol="", books=True, documents=(), evidence=None):
+    def assemble(self, query, skills=(), symbol="", books=True, documents=(), evidence=None, related_symbols=()):
         frames = frameworks.selected(skills)
         sources = self.run(user_rag.retrieve_knowledge, self.store, query, symbol, books=books)
         with self.store.db() as db:
@@ -32,6 +32,7 @@ class AgentContextAssembler:
             if source["ref"].startswith("K"):
                 i+=1
                 source["ref"]=f"K{i}"
+        sources.extend(self.run(review_rag.recall,self.store,query,[s for s in [symbol,*related_symbols] if s]))
         facts={**(evidence or {}), **{s["ref"]:s for s in sources}}
         checks=self.run(frameworks.checks,frames,facts)
         return dict(sources=sources,checks=checks,protocols=[f["protocol"] for f in frames],tools=self.tools)

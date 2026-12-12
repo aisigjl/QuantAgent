@@ -1,0 +1,83 @@
+.review-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.review-columns > div {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+.smart-review > details {
+  margin-top: 16px;
+}
+.review-fields {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.smart-review label:not(.review-check) {
+  display: grid;
+  gap: 4px;
+}
+.smart-review :is(input:not([type="checkbox"]), textarea, select) {
+  width: 100%;
+  min-width: 0;
+}
+.review-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.review-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.review-results {
+  display: grid;
+  max-height: 190px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--bg-card);
+  border: 1px solid #e5dfd3;
+  border-radius: 8px;
+}
+.review-results button {
+  justify-content: flex-start;
+}
+.review-scroll {
+  overflow-x: auto;
+}
+.review-trades {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.review-trades small {
+  display: block;
+}
+.review-note {
+  border-top: 1px solid #e5dfd3;
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+.smart-review :is(pre, table) {
+  max-width: 100%;
+}
+.smart-review pre {
+  overflow-x: auto;
+}
+@media (max-width: 900px) {
+  .review-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 520px) {
+  .review-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

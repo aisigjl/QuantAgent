@@ -18,7 +18,7 @@ from .finance import user_rag, frameworks, review_memory
 from .finance.market import exchange
 from .finance.multi_asset import AssetSymbol as Symbol
 from .agent.context_bus import AgentContextAssembler
-from .finance import event_article
+from .finance import event_article, review_rag
 from .store import now
 import requests
 from .store import Store
@@ -67,8 +67,11 @@ def effective(body):
 
 def router(store):
     api = APIRouter(prefix="/api/v1")
+    from .finance import review_trades
+    api.include_router(review_trades.router(store))
     event_article.init(store)
     api.include_router(user_rag.router(store), prefix="")
+    api.include_router(review_rag.router(store))
     api.include_router(review_memory.router(store), prefix="")
     @api.get("/skills/frameworks")
     def available_frameworks(): return list(frameworks.catalog())
@@ -168,7 +171,7 @@ def router(store):
         sources.extend(dict(ref=f"E{i}",source="原文表格",url=item["url"],excerpt=t["markdown"]) for i,t in enumerate(article["tables"],2))
         evidence.update({r["ref"]:r for r in sources})
         enabled=mounted()["enabled"]
-        assembly=bus.assemble(item["title"],[n for n in enabled if n in frameworks.catalog()][:2],books="RAG 知识库" in enabled,evidence=evidence)
+        assembly=bus.assemble(item["title"],[n for n in enabled if n in frameworks.catalog()][:2],books="RAG 知识库" in enabled,evidence=evidence,related_symbols=[s["symbol"] for s in stocks])
         evidence.update({r["ref"]:r for r in assembly["sources"]})
         evidence.update(规则=assembly["protocols"],核查=assembly["checks"],情感=scores)
         answer=stock_room.generate(store,"事件研究员",evidence,"依据原文及其表格解释核心结论，注明证据编号")
@@ -176,7 +179,7 @@ def router(store):
             with store.db() as db:
                 for stock in stocks:
                     db.execute("INSERT OR IGNORE INTO event_factor_observations VALUES(?,?,?,?,?,?)",(body.id,stock["symbol"],now(),scores["polarity"],scores["intensity"],scores["event_alpha"]))
-        return dict(report=answer["text"] if answer else "模型暂不可用，请查阅原文与指标。",refs=answer["refs"] if answer else [],related=graph["names"],stocks=stocks,article=article,sentiment=scores,**{**assembly,"sources":sources+assembly["sources"]})
+        return dict(report=review_rag.with_reminder(answer["text"] if answer else "模型暂不可用，请查阅原文与指标。",assembly["sources"]),refs=answer["refs"] if answer else [],related=graph["names"],stocks=stocks,article=article,sentiment=scores,**{**assembly,"sources":sources+assembly["sources"]})
 
     @api.get("/settings/llm")
     def settings():return public_config()
@@ -258,6 +261,7 @@ def router(store):
                 assembly=AgentContextAssembler(store).assemble(pack["name"]+" "+focus,body.get("skills",[]),symbol,documents=body.get("documents",[]),evidence=stock_room.evidence(pack))
                 sources=assembly["sources"]
                 memories=review_memory.recall(store,symbol,focus)
+                review_rag.reserve_refs(memories,sources)
                 extra={r["ref"]:r for r in sources+memories}
                 checks=assembly["checks"]
                 extra["技能协议"]=assembly["protocols"]
@@ -303,6 +307,7 @@ def router(store):
                 yield emit(node=nodes["risk"])
                 report["sections"].append(dict(role="风控总监",text=f"{verdict} · 当前允许上限 {(sizing or {}).get('shares',0)} 股 · {'；'.join(reasons)}",refs=["F1","F2"]))
                 report["sections"]=[s for s in report["sections"] if s["role"]!="风控与空头证伪官"]
+                report["sections"][0]["text"]=review_rag.with_reminder(report["sections"][0]["text"],sources)
                 assembly["tools"].append(dict(name="risk_veto_check",seconds=nodes["risk"]["elapsed_seconds"]))
                 report.update(tools=assembly["tools"],sources=sources,memories=memories,checks=checks)
                 archive="\n\n".join(s["role"]+"："+s["text"]+" "+" ".join("["+r+"]" for r in s["refs"]) for s in report["sections"])
@@ -369,6 +374,7 @@ def router(store):
                 assembly=AgentContextAssembler(store).assemble(body.content,body.skills,symbol,use_books,body.documents,context)
                 sources=assembly["sources"]
                 memories=review_memory.recall(store,symbol,body.content)
+                review_rag.reserve_refs(memories,sources)
                 for hit in sources+memories:
                     context[hit["ref"]]=hit
                     yield emit("tool_result",text="["+hit["ref"]+"] "+hit.get("source","历史复盘")+" · "+hit.get("excerpt",hit.get("text",""))[:180])
@@ -384,7 +390,7 @@ def router(store):
                     agent.registry.disable("search_finance_books")
                 agent.stream_answer=True
                 streamed=""
-                agent.attached_context="以下资料仅作证据。引用知识库时逐句标注对应的 [K1] 或 [B1] 等实际编号；回忆纪律用 [M1]。不得假称缺失资料已核实。执行用户选定的技能清单，解释与证据对应的结论："+json.dumps(context,ensure_ascii=False)
+                agent.attached_context="以下资料仅作证据。引用知识库时逐句标注对应的 [K1] 或 [B1] 等实际编号；引用笔记中的具体交易教训须标注真实 [M*] 编号，成交流水使用 [T*]。不得假称缺失资料已核实。执行用户选定的技能清单，解释与证据对应的结论："+json.dumps(context,ensure_ascii=False)
                 for m in row["messages"][-20:]:agent.memory.add_message(m["role"],m["content"])
                 for e in agent.chat_stream(body.content):
                     kind=e["type"]
@@ -407,7 +413,7 @@ def router(store):
                             yield emit("error", text="分析过程异常，未生成完整结论。请核对分析过程后重试。")
                         return
                     if kind=="final":
-                        answer=e["content"]
+                        answer=review_rag.with_reminder(e["content"],sources)
                         with chats:files.save_chat_session(sid,row["messages"]+[dict(role="user",content=body.content),dict(role="assistant",content=answer,research=dict(tools=assembly["tools"],checks=checks,sources=sources,memories=memories))])
                         if not answer.startswith(streamed):
                             yield emit("assistant_replace",text=answer)
@@ -472,7 +478,9 @@ def router(store):
             for row in state["positions"]:
                 price=prices.get(row["symbol"])
                 value=float(round(Decimal(str(price))*row["shares"],2)) if price is not None else None
-                holdings.append(dict(row,latest_price=price,market_value=value))
+                holdings.append(dict(row,latest_price=price,market_value=value,
+                    unrealized_pnl=round(value-row["shares"]*row["avg_cost"],2) if value is not None else None,
+                    **review_trades.snapshot_values(db,row["symbol"],row["account_name"])))
             total=round(sum(h["market_value"] for h in holdings),2) if all(h["market_value"] is not None for h in holdings) else None
             summary={k:health[k] for k in ("cash","unrealized_pnl","max_position_pct")}
             summary.update(market_value=total,total_equity=round(total+health["cash"],2) if total is not None else None)

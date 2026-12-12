@@ -47,7 +47,7 @@ class Adjustment(BaseModel):
 
 def append_note(db,symbol,text):
     day=datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
-    db.execute("INSERT INTO review_notes VALUES(?,?,?,?,?)",(uid(),day,symbol,text,now()))
+    db.execute("INSERT INTO review_notes(id,day,symbol,text,created_at) VALUES(?,?,?,?,?)",(uid(),day,symbol,text,now()))
 
 
 def router(store):

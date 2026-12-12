@@ -35,13 +35,15 @@ def init(store):
         CREATE INDEX IF NOT EXISTS ledger_chronology ON ledger_events(ledger_id,day);
         CREATE TABLE IF NOT EXISTS ledger_marks(ledger_id TEXT,day TEXT,PRIMARY KEY(ledger_id,day));
         """)
+        from . import review_trades
+        review_trades.init(db)
 
 
 def details(db,ident,as_of=None):
     header=db.execute("SELECT * FROM manual_ledgers WHERE id=?",(ident,)).fetchone()
     if not header:raise ValueError("请选择实盘账本")
     cutoff=as_of or "9999-12-31"
-    records=[dict(r) for r in db.execute("SELECT * FROM ledger_events WHERE ledger_id=? AND day<=? ORDER BY day,rowid",(ident,cutoff))]
+    records=[dict(r) for r in db.execute("SELECT e.*,j.account_name FROM ledger_events e LEFT JOIN trade_journal j ON j.event_id=e.id LEFT JOIN ledger_event_clock c ON c.event_id=e.id WHERE e.ledger_id=? AND e.day<=? ORDER BY e.day,coalesce(c.stamp,e.day || ' 00:00'),e.rowid",(ident,cutoff))]
     by_day=defaultdict(list)
     for event in records:by_day[event["day"]].append(event)
     marks={r[0] for r in db.execute("SELECT day FROM ledger_marks WHERE ledger_id=? AND day<=?",(ident,cutoff))}
@@ -58,6 +60,11 @@ def details(db,ident,as_of=None):
     realized=Decimal(0)
     holdings=defaultdict(int)
     cost=defaultdict(Decimal)
+    lots=defaultdict(dict)
+    allocations=defaultdict(dict)
+    for r in db.execute("""SELECT a.* FROM ledger_allocations a JOIN ledger_events e
+                           ON e.id=a.event_id WHERE e.ledger_id=? AND e.day<=?""",(ident,cutoff)):
+        allocations[r["event_id"]][r["account_name"]]=(r["shares"],D(r["avg_cost"])*r["shares"])
     prices={}
     history=[]
     equity=cash
@@ -75,7 +82,8 @@ def details(db,ident,as_of=None):
                 prices[s]=D(e["price"])
                 flow+=D(e["shares"]-holdings[s])*prices[s]
                 holdings[s]=e["shares"]
-                cost[s]=prices[s]*holdings[s]
+                lots[s]=allocations.get(e["id"],{"个人账户":(holdings[s],prices[s]*holdings[s])} if holdings[s] else {})
+                cost[s]=sum((basis for _,basis in lots[s].values()),D(0))
             elif e["kind"]=="TRANSFER":
                 flow+=D(e["amount"])
                 cash+=D(e["amount"])
@@ -84,17 +92,31 @@ def details(db,ident,as_of=None):
                 price=D(e["price"])
                 fee=D(e["fee"])
                 prices[s]=price
+                gross=(price*q).quantize(Decimal(".01"),rounding="ROUND_HALF_UP")
+                e["realized_pnl"]=None
+                account=e["account_name"]
+                if not account:
+                    if len(lots[s])>1:raise ValueError("此股分属多个账户，请选择成交账户")
+                    account=next(iter(lots[s]),"个人账户")
+                qty_before,basis_before=lots[s].get(account,(0,D(0)))
                 if e["kind"]=="BUY":
-                    cost[s]+=price*q+fee
+                    lots[s][account]=(qty_before+q,basis_before+gross+fee)
+                    cost[s]+=gross+fee
                     holdings[s]+=q
-                    cash-=price*q+fee
+                    cash-=gross+fee
                 else:
-                    if q>holdings[s]:raise ValueError("可卖持仓不足")
-                    basis=cost[s]*q/holdings[s]
+                    if q>qty_before:raise ValueError(f"{account}可卖持仓不足")
+                    basis=basis_before*q/qty_before
+                    if qty_before==q:del lots[s][account]
+                    else:lots[s][account]=(qty_before-q,basis_before-basis)
                     cost[s]-=basis
                     holdings[s]-=q
-                    cash+=price*q-fee
-                    realized+=price*q-fee-basis
+                    cash+=gross-fee
+                    net=gross-fee-basis
+                    realized+=net
+                    e["realized_pnl"]=float(net.quantize(Decimal(".01"),rounding="ROUND_HALF_UP"))
+                qty_after,basis_after=lots[s].get(account,(0,D(0)))
+                e["basis_after"]=float(basis_after/qty_after) if qty_after else 0
             if cash<0:raise ValueError("可用现金不足")
         prices.update(quotes[day])
         equity=cash+sum(q*prices[s] for s,q in holdings.items())
@@ -107,11 +129,13 @@ def details(db,ident,as_of=None):
     positions=[dict(symbol=s,name=names[s][0] if names[s] else s,shares=q,avg_cost=float(cost[s]/q),latest_price=float(prices[s]),
                     available_to_sell_shares=q,unrealized_pnl=float(q*prices[s]-cost[s]),unrealized_pct=float(q*prices[s]/cost[s]-1))
                for s,q in holdings.items() if q]
+    account_positions=[dict(symbol=s,account_name=account,name=names[s][0] if names[s] else s,shares=q,avg_cost=float(basis/q))
+                       for s,accounts in lots.items() for account,(q,basis) in accounts.items() if q]
     benchmark=None
     if header["benchmark_portfolio_id"]:
         b=db.execute("SELECT nav FROM paper_nav_history WHERE portfolio_id=? AND date<=? ORDER BY date DESC LIMIT 1",(header["benchmark_portfolio_id"],cutoff)).fetchone()
         benchmark=b[0]-1 if b else None
-    return dict(**dict(header),portfolio_mode="manual_ledger",positions=positions,history=history,orders=[],trades=records,current_cash=float(cash),
+    return dict(**dict(header),portfolio_mode="manual_ledger",positions=positions,account_positions=account_positions,history=history,orders=[],trades=records,current_cash=float(cash),
                 total_assets=float(equity),realized_pnl=float(realized),total_pnl=float(equity-contributed),total_return=float(nav-1),
                 daily_pnl=float(day_pnl),daily_return=float(day_return),exposure=float((equity-cash)/equity) if equity else 0,
                 benchmark_return=benchmark,last_run_date=history[-1]["date"] if history else None,next_date=None)
@@ -124,15 +148,23 @@ def record(db,ident,trade,journal_id=None):
         journal_id=journal(db,trade)
     db.execute("INSERT INTO ledger_events VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                (tid,ident,str(trade.trade_date),trade.side,trade.symbol,trade.shares,trade.price,trade.fee,0,trade.reason_tag,trade.note,journal_id))
+    from .review_trades import capture
+    capture(db,tid)
     return tid,project(db,ident)
 
 
 REAL="real_synced"
 
 
-def checkpoint(db,symbol):
+def checkpoint(db,symbol,*,trade_time=None,commission_rate=None,stamp_duty_rate=None):
+    from .review_trades import capture,local_minute
+    stamp=local_minute(trade_time)
+    event_id=uid()
     row=db.execute("SELECT sum(shares),sum(shares*avg_cost)/sum(shares) FROM user_positions WHERE symbol=?",(symbol,)).fetchone()
-    db.execute("INSERT INTO ledger_events(id,ledger_id,day,kind,symbol,shares,price) VALUES(?,?,?,'HOLDING',?,?,?)",(uid(),REAL,str(date.today()),symbol,row[0] or 0,row[1] or 0))
+    db.execute("INSERT INTO ledger_events(id,ledger_id,day,kind,symbol,shares,price) VALUES(?,?,?,'HOLDING',?,?,?)",(event_id,REAL,stamp[:10],symbol,row[0] or 0,row[1] or 0))
+    db.execute("""INSERT INTO ledger_allocations SELECT ?,account_name,shares,avg_cost
+                  FROM user_positions WHERE symbol=?""",(event_id,symbol))
+    capture(db,event_id,stamp,commission_rate,stamp_duty_rate)
 
 
 def initialize_real(store):
@@ -154,18 +186,19 @@ def initialize_real(store):
 def project(db,ident):
     if ident!=REAL:raise ValueError("历史账本已归档，请使用我的真实持仓")
     view=details(db,ident)
+    from .review_trades import sync_basis
+    sync_basis(db,view)
     db.execute("UPDATE user_risk_profile SET total_cash=?,updated_at=? WHERE id=1",(view["current_cash"],now()))
-    positions={p["symbol"]:p for p in view["positions"]}
-    for symbol in {r[0] for r in db.execute("SELECT DISTINCT symbol FROM user_positions")}|positions.keys():
-        rows=db.execute("SELECT * FROM user_positions WHERE symbol=? ORDER BY rowid",(symbol,)).fetchall()
-        p=positions.get(symbol)
-        if not p:
-            db.execute("DELETE FROM user_positions WHERE symbol=?",(symbol,))
-        elif not rows:
-            db.execute("INSERT INTO user_positions VALUES(?,?,?,?,?,?,?)",(uid(),"个人账户",symbol,p["name"],p["shares"],p["avg_cost"],now()))
-        elif sum(r["shares"] for r in rows)!=p["shares"] or abs(sum(r["shares"]*r["avg_cost"] for r in rows)-p["shares"]*p["avg_cost"])>0.0001:
-            db.execute("DELETE FROM user_positions WHERE symbol=? AND id!=?",(symbol,rows[0]["id"]))
-            db.execute("UPDATE user_positions SET shares=?,avg_cost=?,updated_at=? WHERE id=?",(p["shares"],p["avg_cost"],now(),rows[0]["id"]))
+    desired={(p["symbol"],p["account_name"]):p for p in view["account_positions"]}
+    existing={(r["symbol"],r["account_name"]):r for r in db.execute("SELECT * FROM user_positions")}
+    for key in existing.keys()-desired.keys():
+        db.execute("DELETE FROM user_positions WHERE id=?",(existing[key]["id"],))
+    for key,p in desired.items():
+        prior=existing.get(key)
+        if not prior:
+            db.execute("INSERT INTO user_positions VALUES(?,?,?,?,?,?,?)",(uid(),p["account_name"],p["symbol"],p["name"],p["shares"],p["avg_cost"],now()))
+        elif prior["shares"]!=p["shares"] or abs(prior["avg_cost"]-p["avg_cost"])>1e-10:
+            db.execute("UPDATE user_positions SET shares=?,avg_cost=?,updated_at=? WHERE id=?",(p["shares"],p["avg_cost"],now(),prior["id"]))
     return view
 
 

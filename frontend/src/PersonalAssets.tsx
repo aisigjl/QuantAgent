@@ -1,5 +1,5 @@
 import {HoldingHealth} from "./HoldingHealth";
-import {DailyReview} from "./ResearchContext";
+import {SmartReview, currentTradeTime} from "./SmartReview";
 import { Activity, FolderInput, ListMinus, Pencil, Save, ShieldCheck, Trash2, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { RebalancePlans } from "./RebalancePlans";
@@ -13,12 +13,13 @@ import type { Item } from "./api";
 const root = "/finance/portfolio",
   watch = "/finance/watchlist",
   fields = ["symbol", "name", "shares", "avg_cost"],
-  labels = ["代码", "名称", "股数", "平均成本"],
+  labels = ["代码", "名称", "股数", "含费成本价（元）"],
   currency = (v: number | null) =>
     v == null
       ? "—"
-      : v.toLocaleString("zh-CN", { maximumFractionDigits: 2 }) + " 元";
+      : v.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " 元";
 const blank = () => ({ symbol: "", name: "", shares: 100, avg_cost: 10 });
+const withDetails = (r:Item) => ({...r, trade_time:currentTradeTime(), commission_rate:r.commission_rate??0.0005, stamp_duty_rate:r.stamp_duty_rate??0});
 function Importer({
   row,
   done,
@@ -30,7 +31,7 @@ function Importer({
 }) {
   const dlg = useRef<HTMLElement>(null),
     [tab, T] = useState("手动录入"),
-    [rows, R] = useState<Item[]>([row || blank()]),
+    [rows, R] = useState<Item[]>([withDetails(row || blank())]),
     [msg, M] = useState(""),
     [busy, B] = useState(false);
   useEffect(() => {
@@ -71,7 +72,7 @@ function Importer({
           return;
         }
       }
-      R(data.rows);
+      R(data.rows.map(withDetails));
       M("请逐行核对后确认导入。");
     });
   }
@@ -90,7 +91,7 @@ function Importer({
               aria-pressed={tab === t}
               onClick={() => {
                 T(t);
-                R(t === "手动录入" ? [blank()] : []);
+                R(t === "手动录入" ? [withDetails(blank())] : []);
                 M("");
               }}
             >
@@ -130,6 +131,11 @@ function Importer({
               />
             </label>
           ))}
+          <details><summary>交易时间与税费</summary>
+            <label>交易时间<input type="datetime-local" value={r.trade_time} onChange={e=>R(rows.map((v,n)=>i===n?{...v,trade_time:e.target.value}:v))}/></label>
+            {(["commission_rate","stamp_duty_rate"] as const).map((k,j)=><label key={k}>{j?"印花税率":"交易佣金率"}<input type="number" min="0" max="1" step=".0001" value={r[k]} onChange={e=>R(rows.map((v,n)=>i===n?{...v,[k]:e.target.value}:v))}/></label>)}
+            <p>按当前股数与价格试算税费 {currency(Number(r.shares)*Number(r.avg_cost)*(Number(r.commission_rate)+Number(r.stamp_duty_rate)))}。持仓校正按已含费成本入账，新增税费 0.00 元。登记实际成交请使用智能复盘。</p>
+          </details>
           {r.confidence != null && <p>识别置信度 {r.confidence}</p>}
         </fieldset>
       ))}
@@ -144,6 +150,7 @@ function Importer({
                 ...Object.fromEntries(fields.map((k) => [k, r[k]])),
                 id: r.id,
                 account_name: r.account_name,
+                trade_time:r.trade_time, commission_rate:Number(r.commission_rate), stamp_duty_rate:Number(r.stamp_duty_rate),
               })),
             );
             await done();
@@ -159,7 +166,7 @@ function Importer({
 }
 export function PersonalAssets() {
   const [tab, T] = useState(
-      new URLSearchParams(location.search).has("plans")
+      new URLSearchParams(location.search).has("review") ? "智能复盘" : new URLSearchParams(location.search).has("plans")
         ? "每日调仓清单"
         : "持仓与自选",
     ),
@@ -221,14 +228,14 @@ export function PersonalAssets() {
     <>
       <h1>资产与复盘</h1>
       <div className="toolbar tab-strip">
-        {["持仓与自选", "每日调仓清单", "持仓体检","每日复盘与记忆"].map((t) => (
+        {["持仓与自选", "每日调仓清单", "持仓体检","智能复盘"].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => T(t)}>
             {t}
           </button>
         ))}
       </div>
       {message && <p role="alert">{message}</p>}
-      {tab === "每日复盘与记忆" ? <DailyReview/> : tab === "每日调仓清单"
+      {tab === "智能复盘" ? <SmartReview refresh={refresh} positions={state?.positions||[]}/> : tab === "每日调仓清单"
         ? state && <RebalancePlans plans={state.plans} refresh={refresh} />
         : state &&
           health && (
@@ -324,10 +331,12 @@ export function PersonalAssets() {
                             {[
                               "标的",
                               "股数",
-                              "平均成本",
+                              "含费成本价",
+                              "累计税费",
+                              "已实现净盈亏",
                               "最新价",
                               "市值",
-                              "浮动盈亏（元 / %）",
+                              "浮动盈亏（扣费后）",
                               "操作",
                             ].map((k) => (
                               <th key={k}>{k}</th>
@@ -343,13 +352,15 @@ export function PersonalAssets() {
                                   {r.name} {r.symbol}
                                 </td>
                                 <td data-label="股数">{r.shares}</td>
-                                <td data-label="平均成本">{currency(r.avg_cost)}</td>
+                                <td data-label="含费成本价">{currency(r.avg_cost)}</td>
+                                <td data-label="累计税费">{currency(r.total_fee)}</td>
+                                <td data-label="已实现净盈亏">{currency(r.realized_pnl)}</td>
                                 <td data-label="最新价">{currency(price)}</td>
                                 <td data-label="市值">
                                   {currency(r.market_value)}
                                 </td>
                                 <td
-                                  data-label="浮动盈亏"
+                                  data-label="浮动盈亏（扣费后）"
                                   className={
                                     price == null
                                       ? ""
@@ -361,7 +372,7 @@ export function PersonalAssets() {
                                   {price == null
                                     ? "—"
                                     : currency(
-                                        (price - r.avg_cost) * r.shares,
+                                        r.unrealized_pnl ?? (price - r.avg_cost) * r.shares,
                                       ) +
                                       " / " +
                                       ((price / r.avg_cost - 1) * 100).toFixed(

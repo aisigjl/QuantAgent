@@ -26,6 +26,9 @@ class Holding(StrictModel):
     name: str = Field(min_length=1, max_length=100)
     shares: int = Field(gt=0, le=1000000000)
     avg_cost: float = Field(gt=0, le=1000000000)
+    trade_time: str | None = None
+    commission_rate: float = Field(default=.0005,ge=0,le=1)
+    stamp_duty_rate: float = Field(default=0,ge=0,le=1)
 
 
 class Profile(StrictModel):
@@ -116,7 +119,9 @@ def save_rows(store, rows):
                 ),
             )
             if old_symbol and old_symbol!=row.symbol:ledger.checkpoint(db,old_symbol)
-            ledger.checkpoint(db,row.symbol)
+            ledger.checkpoint(db,row.symbol,trade_time=row.trade_time,commission_rate=row.commission_rate,stamp_duty_rate=row.stamp_duty_rate)
+            if row.trade_time:
+                ledger.project(db,ledger.REAL)
     return {"saved": len(rows)}
 
 
