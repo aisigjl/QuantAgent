@@ -187,7 +187,7 @@ export default function StrategyLab() {
               </button>
             )}
           </div>
-          <div className="toolbar">
+          <div className="toolbar control-row backtest-fields">
             {tab === "factors" ? (
               <fieldset className="factor-options">
                 <legend>选择因子</legend>
@@ -272,25 +272,28 @@ export default function StrategyLab() {
                 }}
               />
             </label>
-            <div className="toolbar">
-              {[
-                ["近 3 月", 60],
-                ["近 1 年", 250],
-                ["自定义日期", 0],
-              ].map(([name, n]) => (
-                <button
-                  key={name}
-                  aria-pressed={days === n}
-                  onClick={() => {
-                    Y(Number(n));
-                    Start("");
-                    End("");
-                    reset();
-                  }}
-                >
-                  {name}
-                </button>
-              ))}
+            <div className="backtest-period" role="group" aria-label="回测区间">
+              <span>回测区间</span>
+              <div className="toolbar">
+                {[
+                  ["近 3 月", 60],
+                  ["近 1 年", 250],
+                  ["自定义日期", 0],
+                ].map(([name, n]) => (
+                  <button
+                    key={name}
+                    aria-pressed={days === n}
+                    onClick={() => {
+                      Y(Number(n));
+                      Start("");
+                      End("");
+                      reset();
+                    }}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
             </div>
             {!days && (
               <>

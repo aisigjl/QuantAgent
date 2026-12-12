@@ -287,42 +287,44 @@ export function PersonalAssets() {
                     {health.cards.length > 0 && <p>行情截至 {health.date}</p>}
                     <details>
                       <summary>现金与个人风险预算设置</summary>
-                      {[
-                        ["total_cash", "可用现金"],
-                        ["max_single_trade_risk", "单笔风险上限（元）"],
-                        ["max_single_position_pct", "单票仓位上限（0 到 1）"],
-                      ].map(([k, l]) => (
-                        <label key={k}>
-                          {l}
-                          <input
-                            type="number"
-                            value={profile[k]}
-                            onChange={(e) =>
-                              P({ ...profile, [k]: +e.target.value })
-                            }
-                          />
-                        </label>
-                      ))}
-                      <button
-                        onClick={() =>
-                          action(() =>
-                            api(
-                              root + "/risk-profile",
-                              {
-                                total_cash: profile.total_cash,
-                                max_single_trade_risk:
-                                  profile.max_single_trade_risk,
-                                max_single_position_pct:
-                                  profile.max_single_position_pct,
-                              },
-                              "PUT",
-                            ),
-                          )
-                        }
-                      >
-                        <ShieldCheck aria-hidden="true" />
-                        保存风险预算
-                      </button>
+                      <div className="toolbar control-row asset-fields">
+                        {[
+                          ["total_cash", "可用现金"],
+                          ["max_single_trade_risk", "单笔风险上限（元）"],
+                          ["max_single_position_pct", "单票仓位上限（0 到 1）"],
+                        ].map(([k, l]) => (
+                          <label key={k}>
+                            {l}
+                            <input
+                              type="number"
+                              value={profile[k]}
+                              onChange={(e) =>
+                                P({ ...profile, [k]: +e.target.value })
+                              }
+                            />
+                          </label>
+                        ))}
+                        <button
+                          onClick={() =>
+                            action(() =>
+                              api(
+                                root + "/risk-profile",
+                                {
+                                  total_cash: profile.total_cash,
+                                  max_single_trade_risk:
+                                    profile.max_single_trade_risk,
+                                  max_single_position_pct:
+                                    profile.max_single_position_pct,
+                                },
+                                "PUT",
+                              ),
+                            )
+                          }
+                        >
+                          <ShieldCheck aria-hidden="true" />
+                          保存风险预算
+                        </button>
+                      </div>
                     </details>
                   </section>
                   <section className="panel">
@@ -522,34 +524,36 @@ export function PersonalAssets() {
                     </button>
                   ))}
                 </div>
-                <details>
+                <details className="watchlist-management">
                   <summary>管理分组</summary>
-                  <label>
-                    分组名称
-                    <input value={gname} onChange={(e) => N(e.target.value)} />
-                  </label>
-                  <div className="toolbar">
-                    {["新增分组", "重命名分组", "删除分组"].map((l, i) => (
-                      <button
-                        key={l}
-                        className={i === 2 ? "danger" : undefined}
-                        onClick={() =>
-                          action(() =>
-                            i === 2
-                              ? api(watch + "/" + group, undefined, "DELETE")
-                              : api(watch, {
-                                  name: gname,
-                                  id: i === 1 ? group : undefined,
-                                }),
-                          )
-                        }
-                      >
-                        {l}
-                      </button>
-                    ))}
+                  <div className="toolbar control-row group-fields">
+                    <label>
+                      分组名称
+                      <input value={gname} onChange={(e) => N(e.target.value)} />
+                    </label>
+                    <div className="toolbar">
+                      {["新增分组", "重命名分组", "删除分组"].map((l, i) => (
+                        <button
+                          key={l}
+                          className={i === 2 ? "danger" : undefined}
+                          onClick={() =>
+                            action(() =>
+                              i === 2
+                                ? api(watch + "/" + group, undefined, "DELETE")
+                                : api(watch, {
+                                    name: gname,
+                                    id: i === 1 ? group : undefined,
+                                  }),
+                            )
+                          }
+                        >
+                          {l}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </details>
-                <div className="toolbar">
+                <div className="toolbar control-row asset-fields">
                   {[
                     [symbol, Y, "自选代码"],
                     [sname, U, "自选名称"],

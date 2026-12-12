@@ -211,6 +211,7 @@ export function SecurityPicker({
       <input
         className="security-query"
         aria-label="证券搜索"
+        aria-describedby="security-examples"
         role="combobox"
         aria-expanded={!!q && !!rows.length}
         aria-controls="security-results"
@@ -219,8 +220,9 @@ export function SecurityPicker({
         onKeyDown={(e) => {
           if (e.key === "Escape") Q("");
         }}
-        placeholder="输入股票代码、中文名或拼音首字母，如 000001 / 平安 / payh"
+        placeholder="股票名称、代码或拼音首字母"
       />
+      <small id="security-examples">例如 平安银行、000001 或 payh</small>
       <div id="security-results">
         {rows.map((r) => {
           const added = items.some(
