@@ -82,7 +82,7 @@ nav .lucide, button .lucide, .search-icon { width: 16px; height: 16px; flex: non
 }
 .search .search-field:focus-within { outline: 2px solid #bea25b; outline-offset: 2px; }
 .search-icon { color: var(--text-muted); }
-.mast .search-global { flex: 0 0 clamp(180px, 17vw, 240px); }
+.mast .search-global { flex: 0 0 clamp(204px, 17vw, 240px); }
 .mast .search-field { color: #fff; background: #233e33; border-color: #51675a; }
 .mast .search-icon, .mast .search kbd { color: #cfdbcf; }
 .mast .search kbd { font: 12px/1.5 system-ui; white-space: nowrap; }
@@ -325,7 +325,7 @@ button.metric-help {
   .workspace { padding: 12px max(12px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .mast { padding-top: max(8px, env(safe-area-inset-top)); }
   .mast .brand { font-size: 19px; }
-  .mast .search-global { flex: 1 1 150px; min-width: min(150px, 100%); }
+  .mast .search-global { flex: 1 1 158px; min-width: min(158px, 100%); }
   .eventbar { flex-wrap: wrap; }
   .eventbar input { flex: 1 1 180px; min-width: 0; }
   .holdings td:last-child { min-width: 0; white-space: normal; }

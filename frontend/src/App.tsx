@@ -153,7 +153,7 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
           aria-label={guide ? "选股搜索" : "全局搜股"}
           ref={input}
           value={query}
-          placeholder={guide ? "输入股票名称或代码" : "名称 / 代码"}
+          placeholder={guide ? "输入股票名称或代码" : "股票名称/代码"}
           onChange={(e) => Q(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && rows[0]) go("/stock/" + rows[0].symbol);
