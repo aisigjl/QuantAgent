@@ -74,7 +74,7 @@ export function Market() {
   return (
     <>
       <div className="section-title">
-        <h1>市场驾驶舱</h1>
+        <h1>市场总览</h1>
         <div className="toolbar">
           <small>
             {o?.cached_at?.replace("T", " ")}　

@@ -23,7 +23,7 @@ const Assets = lazy(() =>
   import("./PersonalAssets").then((m) => ({ default: m.PersonalAssets })),
 );
 const tabs = [
-  ["/market", "市场与驾驶舱", PanelsTopLeft],
+  ["/market", "市场总览", PanelsTopLeft],
   ["/stock", "个股作战室", ChartCandlestick],
   ["/chat", "研究对话", MessagesSquare],
   ["/lab", "策略与因子", SlidersHorizontal],
