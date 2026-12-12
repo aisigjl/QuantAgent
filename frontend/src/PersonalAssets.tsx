@@ -1,4 +1,3 @@
-import { Activity, FolderInput, ListMinus, Pencil, Save, ShieldCheck, Trash2, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { RebalancePlans } from "./RebalancePlans";
 import { JournalEntry } from "./ReviewJournal";
@@ -77,8 +76,7 @@ function Importer({
     <section ref={dlg} className="audit" role="region" aria-label="持仓录入">
       <div className="section-title">
         <h2>{row?.quick ? "记录持仓" : "持仓导入"}</h2>
-        <button className="quiet" onClick={() => close()}>
-          <X aria-hidden="true" />关闭</button>
+        <button onClick={() => close()}>关闭</button>
       </div>
       <div className="toolbar">
         {!row?.quick &&
@@ -132,7 +130,7 @@ function Importer({
         </fieldset>
       ))}
       {msg && <p role="status">{msg}</p>}
-      <button className="primary"
+      <button
         disabled={!rows.length || busy}
         onClick={() =>
           action(async () => {
@@ -149,7 +147,6 @@ function Importer({
           })
         }
       >
-        <Save aria-hidden="true" />
         {row?.quick ? "保存持仓" : "确认导入"}
       </button>
     </section>
@@ -230,7 +227,6 @@ export function PersonalAssets() {
   }
   return (
     <>
-      <h1>资产与复盘</h1>
       <div className="toolbar tab-strip">
         {["持仓与自选", "每日调仓清单", "一键持仓体检"].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => T(t)}>
@@ -320,7 +316,6 @@ export function PersonalAssets() {
                           )
                         }
                       >
-                        <ShieldCheck aria-hidden="true" />
                         保存风险预算
                       </button>
                     </details>
@@ -328,8 +323,7 @@ export function PersonalAssets() {
                   <section className="panel">
                     <div className="section-title">
                       <h2>持仓明细</h2>
-                      <button onClick={() => I(null)}>
-                        <FolderInput aria-hidden="true" />更多导入方式</button>
+                      <button onClick={() => I(null)}>更多导入方式 ▾</button>
                     </div>
                     <div className="table-scroll">
                       <table className="holdings">
@@ -385,9 +379,8 @@ export function PersonalAssets() {
                                 </td>
                                 <td data-label="操作">
                                   {links(r.symbol)}{" "}
-                                  <button className="quiet" onClick={() => I(r)}>
-                                    <Pencil aria-hidden="true" />编辑</button>{" "}
-                                  <button className="danger"
+                                  <button onClick={() => I(r)}>编辑</button>{" "}
+                                  <button
                                     onClick={() =>
                                       action(() =>
                                         api(
@@ -398,7 +391,6 @@ export function PersonalAssets() {
                                       )
                                     }
                                   >
-                                    <Trash2 aria-hidden="true" />
                                     删除
                                   </button>
                                 </td>
@@ -430,11 +422,10 @@ export function PersonalAssets() {
                 >
                   <div className="section-title">
                     <h2>持仓量化体检</h2>
-                    <button className="primary"
+                    <button
                       disabled={checking || !state.positions.length}
                       onClick={diagnose}
                     >
-                      <Activity aria-hidden="true" />
                       {checking ? "体检中..." : "一键持仓体检"}
                     </button>
                   </div>
@@ -532,7 +523,6 @@ export function PersonalAssets() {
                     {["新增分组", "重命名分组", "删除分组"].map((l, i) => (
                       <button
                         key={l}
-                        className={i === 2 ? "danger" : undefined}
                         onClick={() =>
                           action(() =>
                             i === 2
@@ -582,7 +572,6 @@ export function PersonalAssets() {
                       })
                     }
                   >
-                    <Save aria-hidden="true" />
                     保存自选
                   </button>
                 </div>
@@ -595,7 +584,7 @@ export function PersonalAssets() {
                         <small>{r.note}</small>
                       </div>
                       {links(r.symbol)}
-                      <button className="quiet"
+                      <button
                         onClick={() => {
                           E(r.id);
                           Y(r.symbol);
@@ -603,17 +592,15 @@ export function PersonalAssets() {
                           J(r.note);
                         }}
                       >
-                        <Pencil aria-hidden="true" />
                         编辑
                       </button>
-                      <button className="danger"
+                      <button
                         onClick={() =>
                           action(() =>
                             api(watch + "/" + r.id, undefined, "DELETE"),
                           )
                         }
                       >
-                        <ListMinus aria-hidden="true" />
                         移除
                       </button>
                     </div>

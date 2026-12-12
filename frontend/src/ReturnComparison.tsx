@@ -1,4 +1,3 @@
-import { ArrowLeftRight } from "lucide-react";
 import { useState } from "react";
 import {
   LineChart,
@@ -18,8 +17,7 @@ export default function ReturnComparison({ result }: { result: Item }) {
   return (
     <section>
       <h3>策略与沪深 300 累计收益</h3>
-      <button onClick={() => M(!money)}>
-        <ArrowLeftRight aria-hidden="true" />单位 · {unit}</button>
+      <button onClick={() => M(!money)}>单位 · {unit}</button>
       <div style={{ height: 245, minWidth: 0 }}>
         <ResponsiveContainer>
           <LineChart data={result.curve}>
