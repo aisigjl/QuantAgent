@@ -313,7 +313,7 @@ def router(store):
                 validate(body.dsl_expression)
             from .multi_asset import metadata
             if any(not metadata(s)["execution_supported"] for s in body.symbols):
-                raise ValueError("所选品种的交易撮合尚未接入，仅支持作战室研究与手工记录")
+                raise ValueError("所选品种的交易撮合尚未接入，仅支持个股分析与手工记录")
         except FormulaError as exc:
             return JSONResponse(status_code=422, content=dict(code='LOOKAHEAD_BIAS_BLOCKED', message=str(exc), offending_token=exc.token, pipeline=pipeline.failed('configuration',str(exc))))
         except ValueError as exc:

@@ -94,7 +94,7 @@ export function AlertBell() {
       </Link>)}</div>
       {notes.map(note=><p className="alert-note" key={note}>{note}</p>)}
     </section>}
-    {toast&&<aside className="alert-toast" role="status"><button aria-label="关闭即时预警" onClick={()=>setToast(undefined)}>×</button><strong>{toast.demo?'演示预警':'新预警'} · {toast.name}</strong><p>{toast.reason}</p><Link to={toast.href} onClick={()=>{mark([toast.id]);setToast(undefined)}}>查看作战室 →</Link></aside>}
+    {toast&&<aside className="alert-toast" role="status"><button aria-label="关闭即时预警" onClick={()=>setToast(undefined)}>×</button><strong>{toast.demo?'演示预警':'新预警'} · {toast.name}</strong><p>{toast.reason}</p><Link to={toast.href} onClick={()=>{mark([toast.id]);setToast(undefined)}}>查看个股分析 →</Link></aside>}
   </div>;
 }
 

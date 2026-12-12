@@ -24,7 +24,7 @@ const Assets = lazy(() =>
 );
 const tabs = [
   ["/market", "市场总览", PanelsTopLeft],
-  ["/stock", "个股作战室", ChartCandlestick],
+  ["/stock", "个股分析", ChartCandlestick],
   ["/chat", "研究对话", MessagesSquare],
   ["/lab", "策略与因子", SlidersHorizontal],
   ["/portfolio", "资产与复盘", Wallet],
@@ -84,7 +84,7 @@ function DefaultStock() {
   if (!examples) return <p>正在读取选股记录…</p>;
   return (
     <section className="stock-guide">
-      <h1>选一只股票进入作战室</h1>
+      <h1>选择股票，查看分析</h1>
       <StockSearch guide />
       <h2>{examples.length ? "今日热门示例" : "选股示例"}</h2>
       <div className="hot-examples">
