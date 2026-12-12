@@ -172,7 +172,6 @@ p[role="alert"]:not(:empty) { background: var(--warn-bg); border-color: #b37532;
 .cols, .three, .room-grid, .two-col, .grid-2, .chatgrid, .index-strip { display: grid; gap: 14px; align-items: start; }
 .cols { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
 .room-grid { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
-.stock-actions { margin-left: auto; }
 .universe-picker > label {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   margin-block: 14px; font-size: 14px; font-weight: 550;
@@ -194,8 +193,6 @@ p[role="alert"]:not(:empty) { background: var(--warn-bg); border-color: #b37532;
 .factor-meter progress::-moz-progress-bar { background: var(--accent-primary); border-radius: 10px; }
 .factor-unavailable { background: repeating-linear-gradient(120deg, #e5ece6 0 5px, #f3f6f2 5px 9px); }
 @media (max-width: 639px) {
-  .stock-actions { margin-left: 0; }
-  .stock-actions button { padding-inline: 8px; }
   .factor-meter { grid-template-columns: 5em minmax(0, 1fr) 5.3em; gap: 8px; }
   select { font-size: 16px; min-height: 44px; }
 }

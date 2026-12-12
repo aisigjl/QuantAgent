@@ -1,4 +1,5 @@
-import { SentimentBadge, SentimentMeter } from "./SentimentBadge";
+import { SentimentBadge } from "./SentimentBadge";
+import { StockHeader } from "./StockHeader";
 import { BookCheck, BookOpen, ListPlus, MessagesSquare, RefreshCw, Save, ScanSearch, Star } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
@@ -113,55 +114,11 @@ export function StockRoom({ symbol }: { symbol: string }) {
         {msg || "正在核对公司行情、公告及历史样本…"}
       </section>
     );
-  const t = p.technical,
-    a = p.analogues,
-    q = p.quote;
+  const a = p.analogues;
   return (
     <div className="room">
-      <section className="panel">
-        <div className="section-title">
-          <div>
-            <small>
-              {p.industry || "公司资料"} · {symbol}
-            </small>
-            <h2>
-              {p.name}{" "}
-              <strong className={q.change_pct > 0 ? "gain" : "loss"}>
-                {fmt(q.price)} {p.currency_label || "元"}　{fmt(q.change_pct)}%
-              </strong>
-            </h2>
-          </div>
-          <div className="actions stock-actions">
-            <button onClick={() => V(revision + 1)}>
-              <RefreshCw aria-hidden="true" />刷新数据
-            </button>
-            <button className="primary"
-              onClick={() =>
-                go("/chat", { state: { stock: { symbol, name: p.name } } })
-              }
-            >
-              <MessagesSquare aria-hidden="true" />
-              带上下文去对话
-            </button>
-          </div>
-        </div>
-        <p>{p.market} · {p.rules_label}{q.data_status === 'stale' ? ' · 行情源不可用，展示历史缓存' : ''}</p>
-        {p.limitation && <p>{p.limitation}</p>}
-        {!p.research_only && p.execution_supported === false && <p>该 ETF 的交易撮合尚未接入；支持行情研究和手工持仓记录，不生成调仓指令。</p>}
-        <SentimentMeter value={p.sentiment} />
-        {p.social_heat && <p>公开关注热度：排名 {p.social_heat.rank} · {p.social_heat.as_of} · {p.social_heat_status==='stale'?'历史缓存':'来源返回'} · {p.social_heat.basis}</p>}
-        <p>
-          {q.source} · {q.as_of}　近 20 日区间 {fmt(t.low_20d)}–
-          {fmt(t.high_20d)}
-        </p>
-        <div className="toolbar">
-          {p.anchors.map((v: Item) => (
-            <span className="pill" key={v.symbol}>
-              {v.name}　5 日 {fmt(v.return_5d)}% · 20 日 {fmt(v.return_20d)}%
-            </span>
-          ))}
-        </div>
-        <div className="toolbar">
+      <section className="panel stock-overview">
+        <StockHeader pack={p} symbol={symbol}>
           <HoverTip as="button"
             disabled={busy || p.research_only}
             tip={p.research_only ? '原币持仓可在下方记录；跨币种自选联动暂不可用' : undefined}
@@ -182,7 +139,17 @@ export function StockRoom({ symbol }: { symbol: string }) {
           </HoverTip>
           <button onClick={() => G(!holding)}>
             <BookOpen aria-hidden="true" />记持仓</button>
-        </div>
+          <button onClick={() => V(revision + 1)}>
+            <RefreshCw aria-hidden="true" />刷新数据
+          </button>
+          <button className="primary"
+            onClick={() => go("/chat", { state: { stock: { symbol, name: p.name } } })}
+          >
+            <MessagesSquare aria-hidden="true" />带入上下文问AI
+          </button>
+        </StockHeader>
+        {p.limitation && <p>{p.limitation}</p>}
+        {!p.research_only && p.execution_supported === false && <p>该 ETF 的交易撮合尚未接入；支持行情研究和手工持仓记录，不生成调仓指令。</p>}
         {p.research_only && foreignRecord && <p>原币记录：{foreignRecord.shares} 股 · 每股成本 {foreignRecord.avg_cost} {p.currency_label}（可重新记录覆盖）</p>}
         {holding && (
           <div className="toolbar">
