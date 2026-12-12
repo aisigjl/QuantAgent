@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createChart,
   CandlestickSeries,
@@ -6,12 +6,35 @@ import {
   LineSeries,
   ColorType,
   LineStyle,
-  createSeriesMarkers,
   type ISeriesApi,
-  type SeriesMarker,
-  type Time,
 } from "lightweight-charts";
 import type { Item } from "./api";
+import { HoverTip } from "./HoverTip";
+
+function percent(change: number) {
+  const value = (change * 100).toFixed(2);
+  return Number(value) > 0 ? "+" + value + "%" : Number(value) === 0 ? "0.00%" : value + "%";
+}
+
+function SimilarDayDetails({ bars, currency }: { bars: Item[]; currency: string }) {
+  const { date, close } = bars[0];
+  const change = (day: number) => close > 0 && Number.isFinite(bars[day]?.close)
+    ? percent(bars[day].close / close - 1) : "—";
+  // Same ten-session window and prior peak as fact_pack.analogues.
+  let peak = close, drawdown = 0;
+  for (const bar of bars.slice(1)) {
+    drawdown = Math.min(drawdown, bar.low / peak - 1);
+    peak = Math.max(peak, bar.high);
+  }
+  return <div className="similar-day-details">
+    <strong>历史相似日</strong><strong>{date}</strong>
+    <span>当日收盘价</span><span>{close.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} {currency}</span>
+    <span>后 5 日涨跌幅</span><span>{change(5)}</span>
+    <span>后 10 日涨跌幅</span><span>{change(10)}</span>
+    <span>期间最大回撤</span><span>{bars.length === 11 && Number.isFinite(drawdown) ? percent(drawdown) : "—"}</span>
+  </div>;
+}
+
 export default function StockChart({
   pack,
   entry,
@@ -24,9 +47,14 @@ export default function StockChart({
   tranches?: Item[];
 }) {
   const host = useRef<HTMLDivElement>(null),
+    markerLayer = useRef<HTMLDivElement>(null),
     series = useRef<ISeriesApi<"Candlestick"> | null>(null),
     [markers, mark] = useState(false);
   const rows: Item[] = pack.candles || [];
+  const similarDays = useMemo(() => {
+    const dates = new Set(pack.analogues?.dates);
+    return rows.flatMap((bar, i) => dates.has(bar.date) ? [rows.slice(i, i + 11)] : []);
+  }, [rows, pack.analogues]);
   useEffect(() => {
     if (!host.current || !rows.length) return;
     const style = getComputedStyle(host.current),
@@ -98,30 +126,32 @@ export default function StockChart({
             .filter((b) => b[k] != null)
             .map((b) => ({ time: b.date, value: b[k] })),
         );
-    if (markers) {
-      const dates = new Set(pack.analogues.dates);
-      createSeriesMarkers(
-        candles,
-        rows
-          .filter((b) => dates.has(b.date))
-          .map(
-            (b) =>
-              ({
-                time: b.date,
-                position: "belowBar",
-                shape: "circle",
-                color: "#e6bb65",
-                size: 0.6,
-              }) as SeriesMarker<Time>,
-          ),
-      );
+    const layer = markerLayer.current;
+    if (layer && similarDays.length) {
+      // Reposition the HTML triggers with the chart on pan, zoom and resize.
+      candles.attachPrimitive({
+        updateAllViews() {
+          const { width, height } = chart.paneSize();
+          similarDays.forEach(([bar], i) => {
+            const el = layer.children[i] as HTMLElement;
+            const x = chart.timeScale().timeToCoordinate(bar.date);
+            const y = candles.priceToCoordinate(bar.low);
+            if (x == null || y == null || x < 0 || x > width || y < 0 || y >= height) {
+              el.hidden = true;
+              return;
+            }
+            el.hidden = false;
+            el.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`;
+          });
+        },
+      });
     }
     chart.timeScale().fitContent();
     return () => {
       series.current = null;
       chart.remove();
     };
-  }, [rows, markers, pack]);
+  }, [rows, similarDays]);
   const breakouts = [pack.technical.ma60, pack.technical.high_20d].filter(
     (v) => v > pack.quote.price,
   );
@@ -180,7 +210,7 @@ export default function StockChart({
     return () => {
       if (series.current === s) lines.forEach((l) => s.removePriceLine(l));
     };
-  }, [entry, stop, tranches, confirms, markers, rows, pack]);
+  }, [entry, stop, tranches, confirms, rows, pack]);
   return (
     <section className="panel price-chart">
       <div className="section-title">
@@ -199,7 +229,20 @@ export default function StockChart({
         <span style={{ color: "#A65B3F" }}>MA20</span>　
         <span style={{ color: "#4B6B8A" }}>MA60</span>
       </small>
-      <div className="candle-host" ref={host} />
+      <div className="candle-frame">
+        <div className="candle-host" ref={host} />
+        <div className="similar-days" ref={markerLayer} hidden={!markers}>
+          {similarDays.map(bars => (
+            <HoverTip key={bars[0].date} as="button" type="button"
+              aria-label={`历史相似日 ${bars[0].date}`}
+              tip={markers && <SimilarDayDetails bars={bars} currency={pack.currency_label || "元"} />}>
+              <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
+                <path d="M8 1L15 13H1Z" fill="#ffbf16" stroke="#a76600" strokeLinejoin="round" />
+              </svg>
+            </HoverTip>
+          ))}
+        </div>
+      </div>
       <small>
         买入参考 {entry.toFixed(2)} · 止损 {stop.toFixed(2)}
         {confirms

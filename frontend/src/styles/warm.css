@@ -313,6 +313,16 @@ details[open] > summary { margin-bottom: 10px; }
 .eventbar input { flex:1; min-width:120px; }
 .selected { background:var(--accent-soft); }
 .stock-chart { min-height:320px; } .candle-host { height:360px; min-width:0; } .price-chart { width:100%; }
+.candle-frame { position: relative; isolation: isolate; }
+.similar-days { position: absolute; inset: 0; z-index: 4; overflow: clip; pointer-events: none; }
+.similar-days button, .similar-days button:hover:enabled {
+  position: absolute; top: 0; left: 0; width: 22px; min-height: 22px; padding: 0;
+  pointer-events: auto; cursor: help; border: none; background: transparent; box-shadow: none;
+}
+.similar-days svg { filter: drop-shadow(0 1px 1px #75470038); }
+.similar-day-details { display: grid; grid-template-columns: auto auto; gap: 4px 20px; font-variant-numeric: tabular-nums; }
+.similar-day-details > :nth-child(even) { text-align: right; }
+.similar-day-details strong { padding-bottom: 4px; }
 @media(max-width:1100px) {
   .mast { gap:10px; } .mast nav a { padding:6px; }
   .mast nav { justify-content:flex-start; }

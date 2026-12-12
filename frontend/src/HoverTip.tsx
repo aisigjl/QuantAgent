@@ -48,7 +48,7 @@ export function TipBubble({ anchor, children, id, chart = false }: {
 type Trigger = "button" | "span" | "kbd" | "th" | "td";
 export function HoverTip<T extends Trigger>({ as, tip, ...props }: {
   as: T;
-  tip?: string;
+  tip?: ReactNode;
 } & ComponentPropsWithoutRef<T>) {
   const id = useId();
   const [target, setTarget] = useState<HTMLElement | null>(null);
