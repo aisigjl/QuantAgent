@@ -267,9 +267,28 @@ details[open] > summary { margin-bottom: 10px; }
   @keyframes chat-spin { to { transform: rotate(360deg); } }
 }
 .stack { display:grid; gap:5px; margin:10px 0; max-height:48vh; overflow:auto; }
-.messages { white-space:pre-wrap; padding:3px; }
-.messages article { margin:8px 0; padding:12px; background: var(--bg-subtle); }
-.messages article[data-role="user"] { margin-left:8%; background: var(--accent-soft); }
+.chat-thread { position: relative; min-width: 0; }
+.messages { padding: 4px 6px 4px 2px; overflow-anchor: none; }
+.messages article {
+  margin: 0; padding: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none;
+}
+.messages article + article { margin-top: 18px; }
+.messages article[data-role="user"] {
+  width: fit-content; max-width: 80%; margin-left: auto; padding: 8px 15px;
+  background: var(--accent-soft); border-radius: 18px 18px 5px 18px;
+}
+.messages .markdown > :first-child { margin-top: 0; }
+.messages .markdown > :last-child { margin-bottom: 0; }
+.chat-author {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 6px;
+  color: var(--accent-primary); font-weight: 600;
+}
+.chat-author .lucide { width: 16px; height: 16px; }
+.chat-thread .chat-latest {
+  position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+  border-radius: 20px; font-size: 13px; white-space: nowrap;
+  background: white; box-shadow: 0 2px 12px #183b2d24;
+}
 .markdown { white-space:normal; overflow-wrap:anywhere; }
 .markdown p,.markdown li { white-space:pre-line; }
 .skill-drop { position:relative; display:block; cursor:pointer; margin-top: 12px; padding:20px; text-align:center; border:1px dashed #769782; border-radius:10px; background:var(--accent-soft); }

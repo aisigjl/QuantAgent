@@ -1,7 +1,7 @@
-import { ArrowUp, Cable, LoaderCircle, Paperclip, RefreshCw, Save, ScanSearch, Sparkles, SquarePen, Trash2 } from "lucide-react";
+import { Activity, ArrowDown, ArrowUp, Cable, LoaderCircle, Paperclip, RefreshCw, Save, ScanSearch, Sparkles, SquarePen, Trash2 } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, Item, safeFetchJson } from "./api";
 import { AlertSettings } from "./AlertBell";
@@ -301,8 +301,28 @@ export function Chat() {
     [msg, M] = useState(""),
     [draft, D] = useState<Item[]>([]);
   const current = rows.find((r) => r.id === id);
-  async function load(wanted?: string) {
+  const title = current?.title || "新对话";
+  const firstQuestion = current?.messages?.[0]?.content ?? draft[0]?.content;
+  const showTitle = !firstQuestion || (title !== "新对话" && title !== firstQuestion);
+  const viewport = useRef<HTMLDivElement>(null);
+  const [following, setFollowing] = useState(true);
+
+  // Follow the message pane only. The reader can pause by scrolling up, even mid-stream.
+  useLayoutEffect(() => {
+    const pane = viewport.current;
+    if (following && pane) pane.scrollTop = pane.scrollHeight;
+  }, [current, draft, following]);
+  useLayoutEffect(() => {
+    const pane = viewport.current;
+    if (!pane || !following) return;
+    const observer = new ResizeObserver(() => { pane.scrollTop = pane.scrollHeight; });
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, [following]);
+
+  async function load(wanted?: string, preserveScroll = false) {
     const data = await api("/chat/sessions");
+    if (!preserveScroll) setFollowing(true);
     R(data);
     I(wanted || data[0]?.id || "");
   }
@@ -311,6 +331,7 @@ export function Chat() {
   }, []);
   async function send() {
     if (!text.trim() || busy) return;
+    setFollowing(true);
     B(true);
     H([]);
     M("");
@@ -351,7 +372,7 @@ export function Chat() {
             ]);
         }
       }
-      await load(sid);
+      await load(sid, true);
       T("");
     } catch (e) {
       M((e as Error).message);
@@ -380,6 +401,7 @@ export function Chat() {
                 disabled={busy}
                 aria-pressed={r.id === id}
                 onClick={() => {
+                  setFollowing(true);
                   I(r.id);
                   H([]);
                   M("");
@@ -409,45 +431,53 @@ export function Chat() {
             </button>
           )}
         </section>
-        <section>
-          <h2>{current?.title || "新对话"}</h2>
-          <div className="messages">
-            {[...(current?.messages || []), ...draft].map((m, i) => (
-              <article key={i} data-role={m.role}>
-                <small>{m.role === "user" ? "你" : "QuantAgent"}</small>
-                <div className="markdown">
-                  <Markdown
-                    remarkPlugins={[remarkGfm]}
-                    components={{
-                      table: ({children}) => (
-                        <div className="answer-table" role="region" aria-label="分析数据表" tabIndex={0}>
-                          <table>{children}</table>
-                        </div>
-                      ),
-                    }}
-                    allowedElements={[
-                      "table", "thead", "tbody", "tr", "th", "td", "del",
-                      "p",
-                      "strong",
-                      "em",
-                      "ol",
-                      "ul",
-                      "li",
-                      "br",
-                      "code",
-                      "pre",
-                      "blockquote",
-                      "h1",
-                      "h2",
-                      "h3",
-                    ]}
-                    unwrapDisallowed
-                  >
-                    {m.content}
-                  </Markdown>
-                </div>
-              </article>
-            ))}
+        <section aria-label={title}>
+          {showTitle && <h2>{title}</h2>}
+          <div className="chat-thread">
+            <div className="messages" ref={viewport} role="log" aria-label="对话消息" tabIndex={0}
+              onScroll={({ currentTarget: pane }) => {
+                setFollowing(pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 4);
+              }}>
+              {[...(current?.messages || []), ...draft].map((m, i) => (
+                <article key={i} data-role={m.role} aria-label={m.role === "user" ? "你" : "QuantAgent"}>
+                  {m.role !== "user" && <small className="chat-author"><Activity aria-hidden="true" />QuantAgent</small>}
+                  <div className="markdown">
+                    <Markdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        table: ({children}) => (
+                          <div className="answer-table" role="region" aria-label="分析数据表" tabIndex={0}>
+                            <table>{children}</table>
+                          </div>
+                        ),
+                      }}
+                      allowedElements={[
+                        "table", "thead", "tbody", "tr", "th", "td", "del",
+                        "p",
+                        "strong",
+                        "em",
+                        "ol",
+                        "ul",
+                        "li",
+                        "br",
+                        "code",
+                        "pre",
+                        "blockquote",
+                        "h1",
+                        "h2",
+                        "h3",
+                      ]}
+                      unwrapDisallowed
+                    >
+                      {m.content}
+                    </Markdown>
+                  </div>
+                </article>
+              ))}
+            </div>
+            {!following && <button type="button" className="chat-latest" onClick={() => setFollowing(true)}>
+              <ArrowDown aria-hidden="true" />回到最新
+            </button>}
           </div>
           {chip && (
             <>
@@ -473,7 +503,7 @@ export function Chat() {
               aria-label="研究问题"
               placeholder="输入你的研究问题"
               rows={2}
-              value={text}
+              value={busy ? "" : text}
               readOnly={busy}
               onChange={(e) => T(e.target.value)}
               onKeyDown={(e) => {
