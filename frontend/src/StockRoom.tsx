@@ -1,6 +1,7 @@
 import { SentimentBadge } from "./SentimentBadge";
 import { HistoryEvidence, TechnicalPanel } from "./StockInsights";
 import { StockHeader } from "./StockHeader";
+import { StockLoading, ChartLoading } from "./StockLoading";
 import { BookCheck, BookOpen, ListPlus, MessagesSquare, RefreshCw, Save, ScanSearch, Star } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
@@ -20,7 +21,7 @@ const fmt = (n: any) =>
   n == null
     ? "—"
     : Number(n).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
-export function StockRoom({ symbol }: { symbol: string }) {
+export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
   const go = useNavigate();
   const stopId = useId();
   const base = "/finance/stocks/" + symbol,
@@ -58,6 +59,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
         if (!ok) return;
         P(v);
         localStorage.setItem("quantagent.lastStock", symbol);
+        localStorage.setItem("quantagent.lastStockLabel", JSON.stringify({ symbol, name: v.name }));
         E(v.quote.price || 0);
         Cost(v.quote.price || 0);
         S(+(Number(v.quote.price || 0) * 0.92).toFixed(2));
@@ -109,12 +111,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
       </button>
     ));
   }
-  if (!p)
-    return (
-      <section className="panel" role="status">
-        {msg || "正在核对公司行情、公告及历史样本…"}
-      </section>
-    );
+  if (!p) return <StockLoading symbol={symbol} name={name} error={msg} />;
   const stopPresets = [
     { label: "紧止损 −5%", price: +(entry * 0.95).toFixed(2) },
     { label: "标准 −8%", price: +(entry * 0.92).toFixed(2) },
@@ -199,7 +196,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
       {msg && <p role="status">{msg}</p>}
       <div className="room-grid">
         <div>
-          <Suspense fallback={<p>正在加载 K 线…</p>}>
+          <Suspense fallback={<ChartLoading />}>
             <StockChart
               pack={p}
               entry={entry}

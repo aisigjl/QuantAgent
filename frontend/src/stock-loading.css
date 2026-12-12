@@ -1,0 +1,44 @@
+.stock-loading-status {
+  display: inline-flex; gap: 6px; align-items: center; font-size: 14px; color: var(--text-secondary);
+}
+.stock-loading-status svg { color: var(--accent-primary); }
+.stock-placeholder {
+  display: block; border-radius: 5px; height: 14px;
+  background: linear-gradient(105deg, #e9eee8 35%, #f3f6f1 50%, #e9eee8 65%) 100% 0 / 240% 100%;
+}
+.loading-quote { display: flex; gap: 14px; align-items: center; height: 36px; margin: 7px 0 18px; }
+.loading-quote i:first-child { width: 122px; height: 27px; }
+.loading-quote i:last-child { width: 78px; height: 19px; }
+.loading-stats {
+  display: grid; grid-template-columns: repeat(4, 1fr); padding: 15px 0;
+  border-radius: 10px; background: #f4f7f2; row-gap: 16px;
+}
+.loading-stats > div { display: grid; align-content: center; gap: 12px; height: 54px; padding: 0 1.6cqw; }
+.loading-stats i { width: min(58%, 126px); }
+.loading-stats i + i { width: min(85%, 174px); height: 19px; }
+.chart-key { width: min(60%, 224px); margin: 6px 0 14px; }
+.chart-grid-placeholder {
+  height: 360px;
+  background-image: linear-gradient(#eff1ed 1px, transparent 1px), linear-gradient(90deg, #eff1ed 1px, transparent 1px);
+  background-size: 16.6667% 20%; border: solid #eff1ed; border-width: 0 1px 1px 0;
+}
+.room .loading-sidebar.panel { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 10px; margin: 0; }
+.loading-sidebar > div { grid-column: 1 / -1; }
+.loading-sidebar > div:first-child { width: 42%; height: 22px; margin: 4px 0 12px; }
+.loading-sidebar > div:nth-child(2), .loading-sidebar > div:nth-child(3) { grid-column: auto; height: 44px; }
+.loading-sidebar > div:nth-child(4) { height: 38px; margin-bottom: 12px; }
+.loading-sidebar > div:last-child { width: 70%; }
+@container (max-width: 1030px) {
+  .loading-stats { grid-template-columns: repeat(2, 1fr); }
+}
+@container (max-width: 490px) {
+  .loading-stats { grid-template-columns: 1fr; padding: 12px; gap: 0; }
+  .loading-stats > div { grid-template-columns: 1fr 1fr; height: 44px; align-items: center; padding: 0; }
+  .loading-stats i + i { justify-self: end; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stock-loading-status svg { animation: stock-loading-turn 1s linear infinite; }
+  .stock-placeholder { animation: stock-loading-shine 2s ease-in-out infinite; }
+}
+@keyframes stock-loading-turn { to { transform: rotate(1turn); } }
+@keyframes stock-loading-shine { to { background-position: 0 0; } }

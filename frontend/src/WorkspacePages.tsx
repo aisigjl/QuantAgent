@@ -168,10 +168,10 @@ export function Market() {
                     {o.hot_stocks.map((r: Item) => (
                       <tr
                         key={r.code}
-                        onClick={() => go("/stock/" + r.code.slice(-6))}
+                        onClick={() => go("/stock/" + r.code.slice(-6), { state: { stockName: r.name } })}
                       >
                         <td>
-                          <Link to={"/stock/" + r.code.slice(-6)}>
+                          <Link to={"/stock/" + r.code.slice(-6)} state={{ stockName: r.name }} onClick={e => e.stopPropagation()}>
                             {r.name}
                           </Link>
                         </td>
@@ -273,7 +273,7 @@ export function Market() {
                       {report.report} {report.refs.join(" · ")}
                     </p>
                     {Object.entries(report.related).map(([k, n]) => (
-                      <Link key={k} to={"/stock/" + k}>
+                      <Link key={k} to={"/stock/" + k} state={{ stockName: String(n) }}>
                         {String(n)} {k}　
                       </Link>
                     ))}

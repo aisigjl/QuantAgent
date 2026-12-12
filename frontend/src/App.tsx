@@ -14,6 +14,7 @@ import {
 import { api, Item } from "./api";
 import { Market, Chat, Settings } from "./WorkspacePages";
 import { AlertBell } from "./AlertBell";
+import { StockLoading } from "./StockLoading";
 import { HoverTip } from "./HoverTip";
 import "./styles/warm.css";
 const Stock = lazy(() =>
@@ -33,11 +34,13 @@ const tabs = [
 ] as const;
 function Room() {
   const { symbol } = useParams();
-  const source = useLocation().state?.source;
+  const { source, stockName } = useLocation().state ?? {};
   return (
     <>
       {source && <small>{source}</small>}
-      <Stock key={symbol} symbol={symbol!} />
+      <Suspense fallback={<StockLoading symbol={symbol!} name={stockName} />}>
+        <Stock key={symbol} symbol={symbol!} name={stockName} />
+      </Suspense>
     </>
   );
 }
@@ -58,14 +61,17 @@ function DefaultStock() {
       const last = localStorage.getItem(lastStockKey);
       let symbol = last && /^(?:\d{6}|\d{5}\.HK|[A-Z]{1,6}(?:\.[A-Z])?)$/.test(last) ? last : "";
       let source = "上次查看";
+      let stockName;
       if (!symbol) {
         const account = await api("/finance/watchlist");
-        symbol = account.positions[0]?.symbol || account.items[0]?.symbol;
+        const selected = account.positions[0] ?? account.items[0];
+        symbol = selected?.symbol;
+        stockName = selected?.name;
         source = account.positions.length ? "来自我的持仓" : "来自我的自选";
       }
       if (!alive) return;
       if (symbol) {
-        go("/stock/" + symbol, { replace: true, state: { source } });
+        go("/stock/" + symbol, { replace: true, state: { source, stockName } });
         return;
       }
       setExamples([]);
@@ -90,7 +96,7 @@ function DefaultStock() {
       <h2>{examples.length ? "今日热门示例" : "选股示例"}</h2>
       <div className="hot-examples">
         {(examples.length ? examples : fallbackExamples).map((r) => (
-          <Link key={r.code} to={"/stock/" + r.code.slice(-6)}>
+          <Link key={r.code} to={"/stock/" + r.code.slice(-6)} state={{ stockName: r.name }}>
             {r.name}
             <small>{r.code.slice(-6)}</small>
           </Link>
@@ -120,9 +126,9 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
     pendingEnter.current = null;
     setSearch((previous) => previous.query ? { ...previous, query: "" } : previous);
   }
-  function selectStock(symbol: string) {
+  function selectStock({ symbol, name }: Item) {
     clearSearch();
-    go("/stock/" + symbol);
+    go("/stock/" + symbol, { state: { stockName: name } });
   }
   useEffect(() => {
     clearSearch();
@@ -162,7 +168,7 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
   useEffect(() => {
     if (!current || pendingEnter.current !== search) return;
     pendingEnter.current = null;
-    if (current.rows.length) selectStock(current.rows[0].symbol);
+    if (current.rows.length) selectStock(current.rows[0]);
   }, [current, search]);
   return (
     <div className={guide ? "search search-guide" : "search search-global"}>
@@ -181,7 +187,7 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
             if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229 || !query.trim()) return;
             e.preventDefault();
             if (!current) pendingEnter.current = search;
-            else if (current.rows.length) selectStock(current.rows[0].symbol);
+            else if (current.rows.length) selectStock(current.rows[0]);
           }}
         />
         {!guide && !query && (
@@ -204,7 +210,7 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
             <button onClick={() => setSearch({ ...search })}>搜索失败，点击重试</button>
           ) : !current.rows.length && <span role="status">当前范围内没有匹配的证券</span>}
           {current?.rows.map((r) => (
-            <button key={r.symbol} onClick={() => selectStock(r.symbol)}>
+            <button key={r.symbol} onClick={() => selectStock(r)}>
               {r.name}　{r.symbol}
             </button>
           ))}

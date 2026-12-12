@@ -221,9 +221,9 @@ export function PersonalAssets() {
       check(false);
     }
   }
-  function links(t: string) {
+  function links(t: string, name: string) {
     return (
-      <Link className="stock-action" to={"/stock/" + t}>
+      <Link className="stock-action" to={"/stock/" + t} state={{ stockName: name }}>
         个股分析
       </Link>
     );
@@ -386,7 +386,7 @@ export function PersonalAssets() {
                                       "%"}
                                 </td>
                                 <td data-label="操作">
-                                  {links(r.symbol)}{" "}
+                                  {links(r.symbol, r.name)}{" "}
                                   <button className="quiet" onClick={() => I(r)}>
                                     <Pencil aria-hidden="true" />编辑</button>{" "}
                                   <button className="danger"
@@ -484,7 +484,7 @@ export function PersonalAssets() {
                               <h3>
                                 {c.name} · {c.status}
                               </h3>
-                              <Link to={"/stock/" + c.symbol}>
+                              <Link to={"/stock/" + c.symbol} state={{ stockName: c.name }}>
                                 前往个股分析复核 →
                               </Link>
                             </div>
@@ -598,7 +598,7 @@ export function PersonalAssets() {
                         {r.name} {r.symbol}
                         <small>{r.note}</small>
                       </div>
-                      {links(r.symbol)}
+                      {links(r.symbol, r.name)}
                       <button className="quiet"
                         onClick={() => {
                           E(r.id);
