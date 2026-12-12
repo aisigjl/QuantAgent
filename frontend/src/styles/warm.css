@@ -229,10 +229,23 @@ details[open] > summary { margin-bottom: 10px; }
 .map button { min-width:30px; min-height:30px; border-radius:50%; padding:4px; color:white; font-weight:700; }
 .map button[aria-pressed="true"] { outline:2px solid #243d2d; outline-offset:1px; }
 .flash,.stack button { justify-content:flex-start; text-align:left; width:100%; white-space:normal; overflow-wrap:anywhere; }
-.flash { display:block; margin-bottom:6px; }
-.flash small { display:block; }
-.flash-summary { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-.flash[aria-pressed="true"] small { color:#e1efdf; }
+.flash-list { display: grid; gap: 10px; padding: 4px; }
+.flash-list .flash {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
+  padding: 14px 16px; border-radius: 10px;
+}
+.flash-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.flash-meta small { font-size: 12px; line-height: 1.5; font-weight: 400; }
+.flash-meta .pill { padding: 2px 8px; font-size: 12px; line-height: 1.5; white-space: nowrap; }
+.flash-summary {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: 15px; line-height: 1.55; font-weight: 600;
+}
+.flash-list .flash[aria-pressed="true"] {
+  color: var(--text-primary); background: #eff5ee; border-color: #92ad99;
+  box-shadow: inset 3px 0 var(--accent-primary);
+}
+.flash-list .flash[aria-pressed="true"]:hover:enabled { background: #e6efe5; }
 .chatgrid { grid-template-columns:minmax(145px,17%) minmax(0,1fr) minmax(180px,23%); }
 .stack { display:grid; gap:5px; margin:10px 0; max-height:48vh; overflow:auto; }
 .messages { white-space:pre-wrap; padding:3px; }

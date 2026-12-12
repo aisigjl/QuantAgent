@@ -198,7 +198,7 @@ export function Market() {
         <div className="three">
           <section>
             <h2>市场快讯</h2>
-            <div className="scroll">
+            <div className="scroll flash-list">
               {rows.map((r) => (
                 <button
                   className="flash"
@@ -206,11 +206,11 @@ export function Market() {
                   key={r.id}
                   onClick={() => pick(r.id)}
                 >
-                  <small>
-                    {r.source} · {r.time}
-                  </small>
-                  <span className="flash-summary">{r.summary || r.title}</span>
-                  <SentimentBadge item={r} />
+                  <span className="flash-meta">
+                    <small>{r.source} · {r.time}</small>
+                    <SentimentBadge item={r} />
+                  </span>
+                  <span className="flash-summary">{r.title || r.summary}</span>
                 </button>
               ))}
             </div>
