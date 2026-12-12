@@ -1,0 +1,250 @@
+{
+  "viewports": [
+    {
+      "route": "/market",
+      "width": 1440,
+      "scroll": 1440,
+      "body": 1440,
+      "over": []
+    },
+    {
+      "route": "/market events",
+      "width": 1440,
+      "scroll": 1440,
+      "body": 1440,
+      "over": []
+    },
+    {
+      "route": "/stock/600519",
+      "width": 1440,
+      "scroll": 1425,
+      "body": 1425,
+      "over": []
+    },
+    {
+      "route": "/chat",
+      "width": 1440,
+      "scroll": 1440,
+      "body": 1440,
+      "over": []
+    },
+    {
+      "route": "/lab",
+      "width": 1440,
+      "scroll": 1440,
+      "body": 1440,
+      "over": []
+    },
+    {
+      "route": "/portfolio",
+      "width": 1440,
+      "scroll": 1440,
+      "body": 1440,
+      "over": []
+    },
+    {
+      "route": "/settings",
+      "width": 1440,
+      "scroll": 1425,
+      "body": 1425,
+      "over": []
+    },
+    {
+      "route": "/settings alerts",
+      "width": 1440,
+      "scroll": 1425,
+      "body": 1425,
+      "over": []
+    },
+    {
+      "route": "/market",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        }
+      ]
+    },
+    {
+      "route": "/market events",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        }
+      ]
+    },
+    {
+      "route": "/stock/600519",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        }
+      ]
+    },
+    {
+      "route": "/chat",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        }
+      ]
+    },
+    {
+      "route": "/lab",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        }
+      ]
+    },
+    {
+      "route": "/portfolio",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "active",
+          "width": 86
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        }
+      ]
+    },
+    {
+      "route": "/settings",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        },
+        {
+          "tag": "A",
+          "cls": "active",
+          "width": 86
+        }
+      ]
+    },
+    {
+      "route": "/settings alerts",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        },
+        {
+          "tag": "A",
+          "cls": "active",
+          "width": 86
+        }
+      ]
+    },
+    {
+      "route": "/stock/NVDA recorded",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 86
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "pwa": {
+    "names": [
+      "quantagent-shell-3e6f88f1af6d2990"
+    ],
+    "paths": [
+      "/",
+      "/manifest.json",
+      "/icons/quantagent.svg",
+      "/icons/icon-192.png",
+      "/icons/icon-512.png",
+      "/icons/apple-touch-icon.png",
+      "/assets/PersonalAssets-BwcXQDV1.js",
+      "/assets/ReturnComparison-G_bBcHdq.js",
+      "/assets/StockChart-B_G9QD5n.js",
+      "/assets/StockRoom-C5gRVa0P.css",
+      "/assets/StockRoom-D-YqV4NJ.js",
+      "/assets/StrategyLab-Dc_nBFsF.js",
+      "/assets/chart-vendor-D8s40I7h.js",
+      "/assets/index-CYukXKzG.js",
+      "/assets/index-D9nmfGke.css",
+      "/assets/vendor-charts-D5X-tBKC.js",
+      "/assets/vendor-react-VpP36Ofq.js",
+      "/assets/vendor-scales-CIo1xYRa.js"
+    ]
+  },
+  "offline_shell": true,
+  "ast_message": "公式含未来引用或不支持的写法，请使用白名单中的历史算子。"
+}

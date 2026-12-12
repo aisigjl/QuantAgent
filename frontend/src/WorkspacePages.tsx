@@ -2,6 +2,8 @@ import Markdown from "react-markdown";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, Item, safeFetchJson } from "./api";
+import { AlertSettings } from "./AlertBell";
+import { SentimentBadge } from "./SentimentBadge";
 
 export function Market() {
   const [view, V] = useState(false),
@@ -189,6 +191,7 @@ export function Market() {
                     {r.source} · {r.time}
                   </small>
                   <span className="flash-summary">{r.summary || r.title}</span>
+                  <SentimentBadge item={r} />
                 </button>
               ))}
             </div>
@@ -655,6 +658,7 @@ export function Settings() {
       </div>
       <section>
         <h2>数据与系统维护</h2>
+        <AlertSettings />
         <div className="toolbar">
           {[
             ["同步全市场证券库", "/finance/market/sync-securities"],

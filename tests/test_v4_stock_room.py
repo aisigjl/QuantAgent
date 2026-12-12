@@ -89,7 +89,10 @@ def test_scoped_news_and_alerts(store):
 
 
 def test_pack_cached_offline(store, monkeypatch):
-    from platform_app.finance import deep_market
+    from platform_app.finance import deep_market, sentiment
+    monkeypatch.setattr(sentiment, "supplement", lambda *a: dict(
+        items=[], status="unreachable", heat=None, heat_status="unavailable", social_status="unavailable"
+    ))
     monkeypatch.setattr(deep_market, "adjusted", lambda *args: [])
     monkeypatch.setattr(deep_market, "ak_rows", lambda *args: [])
     monkeypatch.setattr(fp, "industry_source", lambda *_: None)

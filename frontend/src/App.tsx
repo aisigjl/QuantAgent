@@ -12,6 +12,7 @@ import {
 } from "react-router-dom";
 import { api, Item } from "./api";
 import { Market, Chat, Settings } from "./WorkspacePages";
+import { AlertBell } from "./AlertBell";
 import "./styles/warm.css";
 const Stock = lazy(() =>
   import("./StockRoom").then((m) => ({ default: m.StockRoom })),
@@ -181,6 +182,7 @@ function Shell() {
             </NavLink>
           ))}
         </nav>
+        <AlertBell />
         <StockSearch />
       </header>
       <main className="workspace">
