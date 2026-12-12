@@ -1,5 +1,5 @@
 export class ApiError extends Error {
-  constructor(public userMessage: string, public detail: unknown, public code = "REQUEST_FAILED", public recoverable = false) {
+  constructor(public userMessage: string, public detail: unknown, public code = "REQUEST_FAILED", public recoverable = false, public pipeline?: Item[]) {
     super(userMessage);
   }
 }
@@ -15,7 +15,7 @@ export async function safeFetchJson(path: string, options: RequestInit) {
   }
   if (!response.ok) {
     const message = data?.message || (typeof data?.detail === "string" ? data.detail : "请检查标记的字段后重试");
-    throw new ApiError(message, data?.field_errors || data?.detail, data?.code);
+    throw new ApiError(message, data?.field_errors || data?.detail, data?.code, false, data?.pipeline);
   }
   return data;
 }

@@ -25,6 +25,8 @@ from .workshop import Selection, bundle_for, resolve, scores
 
 
 class Request(Options):
+    strategy_id: str | None = None
+    selection_mode: Literal["timing", "rank"] | None = None
     query: str = Field("研究因子表现与事件影响", min_length=1, max_length=2000)
     dsl_expression: str | None = None
     symbol: str | None = Field(None, pattern=r"^\d{6}$")
@@ -63,12 +65,14 @@ class RiskVerdictContract(BaseModel):
 
 
 def technical(store, body, data):
+    if body.selection_mode == "timing":
+        body = body.model_copy(update={"winsorize_mad": False})
     lab.prepare(store, data)
     parts = resolve(store, Selection(factor_id=body.factor_id, params=body.params,dsl_expression=body.dsl_expression))
     panel = lab.preprocess(
         scores(data, parts),
         data,
-        body.winsorize_mad,
+        body.winsorize_mad and body.selection_mode != "timing",
         body.neutralize_industry,
         body.neutralize_size,
     )
@@ -83,7 +87,7 @@ def technical(store, body, data):
     if body.sessions:window=[days[max(1,len(days)-body.sessions)],days[-1]]
     data.setdefault("windows", {})["test"] = window
     freeze(data, body.model_dump())
-    spec = StrategySpec(mode="timing" if body.pool_id=="selected" and len(data["markets"])==1 and body.factor_id not in ("vol_nd", "downside_vol_nd", "tech.volatility_20d", "tech.atr_pct_14d") else "rank", count=body.top_k, rebalance=body.rebalance)
+    spec = StrategySpec(mode=body.selection_mode or ("timing" if body.pool_id=="selected" and len(data["markets"])==1 and body.factor_id not in ("vol_nd", "downside_vol_nd", "tech.volatility_20d", "tech.atr_pct_14d") else "rank"), count=body.top_k, rebalance=body.rebalance)
     if not any(value is not None for day,row in panel.items() if window[0] <= day <= window[1] for value in row.values()):
         fields = sorted({name for part in parts for name in ("pe_ttm", "pb", "dividend_yield", "roe", "revenue_yoy", "profit_yoy") if name in (part["expression"] or "")})
         if fields:

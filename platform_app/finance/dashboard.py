@@ -234,7 +234,9 @@ def build(store, session, analyze=True):
 class Beginner(BaseModel):
     symbols: list[market.Symbol] = Field(min_length=1,max_length=20)
     strategy_template: Literal["top_k_equal_weight","score_weighted_long_only","inv_vol_weighting","drawdown_guard_defensive"] | None = None
-    idea: str
+    idea: str = "mom_nd"
+    strategy_id: str | None = None
+    selection_mode: Literal["timing", "rank"] | None = None
     dsl_expression: str | None = None
     capital: float = Field(100000, gt=0, le=1e9)
     sessions: int = Field(250, ge=20, le=750)
@@ -291,39 +293,61 @@ def router(store):
     def frozen_experiment(experiment_id: str):
         return store.get("strategy_experiments", experiment_id, 1)
 
+    @api.get("/strategies/catalog")
+    def strategy_catalog():
+        from .backtest_pipeline import STRATEGIES
+        return STRATEGIES
+
     @api.post("/strategies/beginner")
     def beginner(body: Beginner):
         from .contracts import technical, Request
         from .workshop import bundle_for
 
-        if body.dsl_expression:
-            from .factor_dsl import validate
-            validate(body.dsl_expression)
-        from .multi_asset import metadata
-        if any(not metadata(s)["execution_supported"] for s in body.symbols):
-            raise ValueError("所选品种的交易撮合尚未接入，仅支持作战室研究与手工记录")
+        from . import backtest_pipeline as pipeline
+        from fastapi.responses import JSONResponse
+        from .factor_dsl import FormulaError
+        try:
+            body = pipeline.normalize(body)
+            if body.dsl_expression:
+                from .factor_dsl import validate
+                validate(body.dsl_expression)
+            from .multi_asset import metadata
+            if any(not metadata(s)["execution_supported"] for s in body.symbols):
+                raise ValueError("所选品种的交易撮合尚未接入，仅支持作战室研究与手工记录")
+        except FormulaError as exc:
+            return JSONResponse(status_code=422, content=dict(code='LOOKAHEAD_BIAS_BLOCKED', message=str(exc), offending_token=exc.token, pipeline=pipeline.failed('configuration',str(exc))))
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content=dict(message=str(exc), detail=str(exc), pipeline=pipeline.failed('configuration',str(exc))))
         from .backtest_data import prepare
         ident = "selected"
         symbols = list(dict.fromkeys(body.symbols))
-        data, sessions = prepare(store, body)
+        try:
+            data, sessions = prepare(store, body)
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content=dict(message=str(exc), detail=str(exc), pipeline=pipeline.failed('data',str(exc))))
         templates = {
             "mom_nd": "top_k_equal_weight",
             "dividend_yield_pit": "score_weighted_long_only",
             "rev_short_nd": "top_k_equal_weight",
             "vol_nd": "drawdown_guard_defensive",
         }
-        study = technical(
-            store,
-            Request(
-                pool_id=ident,winsorize_mad=len(symbols)>1,
-                factor_id=body.idea,dsl_expression=body.dsl_expression,
-                capital=body.capital,
-                sessions=sessions,
-                strategy_template=body.strategy_template or templates.get(body.idea,"top_k_equal_weight"),
-                execution_constraints={} if body.real else None,
-            ),
-            data,
-        )
+        try:
+            study = technical(
+                store,
+                Request(
+                    strategy_id=body.strategy_id,
+                    selection_mode=body.selection_mode,
+                    pool_id=ident,winsorize_mad=len(symbols)>1,
+                    factor_id=body.idea,dsl_expression=body.dsl_expression,
+                    capital=body.capital,
+                    sessions=sessions,
+                    strategy_template=body.strategy_template or templates.get(body.idea,"top_k_equal_weight"),
+                    execution_constraints={} if body.real else None,
+                ),
+                data,
+            )
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content=dict(message=str(exc), detail=str(exc), pipeline=pipeline.failed('simulation',str(exc))))
         bt=study["backtest"]
         import requests
 
@@ -367,6 +391,8 @@ def router(store):
             prior = d
             last = r["equity"]
         return dict(
+            pipeline=pipeline.completed(body,data,study),
+            strategy_id=body.strategy_id,
             symbols=symbols, scores=study["metrics"]["latest_scores"],rank_ic=study["metrics"]["rank_ic_mean"],
             icir=study["metrics"]["icir"], rank_icir=study["metrics"]["rank_icir"],
             factor_groups={

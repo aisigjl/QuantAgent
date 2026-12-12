@@ -1,33 +1,12 @@
 import { ListChecks, Play, Repeat2, SlidersHorizontal } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { api, type Item } from "./api";
+import { api, ApiError, type Item } from "./api";
 import { TargetUniversePicker } from "./TargetUniversePicker";
+import BacktestPipeline from "./BacktestPipeline";
 const Comparison = lazy(() => import("./ReturnComparison"));
 const tabs: Record<string, string> = {
   strategy: "策略回测与对比",
   factors: "因子工坊",
-};
-const templates: Record<string, [string, string, string, string?]> = {
-  crossover: [
-    "均线相对强弱",
-    "draft",
-    "top_k_equal_weight",
-    "ts_mean(close,5) / ts_mean(close,20) - 1",
-  ],
-  momentum: ["顺势追强", "mom_nd", "top_k_equal_weight"],
-  dividend: [
-    "低估高股息",
-    "draft",
-    "score_weighted_long_only",
-    "cs_rank(dividend_yield) + cs_rank(1 / pe_ttm)",
-  ],
-  reversal: ["跌深反弹", "rev_short_nd", "top_k_equal_weight"],
-  defensive: [
-    "稳健控回撤",
-    "draft",
-    "drawdown_guard_defensive",
-    "-ts_std(ts_return(close,1),20)",
-  ],
 };
 const names = (rows: Item[]) =>
   rows.map((r) => r.name + " " + r.symbol).join("、");
@@ -40,6 +19,12 @@ export default function StrategyLab() {
     [end, End] = useState(""),
     [factors, F] = useState<Item[]>([]),
     [dsl, D] = useState(""),
+    [strategies, Strategies] = useState<Item[]>([]),
+    [compare, Compare] = useState(false),
+    [compareIds, CompareIds] = useState<string[]>(['momentum', 'reversal']),
+    [runs, Runs] = useState<Item[]>([]),
+    [pipeline, Pipeline] = useState<Item[]>(),
+    [current, Current] = useState(''),
     [template, Template] = useState("crossover"),
     [selectedFactors, chooseFactors] = useState<string[]>(["mom_nd"]),
     [evaluations, setEvaluations] = useState<Item[]>([]),
@@ -51,6 +36,7 @@ export default function StrategyLab() {
     [error, E] = useState("");
   useEffect(() => {
     representative();
+    api("/finance/strategies/catalog").then(Strategies).catch(e => E(e.message));
     api("/finance/factors/catalog")
       .then(F)
       .catch((e) => E(e.message));
@@ -68,6 +54,9 @@ export default function StrategyLab() {
   }
   function reset() {
     O(undefined);
+    Runs([]);
+    Pipeline(undefined);
+    Current('');
     setEvaluations([]);
     E("");
   }
@@ -90,9 +79,11 @@ export default function StrategyLab() {
         idea: string,
         expression?: string,
         weighting = "top_k_equal_weight",
+        strategyId?: string,
       ) =>
         api("/finance/strategies/beginner", {
           idea,
+          strategy_id: strategyId,
           strategy_template: weighting,
           symbols,
           dsl_expression: expression,
@@ -116,15 +107,24 @@ export default function StrategyLab() {
         setEvaluations(results);
         return;
       }
-      const [, idea, weighting, expression] = templates[template];
-      const r = await request(idea, expression, weighting);
-      O({
-        ...r,
-        members: r.symbols.map((s: string) =>
-          stocks.find((v) => v.symbol === s),
-        ),
-        factorName: templates[template][0],
-      });
+      const chosen = compare ? strategies.filter(s => compareIds.includes(s.id)) : strategies.filter(s => s.id === template);
+      const results: Item[] = [];
+      for (const strategy of chosen) {
+        Current(strategy.name);
+        O(undefined); Pipeline(undefined);
+        try {
+          const r = await request(strategy.idea, strategy.expression, strategy.weighting, strategy.id);
+          const result = {...r, members: r.symbols.map((symbol: string) => stocks.find(v => v.symbol === symbol) || {symbol, name: symbol}), factorName: strategy.name};
+          results.push({id: strategy.id, name: strategy.name, result});
+          O(result); Pipeline(r.pipeline);
+        } catch (e) {
+          const err = e as ApiError;
+          results.push({id: strategy.id, name: strategy.name, error: err.message, pipeline: err.pipeline});
+          O(undefined); Pipeline(err.pipeline);
+          if (!compare) E(err.message);
+        }
+        Runs([...results]);
+      }
     });
   }
   return (
@@ -227,9 +227,9 @@ export default function StrategyLab() {
                     reset();
                   }}
                 >
-                  {Object.entries(templates).map(([key, v]) => (
-                    <option key={key} value={key}>
-                      {v[0]}
+                  {strategies.map((strategy) => (
+                    <option key={strategy.id} value={strategy.id}>
+                      {strategy.name}
                     </option>
                   ))}
                 </select>
@@ -273,7 +273,7 @@ export default function StrategyLab() {
                   <input
                     type="date"
                     value={start}
-                    onChange={(e) => Start(e.target.value)}
+                    onChange={(e) => {Start(e.target.value); reset();}}
                   />
                 </label>
                 <label>
@@ -281,12 +281,20 @@ export default function StrategyLab() {
                   <input
                     type="date"
                     value={end}
-                    onChange={(e) => End(e.target.value)}
+                    onChange={(e) => {End(e.target.value); reset();}}
                   />
                 </label>
               </>
             )}
           </div>
+          {tab === 'strategy' && <div className="strategy-explanation">
+            <p>{strategies.find(s => s.id === template)?.description}</p>
+            <small>共同约束：每5日调仓、单标的目标仓位上限25%，剩余资金保留现金；叠加止损与风控。默认含佣金、税费、滑点及停牌/涨跌停约束。</small>
+            <label><input type="checkbox" checked={compare} onChange={e => {Compare(e.target.checked); reset();}} />同参数对比多个策略（2–4个）</label>
+            {compare && <fieldset><legend>选择对比策略</legend>{strategies.map(s => <label key={s.id}>
+              <input type="checkbox" checked={compareIds.includes(s.id)} disabled={!compareIds.includes(s.id) && compareIds.length >= 4} onChange={e => {CompareIds(e.target.checked ? [...compareIds, s.id] : compareIds.filter(id => id !== s.id)); reset();}} />{s.name}
+            </label>)}<p>共用标的、本金和请求区间；每个结果显示实际区间。单个策略数据不足不会中断其他策略。</p></fieldset>}
+          </div>}
           {tab === "factors" && stocks.length < 5 && (
             <p>
               截面因子检验至少需要 5 只标的。
@@ -298,7 +306,7 @@ export default function StrategyLab() {
             className="primary"
             disabled={
               !stocks.length || stocks.some(r=>r.execution_supported===false || (r.currency && r.currency!=="CNY")) ||
-              busy ||
+              busy || (tab === "strategy" && (!strategies.length || (compare && compareIds.length < 2))) ||
               (!days && (!start || !end)) ||
               (tab === "factors" &&
                 (!selectedFactors.length || stocks.length < 5))
@@ -312,10 +320,19 @@ export default function StrategyLab() {
                 ? "创建纸面模拟盘"
                 : tab === "factors"
                   ? "用此因子立即回测"
-                  : "运行回测"}
+                  : compare ? "运行策略对比" : "运行回测"}
           </button>
         </section>
       </fieldset>
+      {tab === 'strategy' && <>
+        <BacktestPipeline stages={pipeline} busy={busy} current={current} />
+        {runs.length > 1 && <section className="panel strategy-comparison"><h2>策略对比</h2>
+          <p>点击某个策略查看对应的 Pipeline、净值和交易明细。不同实际区间的结果不能直接比较；历史收益不代表未来表现。</p>
+          <div className="table-scroll"><table><thead><tr>{['策略','实际区间','累计收益','最大回撤','成交','详情'].map(v => <th key={v}>{v}</th>)}</tr></thead>
+            <tbody>{runs.map(r => <tr key={r.id}><td>{r.name}</td><td>{r.result?.window.join(' → ') || '未完成'}</td><td>{r.result ? (r.result.performance.total_return * 100).toFixed(2) + '%' : '—'}</td><td>{r.result ? r.result.drawdown.toFixed(2) + '%' : '—'}</td><td>{r.result?.trades.length ?? '—'}</td><td><button disabled={busy} onClick={() => {Current(r.name); O(r.result); Pipeline(r.result?.pipeline || r.pipeline); E(r.error || '');}}>{r.error ? '查看阻塞原因' : '查看结果'}</button>{r.error && <small>{r.error}</small>}</td></tr>)}</tbody>
+          </table></div>
+        </section>}
+      </>}
       {tab === "factors" && evaluations.length > 0 && (
         <section>
           <h3>因子检验</h3>
@@ -360,6 +377,7 @@ export default function StrategyLab() {
                   target_ledger_id: "real_synced",
                 });
                 O({ ...out, plan: plan.id });
+                Runs(rows => rows.map(r => r.result?.experiment_id === out.experiment_id ? {...r, result: {...r.result, plan: plan.id}} : r));
               })
             }
             hidden={!!out.plan}
@@ -394,7 +412,7 @@ export default function StrategyLab() {
                     <tr key={i}>
                       <td>{r.date}</td>
                       <td>{r.ticker}</td>
-                      <td>{r.side === "BUY" ? "买入" : "卖出"}</td>
+                      <td>{r.side.toLowerCase() === "buy" ? "买入" : "卖出"}</td>
                       <td>{r.quantity}</td>
                       <td>{r.price}</td>
                       <td>{r.fee}</td>
