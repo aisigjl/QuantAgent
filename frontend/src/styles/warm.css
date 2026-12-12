@@ -533,3 +533,13 @@ button.metric-help {
 .room:not([data-view="技术与执行"]) .room-grid {grid-template-columns:1fr}
 .room [hidden]{display:none!important}
 @media(max-width:850px){.market-desk{grid-template-columns:1fr}.room .room-nav{position:static}}
+
+.room-switcher { display:flex; align-items:center; gap:8px; width:100%; min-width:0; }
+.room-switcher .search-inline { flex:0 0 clamp(220px,25vw,260px); }
+.room-switcher .search-field, .room-history button { box-sizing:border-box; height:36px; min-height:36px; }
+.room-switcher .search-field input[type="text"] { height:34px; min-height:0; }
+.room-switcher .results { left:0; right:auto; width:100%; }
+.room-history { display:flex; align-items:center; gap:8px; overflow-x:auto; white-space:nowrap; }
+.room-history > * { flex:none; }
+.results [role="listbox"] { display:grid; gap:3px; }
+.results [role="option"][aria-selected="true"] { background:var(--accent-soft); color:var(--accent-primary); }

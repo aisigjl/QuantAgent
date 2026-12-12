@@ -1,5 +1,5 @@
 import { Activity, ChartCandlestick, Command, MessagesSquare, PanelsTopLeft, Search, Settings2, SlidersHorizontal, Wallet } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -60,7 +60,7 @@ function DefaultStock() {
     async function resolve() {
       const last = localStorage.getItem(lastStockKey);
       let symbol = last && /^(?:\d{6}|\d{5}\.HK|[A-Z]{1,6}(?:\.[A-Z])?)$/.test(last) ? last : "";
-      let source = "上次查看";
+      let source = "";
       let stockName;
       if (!symbol) {
         const account = await api("/finance/watchlist");
@@ -112,9 +112,16 @@ function DefaultStock() {
   );
 }
 type StockQuery = { query: string; assetMarket: string };
-export function StockSearch({ guide = false }: { guide?: boolean }) {
+export function StockSearch({ guide = false, inline = false }: { guide?: boolean; inline?: boolean }) {
   const [search, setSearch] = useState<StockQuery>({ query: "", assetMarket: "ALL" });
   const { query, assetMarket } = search;
+  const [highlight, setHighlight] = useState(-1);
+  const listId = useId();
+  const local = guide || inline;
+  useEffect(() => { setHighlight(-1); }, [search]);
+  useEffect(() => {
+    if (highlight >= 0) document.getElementById(listId + highlight)?.scrollIntoView({ block: "nearest" });
+  }, [listId, highlight]);
   const [result, setResult] = useState<{ search: StockQuery; rows: Item[]; failed?: boolean }>();
   // Even if the user types A → B → A, only this exact request can be submitted.
   const current = result?.search === search ? result : undefined;
@@ -132,11 +139,11 @@ export function StockSearch({ guide = false }: { guide?: boolean }) {
   }
   useEffect(() => {
     clearSearch();
-    if (!guide) window.scrollTo(0, 0);
+    if (!local) window.scrollTo(0, 0);
   }, [loc.pathname]);
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (!guide && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (!local && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         input.current?.focus();
       }
@@ -171,26 +178,39 @@ export function StockSearch({ guide = false }: { guide?: boolean }) {
     if (current.rows.length) selectStock(current.rows[0]);
   }, [current, search]);
   return (
-    <div className={guide ? "search search-guide" : "search search-global"}>
+    <div className={inline ? "search search-inline" : guide ? "search search-guide" : "search search-global"}>
       <label className="search-field">
         <Search className="search-icon" aria-hidden="true" />
         <input
           type="text"
-          aria-label={guide ? "选股搜索" : "全局搜股"}
-          aria-keyshortcuts={guide ? undefined : "Control+K Meta+K"}
+          role="combobox"
+          aria-expanded={!!query.trim()}
+          aria-controls={query.trim() ? listId : undefined}
+          aria-activedescendant={highlight >= 0 ? listId + highlight : undefined}
+          aria-autocomplete="list"
+          aria-label={inline ? "切换分析标的" : guide ? "选股搜索" : "全局搜股"}
+          aria-keyshortcuts={local ? undefined : "Control+K Meta+K"}
           ref={input}
           value={query}
-          placeholder={guide ? "输入股票名称或代码" : "股票名称/代码"}
+          placeholder={inline ? "输入代码 / 名称切换标的" : guide ? "输入股票名称或代码" : "股票名称/代码"}
           onChange={(e) => setSearch({ query: e.target.value, assetMarket })}
           onBlur={() => { pendingEnter.current = null; }}
           onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229 || !query.trim()) return;
+            if (e.nativeEvent.isComposing || e.keyCode === 229 || !query.trim()) return;
+            const count = current?.rows.length || 0;
+            if (count && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+              e.preventDefault();
+              const down = e.key === "ArrowDown";
+              setHighlight(i => i < 0 ? (down ? 0 : count - 1) : (i + (down ? 1 : -1) + count) % count);
+              return;
+            }
+            if (e.key !== "Enter") return;
             e.preventDefault();
             if (!current) pendingEnter.current = search;
-            else if (current.rows.length) selectStock(current.rows[0]);
+            else if (current.rows.length) selectStock(current.rows[Math.max(0, highlight)]);
           }}
         />
-        {!guide && !query && (
+        {!local && !query && (
           <HoverTip as="kbd" aria-hidden="true" tip={/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}>
             <Command size={12} strokeWidth={2.5} />K
           </HoverTip>
@@ -209,11 +229,11 @@ export function StockSearch({ guide = false }: { guide?: boolean }) {
           {!current ? <span role="status">正在搜索…</span> : current.failed ? (
             <button onClick={() => setSearch({ ...search })}>搜索失败，点击重试</button>
           ) : !current.rows.length && <span role="status">当前范围内没有匹配的证券</span>}
-          {current?.rows.map((r) => (
-            <button key={r.symbol} onClick={() => selectStock(r)}>
+          <div role="listbox" id={listId} aria-label="匹配证券">{current?.rows.map((r, i) => (
+            <button type="button" role="option" aria-selected={highlight === i} id={listId + i} key={r.symbol} onClick={() => selectStock(r)}>
               {r.name}　{r.symbol}
             </button>
-          ))}
+          ))}</div>
         </div>
       )}
     </div>

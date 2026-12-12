@@ -131,7 +131,14 @@ export function StockRoom({ symbol, name }: { symbol: string; name?: string }) {
     { label: "技术位", price: calc?.technical_stop },
   ];
   return (
-    <div className="room" data-view={view}><div className="room-nav"><StockSearch guide/><select aria-label="最近查看" value="" onChange={e=>go("/stock/"+e.target.value)}><option value="">最近查看 ▾</option>{recent.map(r=><option key={r.symbol} value={r.symbol}>{r.name} {r.symbol}</option>)}</select>
+    <div className="room" data-view={view}><div className="room-nav"><div className="room-switcher">
+      <StockSearch inline />
+      <div className="room-history" aria-label="最近查看">
+        <span>最近查看</span>
+        {recent.map(r => <button type="button" key={r.symbol} aria-pressed={r.symbol === symbol}
+          onClick={() => go("/stock/" + r.symbol, {state: {stockName: r.name}})}>{r.name || r.symbol}</button>)}
+      </div>
+    </div>
       {["综合研判","技术与执行","多因子拆解","资讯与传导"].map(v=><button key={v} aria-pressed={v===view} onClick={()=>setView(v)}>{v}</button>)}</div>
       <section className="panel stock-overview">
         <StockHeader pack={p} symbol={symbol}>
