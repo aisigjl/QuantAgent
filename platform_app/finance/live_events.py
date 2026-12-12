@@ -93,6 +93,8 @@ def news(store,query="",limit=30,refresh=True,symbols=()):
     freshness = "live" if live else "cached" if rows else "fallback"
     if not rows and relevant(SEED):
         rows = [SEED.copy()]
+    from .sentiment import enrich
+    rows=enrich(rows)
     for r in rows:
         assoc = matches(store,r["title"]+r["snippet"])
         r.update(related_symbols=[s["symbol"] for s in assoc], industries=sorted({s["industry"] for s in assoc if s["industry"]}),

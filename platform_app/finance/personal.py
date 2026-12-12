@@ -219,21 +219,26 @@ def health(store, state=None):
                 )
                 lows = [b["low"] for b in market["bars"][-20:] if b.get("low")]
                 support = min(lows) if lows and min(lows) < price else None
-                stop, loss = protection(
-                    price, q, profile["max_single_trade_risk"], symbol, support
-                )
-                # Cost-to-current drawdown estimates fee-inclusive loss already incurred.
-                _, cost_loss = protection(
-                    a["cost"] / q, q, profile["max_single_trade_risk"], symbol
-                )
-                excess = round(
-                    max(0, float(cost_loss(price)) - profile["max_single_trade_risk"]),
-                    2,
-                )
-                risk |= excess > 0 or stop is None
-                evidence.append(
-                    f"含费用单笔预算 {profile['max_single_trade_risk']:,.2f} 元，超出单笔风险预算敞口 {excess:,.2f} 元（成本至收盘亏损含费用）"
-                )
+                try:
+                    stop, loss = protection(
+                        price, q, profile["max_single_trade_risk"], symbol, support
+                    )
+                    # Cost-to-current drawdown estimates fee-inclusive loss already incurred.
+                    _, cost_loss = protection(
+                        a["cost"] / q, q, profile["max_single_trade_risk"], symbol
+                    )
+                    excess = round(
+                        max(0, float(cost_loss(price)) - profile["max_single_trade_risk"]),
+                        2,
+                    )
+                    risk |= excess > 0 or stop is None
+                    evidence.append(
+                        f"含费用单笔预算 {profile['max_single_trade_risk']:,.2f} 元，超出单笔风险预算敞口 {excess:,.2f} 元（成本至收盘亏损含费用）"
+                    )
+                except ValueError:
+                    risk = True
+                    stop = excess = None
+                    evidence.append("该品种交易规则尚未接入：保留人民币估值，保护价与含费风险预算暂不可计算")
             tech = point_in_time_technicals(
                 market["bars"], [x for x in data["actions"] if x["ticker"] == symbol]
             )[quote_day]

@@ -224,6 +224,8 @@ def adjusted(store, symbol, adj, days=1250):
 def performance(curve, capital):
     import math
 
+    if not curve or capital <= 0:
+        return dict(annual_return=None, sharpe=None, total_return=None, sortino=None, cvar95=None, win_rate=None, payoff=None)
     series = pd.Series(
         [r["equity"] for r in curve],
         index=pd.to_datetime([r["date"] for r in curve]),
@@ -234,7 +236,12 @@ def performance(curve, capital):
     losses = daily[daily < 0]
     wins = daily[daily > 0]
     downside = (daily.clip(upper=0).pow(2).mean()) ** 0.5
+    volatility = daily.std(ddof=1)
     result = dict(
+        total_return=float(series.iloc[-1]/capital-1),
+        annual_return=float((series.iloc[-1]/capital)**(252/len(series))-1),
+        sharpe=float(daily.mean()/volatility*252**0.5) if len(daily)>1 and volatility>0 else None,
+        sharpe_basis="252 交易日年化，日收益样本标准差，无风险利率 0",
         sortino=float(daily.mean() / downside * 252**0.5) if downside else None,
         cvar95=float(daily[daily <= daily.quantile(0.05)].mean()),
         win_rate=float((daily > 0).mean()),

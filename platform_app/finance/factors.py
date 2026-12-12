@@ -307,6 +307,9 @@ def evaluate_factor(panel, markets, dates, window, horizon, actions=()):
             bottom_return=mean(y[:n]),
             top_turnover=None if last_top is None else 1 - len(top & last_top) / n,
         )
+        if len(pairs) >= 5:
+            fifth = max(1, len(pairs) // 5)
+            row.update(top20_return=mean(y[-fifth:]), bottom20_return=mean(y[:fifth]), quintile_count=fifth)
         last_top = top
     pearson = [row["ic"] for row in rows if row["ic"] is not None]
     ic_sd = stdev(pearson) if len(pearson) > 1 else 0

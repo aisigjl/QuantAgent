@@ -121,21 +121,27 @@ def router(store):
     api = APIRouter(prefix="/api/v1/finance")
 
     @api.get("/securities/search")
-    def search(q: str="", industry: str="", limit: int=Query(15, ge=1, le=100)):
+    def search(q: str="", industry: str="", asset_market: str="ALL", limit: int=Query(15, ge=1, le=100)):
+        from .multi_asset import metadata, SEEDS
+        from .rules import ETF_RULES
+        etfs="("+",".join("'"+symbol+"'" for symbol in sorted(set(ETF_RULES)|{s for s,r in SEEDS.items() if r[1]=="CN_ETF"}))+ ")"
+        if asset_market not in ("ALL", "CN_A", "CN_ETF", "FOREIGN"):
+            raise ValueError("未知市场筛选")
         q = q.strip().lower()
         with store.db() as db:
-            rows = db.execute("""SELECT s.*, EXISTS(SELECT 1 FROM watchlist_items w WHERE w.symbol=s.symbol) in_watchlist,
-            EXISTS(SELECT 1 FROM user_positions p WHERE p.symbol=s.symbol) in_positions FROM security_master s
+            rows = db.execute(f"""SELECT s.*, EXISTS(SELECT 1 FROM watchlist_items w WHERE w.symbol=s.symbol) in_watchlist,
+            (EXISTS(SELECT 1 FROM user_positions p WHERE p.symbol=s.symbol) OR EXISTS(SELECT 1 FROM foreign_positions f WHERE f.symbol=s.symbol)) in_positions FROM security_master s
             WHERE (?='' OR industry=?) AND (instr(symbol,?)=1 OR instr(name,?)>0 OR instr(pinyin_initials,?)=1)
+            AND (?='ALL' OR (?='CN_ETF' AND symbol IN {etfs}) OR (?='CN_A' AND length(symbol)=6 AND symbol NOT IN {etfs}) OR (?='FOREIGN' AND length(symbol)<>6))
             ORDER BY CASE WHEN symbol=? THEN 0 WHEN instr(symbol,?)=1 THEN 1 WHEN instr(name,?)=1 THEN 2
-            WHEN instr(name,?)>0 THEN 3 ELSE 4 END,symbol LIMIT ?""",(industry,industry,*([q]*7),limit))
-            if not rows and re.fullmatch(r"[0-9]{6}",q):
+            WHEN instr(name,?)>0 THEN 3 ELSE 4 END,symbol LIMIT ?""",(industry,industry,*([q]*3),*([asset_market]*4),*([q]*4),limit)).fetchall()
+            if not rows and re.fullmatch(r"[0-9]{6}",q) and asset_market == "ALL":
                 from .fact_pack import get_pack
                 try:get_pack(store,q)
                 except ValueError:return []
                 row=db.execute("SELECT *,0 in_watchlist,0 in_positions FROM security_master WHERE symbol=?",(q,)).fetchone()
                 rows=[row] if row else []
-            return [{**dict(r),"in_watchlist":bool(r["in_watchlist"]),"in_positions":bool(r["in_positions"])} for r in rows]
+            return [{**dict(r),**{k:v for k,v in metadata(r["symbol"]).items() if k != "name"},"in_watchlist":bool(r["in_watchlist"]),"in_positions":bool(r["in_positions"])} for r in rows]
 
     @api.post("/market/sync-securities")
     def securities():

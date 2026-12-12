@@ -1,3 +1,4 @@
+import { SentimentBadge, SentimentMeter } from "./SentimentBadge";
 import { useNavigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
 const StockChart = lazy(() => import("./StockChart"));
@@ -32,6 +33,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
     [calc, K] = useState<Item>(),
     [shares, H] = useState(100),
     [holding, G] = useState(false),
+    [foreignRecord, ForeignRecord] = useState<Item>(),
     [cost, Cost] = useState(0);
   const key = useRef(crypto.randomUUID());
   useEffect(() => {
@@ -58,14 +60,17 @@ export function StockRoom({ symbol }: { symbol: string }) {
     let ok = true;
     K(undefined);
     key.current = crypto.randomUUID();
-    if (entry > 0 && stop > 0 && stop < entry)
+    if (entry > 0 && stop > 0 && stop < entry && p?.execution_supported !== false)
       api(base + "/size", { entry, stop, account_id: account, mode })
         .then((r) => ok && K(r))
         .catch((e) => ok && M(e.message));
     return () => {
       ok = false;
     };
-  }, [base, entry, stop, account, mode]);
+  }, [base, entry, stop, account, mode, p?.execution_supported]);
+  useEffect(() => {
+    if (p?.research_only) api("/finance/multi-asset/positions").then(v => ForeignRecord(v.items.find((r:Item)=>r.symbol===symbol))).catch(e=>M(e.message));
+  }, [p?.research_only, symbol]);
   async function act(fn: () => Promise<any>) {
     B(true);
     M("");
@@ -113,7 +118,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
             <h2>
               {p.name}{" "}
               <strong className={q.change_pct > 0 ? "gain" : "loss"}>
-                {fmt(q.price)}　{fmt(q.change_pct)}%
+                {fmt(q.price)} {p.currency_label || "元"}　{fmt(q.change_pct)}%
               </strong>
             </h2>
           </div>
@@ -126,6 +131,11 @@ export function StockRoom({ symbol }: { symbol: string }) {
             带上下文去对话
           </button>
         </div>
+        <p>{p.market} · {p.rules_label}{q.data_status === 'stale' ? ' · 行情源不可用，展示历史缓存' : ''}</p>
+        {p.limitation && <p>{p.limitation}</p>}
+        {!p.research_only && p.execution_supported === false && <p>该 ETF 的交易撮合尚未接入；支持行情研究和手工持仓记录，不生成调仓指令。</p>}
+        <SentimentMeter value={p.sentiment} />
+        {p.social_heat && <p>公开关注热度：排名 {p.social_heat.rank} · {p.social_heat.as_of} · {p.social_heat_status==='stale'?'历史缓存':'来源返回'} · {p.social_heat.basis}</p>}
         <p>
           {q.source} · {q.as_of}　近 20 日区间 {fmt(t.low_20d)}–
           {fmt(t.high_20d)}
@@ -139,7 +149,8 @@ export function StockRoom({ symbol }: { symbol: string }) {
         </div>
         <div className="toolbar">
           <button
-            disabled={busy}
+            disabled={busy || p.research_only}
+            title={p.research_only ? '原币持仓可在下方记录；跨币种自选联动暂不可用' : undefined}
             onClick={() =>
               act(async () => {
                 const w = await api("/finance/watchlist");
@@ -156,6 +167,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
           </button>
           <button onClick={() => G(!holding)}>记持仓</button>
         </div>
+        {p.research_only && foreignRecord && <p>原币记录：{foreignRecord.shares} 股 · 每股成本 {foreignRecord.avg_cost} {p.currency_label}（可重新记录覆盖）</p>}
         {holding && (
           <div className="toolbar">
             <label>
@@ -167,7 +179,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
               />
             </label>
             <label>
-              每股成本
+              每股成本（{p.currency_label || "元"}）
               <input
                 type="number"
                 value={cost}
@@ -178,14 +190,15 @@ export function StockRoom({ symbol }: { symbol: string }) {
               disabled={busy}
               onClick={() =>
                 act(async () => {
-                  await api("/finance/portfolio/positions", {
+                  await api(p.research_only ? "/finance/multi-asset/positions" : "/finance/portfolio/positions", {
                     symbol,
-                    name: p.name,
+                    ...(p.research_only ? {} : {name:p.name}),
                     shares,
                     avg_cost: cost,
                   });
+                  if (p.research_only) ForeignRecord({shares,avg_cost:cost});
                   G(false);
-                  M("持仓已保存");
+                  M(p.research_only ? "原币持仓已保存，未计入人民币资产合计" : "持仓已保存");
                 })
               }
             >
@@ -355,7 +368,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
           </details>
         </div>
         <div>
-          <section className="panel">
+          <section className="panel" hidden={p.execution_supported === false}>
             <h2>止损与分批建仓</h2>
             <p>实盘账本</p>
             <div className="toolbar">
@@ -472,7 +485,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
               >
                 <a href={n.url} rel="noreferrer" target="_blank">
                   [{n.id}] {n.title}
-                </a>
+                </a> <SentimentBadge item={n} />
                 <small className="news-date">
                   {n.published_at?.slice(0, 10)} · {n.source}
                 </small>

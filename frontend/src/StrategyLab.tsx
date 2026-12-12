@@ -107,6 +107,7 @@ export default function StrategyLab() {
           results.push({
             id,
             rank_ic: row.rank_ic,
+            icir: row.icir, rank_icir: row.rank_icir, groups: row.factor_groups,
             profit: row.profit,
             drawdown: row.drawdown,
           });
@@ -206,11 +207,11 @@ export default function StrategyLab() {
                   ),
                 )}
                 {selectedFactors.includes("draft") && (
-                  <input
+                  <><input
                     aria-label="自定义因子公式"
                     value={dsl}
-                    onChange={(e) => D(e.target.value)}
-                  />
+                    onChange={(e) => {D(e.target.value); reset();}}
+                  /><button type="button" onClick={() => {D('(close - ts_mean(close,20)) / ts_mean(close,20)'); chooseFactors(['draft']); reset();}}>填入合法示例</button><button type="button" onClick={() => {D('close.shift(-1) / close - 1'); chooseFactors(['draft']); reset();}}>测试未来函数拦截</button><small>点击回测执行 AST 静态校验；禁止未来数据与任意方法调用。</small></>
                 )}
               </fieldset>
             ) : (
@@ -292,7 +293,7 @@ export default function StrategyLab() {
           <button
             className="primary"
             disabled={
-              !stocks.length ||
+              !stocks.length || stocks.some(r=>r.execution_supported===false || (r.currency && r.currency!=="CNY")) ||
               busy ||
               (!days && (!start || !end)) ||
               (tab === "factors" &&
@@ -314,18 +315,26 @@ export default function StrategyLab() {
         <section>
           <h3>因子检验</h3>
           {evaluations.map((r) => (
-            <p key={r.id}>
+            <article className="panel" key={r.id}><p>
               {factors.find((f) => f.factor_id === r.id)?.name || "自定义因子"}{" "}
-              · Rank IC {r.rank_ic?.toFixed(3) ?? "截面样本不足"} · 收益{" "}
+              · Rank IC {r.rank_ic?.toFixed(2) ?? "截面样本不足"} · ICIR {r.icir?.toFixed(2) ?? "样本不足或方差为零"} · Rank ICIR {r.rank_icir?.toFixed(2) ?? "—"} · 收益{" "}
               {r.profit} 元 · 回撤{" "}
               {r.drawdown == null ? "—" : r.drawdown.toFixed(2) + "%"}
-            </p>
+            </p>{r.groups && <><div style={{display:'flex',gap:'1rem'}}>{[['top20','Top 20%'],['bottom20','Bottom 20%']].map(([key,label]) => {
+              const value=r.groups[key];
+              const height=value == null ? 0 : Math.abs(value)/Math.max(Math.abs(r.groups.top20 ?? 0),Math.abs(r.groups.bottom20 ?? 0),0.0001)*70;
+              return <div key={key} style={{flex:1,textAlign:'center'}}><strong>{value == null ? '—' : (value*100).toFixed(2)+'%'}</strong><div role="img" aria-label={label+'收益 '+(value == null ? '暂无数据' : (value*100).toFixed(2)+'%')} style={{height:150,position:'relative'}}><div style={{position:'absolute',top:75,width:'100%',borderTop:'1px solid #988b7c'}}/><small style={{position:'absolute',top:76,left:0}}>0%</small><div style={{position:'absolute',top:value>=0?75-height:75,height,background:key==='top20'?'#8C4A32':'#d4c2a4',left:'20%',width:'60%'}}/></div><span>{label}</span></div>;
+            })}</div><small>{r.groups.basis} · {r.groups.valid_dates} 个有效截面；ICIR 未年化</small></>}</article>
           ))}
         </section>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" style={{border:"1px solid #9b3b32",padding:12,color:"#9b3b32"}}>{error}</p>}
       {tab === "strategy" && out && (
         <section className="panel" id="backtest-result">
+          <div className="market-strip">{[
+            ['累计收益',out.performance.total_return,'%'],['年化收益率',out.performance.annual_return,'%'],['夏普比率（Sharpe）',out.performance.sharpe,''],['最大回撤',out.drawdown/100,'%'],['相对沪深300超额收益',out.excess_return,'%']
+          ].map(([label,value,unit])=><article key={label as string}><small>{label}</small><strong>{value == null ? '—' : (Number(value)*(unit==='%'?100:1)).toFixed(2)+unit}</strong></article>)}</div>
+          <small>日胜率 {out.performance.win_rate == null ? '—' : (out.performance.win_rate*100).toFixed(2)+'%'} · 成交 {out.trades?.length || 0} 笔 · 夏普按252交易日年化，无风险利率0；超额收益为累计收益差，非回归 Alpha。</small>
           <h2>本次检验标的（{out.members.length} 只）</h2>
           <p>{names(out.members)}</p>
           <p>

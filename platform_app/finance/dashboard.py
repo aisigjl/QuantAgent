@@ -295,6 +295,9 @@ def router(store):
         if body.dsl_expression:
             from .factor_dsl import validate
             validate(body.dsl_expression)
+        from .multi_asset import metadata
+        if any(not metadata(s)["execution_supported"] for s in body.symbols):
+            raise ValueError("所选品种的交易撮合尚未接入，仅支持作战室研究与手工记录")
         ident = "selected"
         symbols=list(dict.fromkeys(body.symbols))
         with ThreadPoolExecutor(max_workers=4) as pool:
@@ -382,7 +385,16 @@ def router(store):
             prior = d
             last = r["equity"]
         return dict(
-            symbols=symbols, scores=study["metrics"]["latest_scores"],rank_ic=study["metrics"]["rank_ic_mean"],strategy_template=body.strategy_template or templates.get(body.idea,"top_k_equal_weight"),
+            symbols=symbols, scores=study["metrics"]["latest_scores"],rank_ic=study["metrics"]["rank_ic_mean"],
+            icir=study["metrics"]["icir"], rank_icir=study["metrics"]["rank_icir"],
+            factor_groups={
+                "top20": (sum(r["top20_return"] for r in study["metrics"]["daily"] if "top20_return" in r)/sum("top20_return" in r for r in study["metrics"]["daily"])) if any("top20_return" in r for r in study["metrics"]["daily"]) else None,
+                "bottom20": (sum(r["bottom20_return"] for r in study["metrics"]["daily"] if "bottom20_return" in r)/sum("bottom20_return" in r for r in study["metrics"]["daily"])) if any("bottom20_return" in r for r in study["metrics"]["daily"]) else None,
+                "basis": "每日截面前/后20%组的未来5日平均收益（次日开盘起算、未扣费；非可交易多空净值）",
+                "valid_dates": sum("top20_return" in r for r in study["metrics"]["daily"]),
+            },
+            excess_return=((last/body.capital-1)-(bench[hi]/bench[prev]-1)) if hi in bench and prev in bench else None,
+            strategy_template=body.strategy_template or templates.get(body.idea,"top_k_equal_weight"),
             curve=[
                 dict(
                     date=r["date"],

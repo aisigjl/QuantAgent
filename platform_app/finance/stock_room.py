@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from ..security import validate_url, use_environment_proxy
 from ..store import uid, now
 from . import fact_pack as fp, ledger
-from .market import Symbol
+from .multi_asset import AssetSymbol as Symbol
 from .research_accounts import describe
 
 TIP = "开启大模型可获得深度研判与自由追问"
@@ -181,6 +181,11 @@ class Sizing(BaseModel):
 
 
 def size(pack, acct, body):
+    if pack.get("execution_supported") is False:
+        raise ValueError("该品种的交易撮合尚未接入，仅支持行情研究与手工持仓记录")
+    if pack.get("currency", "CNY") != "CNY":
+        raise ValueError("港美股采用原币记录；未接入汇率与交易规则，人民币仓位试算不可用")
+    from .rules import ETF_RULES
     current = pack["quote"].get("price")
     if not current:
         raise ValueError("需要可核验的现价后才能计算")
@@ -245,7 +250,7 @@ def size(pack, acct, body):
             max(5, r["price"] * r["shares"] * 0.00025) for r in rows if r["shares"]
         )
         exit_cost = (
-            max(5, stop * lots * 100 * 0.00025) + stop * lots * 100 * 0.0005
+            max(5, stop * lots * 100 * 0.00025) + stop * lots * 100 * (0 if pack["symbol"] in ETF_RULES else 0.0005)
             if lots
             else 0
         )
@@ -319,7 +324,7 @@ def router(store):
         facts = evidence(pack)
         q = body.messages[-1].content
         acct = describe(store, body.account_id)
-        if pack["quote"].get("price"):
+        if pack["quote"].get("price") and pack.get("currency", "CNY") == "CNY":
             entry = (
                 round(pack["quote"]["price"] * 0.95, 2)
                 if "5%" in q or "5％" in q
