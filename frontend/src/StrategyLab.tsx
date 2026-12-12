@@ -128,6 +128,28 @@ export default function StrategyLab() {
       }
     });
   }
+  const runButton = (
+    <button
+      className="primary"
+      disabled={
+        !stocks.length || stocks.some(r=>r.execution_supported===false || (r.currency && r.currency!=="CNY")) ||
+        busy || (tab === "strategy" && (!strategies.length || (compare && compareIds.length < 2))) ||
+        (!days && (!start || !end)) ||
+        (tab === "factors" &&
+          (!selectedFactors.length || stocks.length < 5))
+      }
+      onClick={run}
+    >
+      <Play aria-hidden="true" />
+      {busy
+        ? "计算中…"
+        : tab === "paper"
+          ? "创建纸面模拟盘"
+          : tab === "factors"
+            ? "用此因子立即回测"
+            : compare ? "运行策略对比" : "运行回测"}
+    </button>
+  );
   return (
     <>
       <h1>策略与因子</h1>
@@ -154,9 +176,10 @@ export default function StrategyLab() {
             reset();
           }}
         />
-        <section className="panel">
+        <section className={tab === "factors" ? "panel factor-workshop" : "panel"}>
           <div className="section-title">
             <h2>{tabs[tab]}</h2>
+            {tab === "factors" && runButton}
             {tab === "strategy" && (
               <button aria-pressed={pro} onClick={() => P(!pro)}>
                 <SlidersHorizontal aria-hidden="true" />
@@ -166,56 +189,58 @@ export default function StrategyLab() {
           </div>
           <div className="toolbar">
             {tab === "factors" ? (
-              <fieldset>
+              <fieldset className="factor-options">
                 <legend>选择因子</legend>
-                {["量价动量", "波动与风险", "估值与财务", "自定义公式"].map(
-                  (group, i) => (
-                    <fieldset key={group}>
-                      <legend>{group}</legend>
-                      {(i === 3
-                        ? [
-                            {
-                              factor_id: "draft",
-                              name: "自定义公式（AST 校验）",
-                            },
-                          ]
-                        : factors.filter(
-                            (f) =>
-                              f.applicable_regime &&
-                              (f.factor_id.endsWith("_pit")
-                                ? 2
-                                : f.category === "波动"
-                                  ? 1
-                                  : 0) === i,
-                          )
-                      ).map((f) => (
-                        <label key={f.factor_id}>
-                          <input
-                            type="checkbox"
-                            checked={selectedFactors.includes(f.factor_id)}
-                            onChange={(e) => {
-                              chooseFactors(
-                                e.target.checked
-                                  ? [...selectedFactors, f.factor_id]
-                                  : selectedFactors.filter(
-                                      (id) => id !== f.factor_id,
-                                    ),
-                              );
-                              setEvaluations([]);
-                            }}
-                          />
-                          {f.name}
-                        </label>
-                      ))}
-                    </fieldset>
-                  ),
-                )}
+                <div className="factor-groups">
+                  {["量价动量", "波动与风险", "估值与财务", "自定义公式"].map(
+                    (group, i) => (
+                      <fieldset key={group}>
+                        <legend>{group}</legend>
+                        {(i === 3
+                          ? [
+                              {
+                                factor_id: "draft",
+                                name: "自定义公式（AST 校验）",
+                              },
+                            ]
+                          : factors.filter(
+                              (f) =>
+                                f.applicable_regime &&
+                                (f.factor_id.endsWith("_pit")
+                                  ? 2
+                                  : f.category === "波动"
+                                    ? 1
+                                    : 0) === i,
+                            )
+                        ).map((f) => (
+                          <label key={f.factor_id}>
+                            <input
+                              type="checkbox"
+                              checked={selectedFactors.includes(f.factor_id)}
+                              onChange={(e) => {
+                                chooseFactors(
+                                  e.target.checked
+                                    ? [...selectedFactors, f.factor_id]
+                                    : selectedFactors.filter(
+                                        (id) => id !== f.factor_id,
+                                      ),
+                                );
+                                setEvaluations([]);
+                              }}
+                            />
+                            {f.name}
+                          </label>
+                        ))}
+                      </fieldset>
+                    ),
+                  )}
+                </div>
                 {selectedFactors.includes("draft") && (
-                  <><input
+                  <div className="factor-formula"><input
                     aria-label="自定义因子公式"
                     value={dsl}
                     onChange={(e) => {D(e.target.value); reset();}}
-                  /><button type="button" onClick={() => {D('(close - ts_mean(close,20)) / ts_mean(close,20)'); chooseFactors(['draft']); reset();}}>填入合法示例</button><button type="button" onClick={() => {D('close.shift(-1) / close - 1'); chooseFactors(['draft']); reset();}}>测试未来函数拦截</button><small>点击回测执行 AST 静态校验；禁止未来数据与任意方法调用。</small></>
+                  /><button type="button" onClick={() => {D('(close - ts_mean(close,20)) / ts_mean(close,20)'); chooseFactors(['draft']); reset();}}>填入合法示例</button><button type="button" onClick={() => {D('close.shift(-1) / close - 1'); chooseFactors(['draft']); reset();}}>测试未来函数拦截</button><small>点击回测执行 AST 静态校验；禁止未来数据与任意方法调用。</small></div>
                 )}
               </fieldset>
             ) : (
@@ -303,26 +328,7 @@ export default function StrategyLab() {
                 <Repeat2 aria-hidden="true" />一键切换代表池</button>
             </p>
           )}
-          <button
-            className="primary"
-            disabled={
-              !stocks.length || stocks.some(r=>r.execution_supported===false || (r.currency && r.currency!=="CNY")) ||
-              busy || (tab === "strategy" && (!strategies.length || (compare && compareIds.length < 2))) ||
-              (!days && (!start || !end)) ||
-              (tab === "factors" &&
-                (!selectedFactors.length || stocks.length < 5))
-            }
-            onClick={run}
-          >
-            <Play aria-hidden="true" />
-            {busy
-              ? "计算中…"
-              : tab === "paper"
-                ? "创建纸面模拟盘"
-                : tab === "factors"
-                  ? "用此因子立即回测"
-                  : compare ? "运行策略对比" : "运行回测"}
-          </button>
+          {tab !== "factors" && runButton}
         </section>
       </fieldset>
       {tab === 'strategy' && <>

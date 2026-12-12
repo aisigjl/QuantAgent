@@ -347,3 +347,38 @@ button.metric-help {
 .strategy-comparison table { min-width: 760px; }
 .backtest-pipeline { scroll-margin-top: 90px; }
 @media (max-width: 639px) { .backtest-pipeline { scroll-margin-top: 180px; } }
+
+.factor-workshop > .section-title {
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.factor-workshop > .section-title h2 { margin: 0; }
+.factor-workshop > .toolbar { align-items: end; gap: 12px 16px; }
+.factor-options { flex: 0 0 100%; margin: 0; padding: 0; border: 0; }
+.factor-options > legend { margin-bottom: 10px; padding: 0; font-weight: 650; }
+.factor-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+}
+.factor-groups fieldset {
+  margin: 0;
+  padding: 8px 12px 12px;
+  background: var(--bg-subtle);
+}
+.factor-groups legend { padding: 0 4px; font-size: 14px; font-weight: 650; }
+.factor-groups label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.factor-groups label:has(:checked) { background: var(--accent-soft); color: var(--accent-primary); }
+.factor-groups input[type="checkbox"] { flex: none; margin: 0; }
+.factor-formula { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.factor-formula input { flex: 1 1 100%; font-family: monospace; }
+.factor-formula small { flex-basis: 100%; }
