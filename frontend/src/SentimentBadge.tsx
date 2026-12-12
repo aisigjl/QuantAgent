@@ -1,9 +1,8 @@
-import { HoverTip } from "./HoverTip";
 import type { Item } from './api';
 export function SentimentBadge({ item }: { item: Item }) {
   if (!item.sentiment_label) return null;
   const color = item.sentiment_score > 0 ? '#8C4A32' : item.sentiment_score < 0 ? '#426452' : '#77716a';
-  return <HoverTip as="span" className="pill" style={{color}} tip={item.sentiment_method}>{item.sentiment_label} {item.sentiment_score > 0 ? '+' : ''}{item.sentiment_score}</HoverTip>;
+  return <span className="pill" style={{color}}>{item.sentiment_label} {item.sentiment_score > 0 ? '+' : ''}{item.sentiment_score}</span>;
 }
 export function SentimentMeter({ value }: { value: Item | undefined }) {
   const score = value?.score;
