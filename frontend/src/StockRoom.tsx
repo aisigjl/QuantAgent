@@ -1,4 +1,5 @@
 import { SentimentBadge } from "./SentimentBadge";
+import { HistoryEvidence, TechnicalPanel } from "./StockInsights";
 import { StockHeader } from "./StockHeader";
 import { BookCheck, BookOpen, ListPlus, MessagesSquare, RefreshCw, Save, ScanSearch, Star } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -28,7 +29,6 @@ export function StockRoom({ symbol }: { symbol: string }) {
     [report, R] = useState<Item>(),
     [pipeline, SetPipeline] = useState<Item>({}),
     [pipelineInterrupted, SetPipelineInterrupted] = useState(false),
-    [matrix, Matrix] = useState<Item>(),
     [phase, Phase] = useState(""),
     [input, I] = useState(""),
     [busy, B] = useState(false),
@@ -115,7 +115,6 @@ export function StockRoom({ symbol }: { symbol: string }) {
         {msg || "正在核对公司行情、公告及历史样本…"}
       </section>
     );
-  const a = p.analogues;
   const stopPresets = [
     { label: "紧止损 −5%", price: +(entry * 0.95).toFixed(2) },
     { label: "标准 −8%", price: +(entry * 0.92).toFixed(2) },
@@ -236,24 +235,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
                 </div>
               );
             })}
-            <h3>历史相似情境</h3>
-            <p>
-              {a.relaxed ? "已适度放宽相似区间，命中" : "观察到"}{" "}
-              {a.sample_count} 次{a.sample_count < 3 ? "（样本偏少）" : ""}，后
-              10 日胜率 {fmt(a.win_rate_10d)}
-              %，平均收益 {fmt(a.avg_return_10d)}%，最大回调{" "}
-              {fmt(a.max_drawdown_10d)}%。
-            </p>
-            <details>
-              <summary>证据评分 {p.confidence}/100 · 查看计算依据</summary>
-              <p>{p.formula}</p>
-              {p.breakdown.map((r: Item) => (
-                <p key={r.key}>
-                  {r.label} · {r.reason}
-                </p>
-              ))}
-              <code>sum(value × weight)</code>
-            </details>
+            <HistoryEvidence pack={p} />
           </section>
           <section className="panel decision-panel">
             <AgentPipelineTrace nodes={pipeline} mode={report?.mode} interrupted={pipelineInterrupted} phase={phase} />
@@ -349,33 +331,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
               </p>
             ))}
           </section>
-          <details
-            onToggle={(e) => {
-              if (e.currentTarget.open && !matrix)
-                api("/stock/" + symbol + "/technical-matrix")
-                  .then(Matrix)
-                  .catch((e) => M(e.message));
-            }}
-          >
-            <summary>扩展技术指标与价格行为</summary>
-            {matrix && (
-              <>
-                <p>{matrix.indicators.summary}</p>
-                {Object.entries(matrix.indicators.indicators || {}).map(
-                  ([k, v]) => (
-                    <p key={k}>
-                    <b>{k.toUpperCase()}</b><MetricHelp name={k.toUpperCase()} />　
-                      {Object.entries(v as Item)
-                        .filter(([, x]) => typeof x === "number")
-                        .map(([n, x]) => n + " " + fmt(x))
-                        .join(" · ")}
-                    </p>
-                  ),
-                )}
-                <p>{matrix.price_action.summary}</p>
-              </>
-            )}
-          </details>
+          <TechnicalPanel key={symbol} symbol={symbol} pack={p} />
         </div>
         <div>
           <section className="panel position-sizing" hidden={p.execution_supported === false}>

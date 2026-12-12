@@ -1,0 +1,83 @@
+.stock-insights { container-type: inline-size; font-size: 14px; }
+.history-evidence { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 16px; }
+.insight-title, .technical-panel > summary, .evidence-details > summary, .evidence-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.insight-title { flex-wrap: wrap; justify-content: space-between; margin-bottom: 12px; }
+.insight-title h3 { margin: 0; }
+.insight-title small, .insight-empty { color: var(--text-muted); font-size: 13px; }
+.insight-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 14px 0;
+  background: #f4f7f2;
+  border-radius: 10px;
+  margin: 0;
+}
+.insight-stats > div { padding-inline: clamp(9px, 2cqi, 18px); overflow-wrap: anywhere; }
+.insight-stats > div + div { border-left: 1px solid #d8e2d7; }
+.insight-stats dt { font-size: 13px; color: var(--text-secondary); }
+.insight-stats dd { margin: 4px 0 0; font-size: 17px; font-weight: 650; }
+.insight-stats small { font-size: 12px; display: block; font-weight: 400; }
+.technical-panel { margin-top: 12px; }
+.technical-panel > summary { justify-content: space-between; }
+.technical-panel[open] > summary { margin-bottom: 18px; }
+.technical-panel > summary, .evidence-details > summary { list-style: none; }
+.technical-panel > summary::-webkit-details-marker, .evidence-details > summary::-webkit-details-marker { display: none; }
+.technical-panel[open] > summary svg, .evidence-details[open] > summary svg { transform: rotate(180deg); }
+.evidence-details { border: 0; background: none; padding: 0; margin-top: 12px; }
+.evidence-details > summary { min-height: 34px; color: var(--text-primary); }
+.evidence-details strong { color: var(--accent-primary); font-size: 17px; }
+.evidence-details strong small { font-weight: 400; font-size: 13px; }
+.evidence-action { margin-left: auto; gap: 4px; font-size: 13px; color: var(--accent-primary); }
+.score-row {
+  display: grid;
+  grid-template-columns: 7em 4em 3.4em 5em minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 12px 10px;
+}
+.score-row + .score-row, .indicator-row + .indicator-row { border-top: 1px solid #e1e7df; }
+.score-row > :is(:nth-child(2),:nth-child(3),:nth-child(4)) { text-align: right; }
+.score-row > :last-child { margin-left: 12px; font-size: 13px; color: var(--text-secondary); }
+.score-row strong { font-size: 14px; }
+.score-total { text-align: right; font-size: 13px; color: var(--text-secondary); padding: 10px 8px 0; border-top: 1px solid var(--border); }
+.score-header { padding-block: 7px; background: var(--bg-subtle); color: var(--text-secondary); border-radius: 6px; }
+.score-header > * { font-size: 13px; }
+.indicator-tabs { margin: 16px 0 6px; }
+.indicator-tabs button { padding: 5px 16px; min-height: 32px; }
+.indicator-row {
+  display: grid;
+  grid-template-columns: 11em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding-block: 13px;
+}
+.indicator-row:last-child { padding-bottom: 0; }
+.indicator-label, .indicator-fields { display: flex; align-items: center; flex-wrap: wrap; }
+.indicator-label small { margin-left: 6px; color: var(--text-muted); }
+.indicator-label .metric-help { opacity: .75; width: 16px; height: 16px; min-height: 16px; font-size: 11px; }
+.indicator-fields { gap: 5px 16px; color: var(--text-secondary); font-size: 13px; }
+.indicator-fields b { color: var(--text-primary); margin-left: 2px; font-weight: 550; font-size: 14px; }
+.indicator-note { color: var(--accent-primary); font-size: 13px; }
+@container (max-width: 620px) {
+  .score-row { grid-template-columns: 1fr 3.9em 3em 4.4em; gap: 4px; padding-inline: 4px; font-size: 13px; }
+  .score-row > :last-child { grid-column: 1/-1; margin: 0; }
+  .score-header > :last-child { display: none; }
+  .indicator-row { grid-template-columns: minmax(0,1fr) auto; gap: 6px; }
+  .indicator-fields { grid-column: 1/-1; grid-row: 2; }
+}
+@container (max-width: 475px) {
+  .insight-stats { grid-template-columns: repeat(2, minmax(0,1fr)); row-gap: 14px; }
+  .insight-stats > div { padding-inline: 12px; }
+  .insight-stats > div:nth-child(3) { border: 0; }
+  .indicator-tabs { width: 100%; }
+  .indicator-tabs button { flex: 1; padding-inline: 3px; }
+}
+@container (max-width: 300px) {
+  .score-row { grid-template-columns: 1fr 3.25em 2.75em 4.2em; padding-inline: 0; }
+  .score-row, .score-row strong, .score-header > * { font-size: 12px; }
+  .indicator-label { font-size: 13px; }
+}
