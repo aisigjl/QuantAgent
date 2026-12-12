@@ -104,16 +104,27 @@ function DefaultStock() {
     </section>
   );
 }
+type StockQuery = { query: string; assetMarket: string };
 function StockSearch({ guide = false }: { guide?: boolean }) {
-  const [query, Q] = useState(""),
-    [assetMarket, Market] = useState("ALL"),
-    [rows, R] = useState<Item[]>([]);
+  const [search, setSearch] = useState<StockQuery>({ query: "", assetMarket: "ALL" });
+  const { query, assetMarket } = search;
+  const [result, setResult] = useState<{ search: StockQuery; rows: Item[]; failed?: boolean }>();
+  // Even if the user types A → B → A, only this exact request can be submitted.
+  const current = result?.search === search ? result : undefined;
+  const pendingEnter = useRef<StockQuery | null>(null);
   const input = useRef<HTMLInputElement>(null),
     go = useNavigate(),
     loc = useLocation();
+  function clearSearch() {
+    pendingEnter.current = null;
+    setSearch((previous) => previous.query ? { ...previous, query: "" } : previous);
+  }
+  function selectStock(symbol: string) {
+    clearSearch();
+    go("/stock/" + symbol);
+  }
   useEffect(() => {
-    Q("");
-    R([]);
+    clearSearch();
     if (!guide) window.scrollTo(0, 0);
   }, [loc.pathname]);
   useEffect(() => {
@@ -122,8 +133,8 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
         e.preventDefault();
         input.current?.focus();
       }
-      if (e.key === "Escape") {
-        Q("");
+      if (e.key === "Escape" && !e.isComposing) {
+        clearSearch();
         input.current?.blur();
       }
     }
@@ -131,19 +142,27 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
   useEffect(() => {
+    if (!query.trim()) return;
     let live = true;
     const t = setTimeout(() => {
-      if (query.trim())
-        api("/finance/securities/search?q=" + encodeURIComponent(query) + "&asset_market=" + assetMarket)
-          .then((v) => live && R(v))
-          .catch(() => R([]));
-      else R([]);
+      api("/finance/securities/search?q=" + encodeURIComponent(query.trim()) + "&asset_market=" + assetMarket)
+        .then((rows) => {
+          if (live) setResult({ search, rows });
+        })
+        .catch(() => {
+          if (live) setResult({ search, rows: [], failed: true });
+        });
     }, 150);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [query, assetMarket]);
+  }, [search]);
+  useEffect(() => {
+    if (!current || pendingEnter.current !== search) return;
+    pendingEnter.current = null;
+    if (current.rows.length) selectStock(current.rows[0].symbol);
+  }, [current, search]);
   return (
     <div className={guide ? "search search-guide" : "search search-global"}>
       <label className="search-field">
@@ -154,20 +173,34 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
           ref={input}
           value={query}
           placeholder={guide ? "输入股票名称或代码" : "股票名称/代码"}
-          onChange={(e) => Q(e.target.value)}
+          onChange={(e) => setSearch({ query: e.target.value, assetMarket })}
+          onBlur={() => { pendingEnter.current = null; }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && rows[0]) go("/stock/" + rows[0].symbol);
+            if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229 || !query.trim()) return;
+            e.preventDefault();
+            if (!current) pendingEnter.current = search;
+            else if (current.rows.length) selectStock(current.rows[0].symbol);
           }}
         />
         {!guide && !query && (
           <kbd aria-hidden="true">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}</kbd>
         )}
       </label>
-      {query && (
+      {query.trim() && (
         <div className="results">
-          <div className="toolbar">{[["ALL","全部"],["CN_A","A股"],["CN_ETF","ETF"],["FOREIGN","港美股"]].map(([id,label])=><button key={id} aria-pressed={assetMarket===id} onClick={()=>Market(id)}>{label}</button>)}</div>
-          {rows.map((r) => (
-            <button key={r.symbol} onClick={() => go("/stock/" + r.symbol)}>
+          <div className="toolbar">
+            {[["ALL","全部"],["CN_A","A股"],["CN_ETF","ETF"],["FOREIGN","港美股"]].map(([id,label]) => (
+              <button key={id} aria-pressed={assetMarket === id}
+                onClick={() => { if (assetMarket !== id) setSearch({ query, assetMarket: id }); }}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {!current ? <span role="status">正在搜索…</span> : current.failed ? (
+            <button onClick={() => setSearch({ ...search })}>搜索失败，点击重试</button>
+          ) : !current.rows.length && <span role="status">当前范围内没有匹配的证券</span>}
+          {current?.rows.map((r) => (
+            <button key={r.symbol} onClick={() => selectStock(r.symbol)}>
               {r.name}　{r.symbol}
             </button>
           ))}
