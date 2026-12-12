@@ -64,7 +64,7 @@ export function TargetUniversePicker({
   }, [mode, query, industry, pool, pools, holdings, watchlist, assetMarket]);
   const has = (s: string) => value.some((v) => v.symbol === s);
   return (
-    <section className="panel">
+    <section className="panel universe-picker">
       <h2>选择目标股票池</h2>
       <div className="toolbar">
         {[

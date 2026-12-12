@@ -6,6 +6,7 @@ const StockChart = lazy(() => import("./StockChart"));
 import { useEffect, useRef, useState } from "react";
 import { api, type Item } from "./api";
 import { AgentPipelineTrace } from "./AgentPipelineTrace";
+import { MetricHelp } from "./MetricHelp";
 const labels: Record<string, string> = {
   macro_chain_score: "上游与宏观",
   fundamental_pit_score: "财报与估值",
@@ -129,16 +130,19 @@ export function StockRoom({ symbol }: { symbol: string }) {
               </strong>
             </h2>
           </div>
-          <button onClick={() => V(revision + 1)}>
-            <RefreshCw aria-hidden="true" />刷新数据</button>
-          <button className="primary"
-            onClick={() =>
-              go("/chat", { state: { stock: { symbol, name: p.name } } })
-            }
-          >
-            <MessagesSquare aria-hidden="true" />
-            带上下文去对话
-          </button>
+          <div className="actions stock-actions">
+            <button onClick={() => V(revision + 1)}>
+              <RefreshCw aria-hidden="true" />刷新数据
+            </button>
+            <button className="primary"
+              onClick={() =>
+                go("/chat", { state: { stock: { symbol, name: p.name } } })
+              }
+            >
+              <MessagesSquare aria-hidden="true" />
+              带上下文去对话
+            </button>
+          </div>
         </div>
         <p>{p.market} · {p.rules_label}{q.data_status === 'stale' ? ' · 行情源不可用，展示历史缓存' : ''}</p>
         {p.limitation && <p>{p.limitation}</p>}
@@ -237,7 +241,11 @@ export function StockRoom({ symbol }: { symbol: string }) {
               return (
                 <div className="factor-meter" key={k}>
                   <b>{n}</b>
-                  <progress value={v ?? 0} max={100} />
+                  {v == null ? (
+                    <span className="factor-unavailable" aria-hidden="true" />
+                  ) : (
+                    <progress aria-label={n} value={v} max={100} />
+                  )}
                   <span>
                     {v == null
                       ? "样本不足"
@@ -385,7 +393,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
                 {Object.entries(matrix.indicators.indicators || {}).map(
                   ([k, v]) => (
                     <p key={k}>
-                      <b>{k.toUpperCase()}</b>　
+                    <b>{k.toUpperCase()}</b><MetricHelp name={k.toUpperCase()} />　
                       {Object.entries(v as Item)
                         .filter(([, x]) => typeof x === "number")
                         .map(([n, x]) => n + " " + fmt(x))

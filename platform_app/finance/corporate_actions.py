@@ -12,6 +12,7 @@ import pandas as pd
 import requests
 
 from .rules import ETF_RULES
+from .distributions import attach_payment_dates
 
 STOCK_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get'
 
@@ -121,6 +122,8 @@ def sync(store, symbol):
     primary_dates = {a['effective_date'] for a in actions}
     if cached:
         actions += [a for a in cached['actions'] if a.get('source') == '新浪财经 · 已实施分红补充' and a['effective_date'] not in primary_dates]
+    if symbol not in ETF_RULES:
+        attach_payment_dates(store, symbol, actions)
     store.save('market_corporate_actions',dict(actions=actions,fetched_at=time()),symbol)
     return dict(status='synced', count=len(actions))
 

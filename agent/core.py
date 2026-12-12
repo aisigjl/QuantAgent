@@ -191,9 +191,16 @@ def _is_native_tooling_error(error: Exception | str) -> bool:
 # ============================================================
 
 # ---- 原生 Function Calling 模式的系统提示词（动态生成） ----
+def _book_guidance(registry) -> str:
+    if "search_finance_books" not in registry.tool_names:
+        return "本次对话未启用本地书籍检索，不得声称已查阅书籍或新增书籍引用。"
+    return "如果用户问题涉及交易心理、趋势线、形态、支撑阻力、止损纪律等书籍知识，可调用 search_finance_books 补充依据。"
+
+
 def _build_native_system_prompt(registry) -> str:
     """根据已注册的工具动态生成原生模式的 System Prompt。"""
-    tools_text = registry.get_tools_text_description()
+    books = "5. **search_finance_books** — 检索本地金融书籍知识库\n" if "search_finance_books" in registry.tool_names else ""
+    web_index = 6 if books else 5
     return f"""你是一位专业量化交易分析师 AI 助手。你的任务是帮助用户分析股票市场数据并给出交易建议。
 
 ## 你的能力
@@ -202,15 +209,14 @@ def _build_native_system_prompt(registry) -> str:
 2. **calculate_technical_indicators** — 计算 MA/MACD/RSI/布林带等技术指标
 3. **analyze_price_action** — 分析价格行为（支撑/阻力/趋势/形态）
 4. **generate_trading_signal** — 综合所有数据生成交易信号
-5. **search_finance_books** — 检索本地金融书籍知识库，参考技术分析和交易心理内容
-6. **search_financial_web** — 检索白名单金融网站的公开信息，返回标题、URL、来源和抓取时间
-7. **fetch_financial_source_url** — 抓取白名单金融网站单个 URL 的公开页面文本
+{books}{web_index}. **search_financial_web** — 检索白名单金融网站的公开信息，返回标题、URL、来源和抓取时间
+{web_index + 1}. **fetch_financial_source_url** — 抓取白名单金融网站单个 URL 的公开页面文本
 
 ## 工作流程
 当用户要求分析某只股票时，请遵循以下流程：
 1. 先用 fetch_historical_data 获取数据
 2. 再分别调用 calculate_technical_indicators 和 analyze_price_action 进行分析
-3. 如果用户问题涉及交易心理、趋势线、形态、支撑阻力、止损纪律等书籍知识，可调用 search_finance_books 补充依据
+3. {_book_guidance(registry)}
 4. 如果用户问题涉及最新新闻、政策、网站信息、Quantpedia策略、财联社/新浪/Wind/万方等来源，必须调用 search_financial_web 或 fetch_financial_source_url
 5. 最后调用 generate_trading_signal 生成交易建议
 6. 用通俗易懂的中文向用户总结分析结果
@@ -258,7 +264,7 @@ def _build_text_mode_system_prompt(tool_registry) -> str:
 当用户要求分析某只股票时，请遵循以下流程：
 1. 先用 fetch_historical_data 获取数据
 2. 再分别调用 calculate_technical_indicators 和 analyze_price_action 进行分析
-3. 如果用户问题涉及交易心理、趋势线、形态、支撑阻力、止损纪律等书籍知识，可调用 search_finance_books 补充依据
+3. {_book_guidance(tool_registry)}
 4. 如果用户问题涉及最新新闻、政策、网站信息、Quantpedia策略、财联社/新浪/Wind/万方等来源，必须调用 search_financial_web 或 fetch_financial_source_url
 5. 最后调用 generate_trading_signal 生成交易建议
 6. 用通俗易懂的中文向用户总结分析结果
@@ -353,7 +359,7 @@ class TradingAgent:
             Agent 的最终回复文本
         """
         step_count = 0
-        self._current_task_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+        self._current_task_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         self.memory.add_message("user", user_message)
 
         if self.verbose:
@@ -727,7 +733,19 @@ class TradingAgent:
             print(f"  🔧 调用工具: {tool_name}({args_preview})")
 
         tool_args = self._prepare_tool_args(tool_name, tool_args)
-        result = self.registry.execute(tool_name, tool_args)
+        ticker = str(tool_args.get("ticker") or "").strip().upper()
+        if tool_name == "fetch_historical_data" and ticker:
+            # A failed refresh must not leave old bars or derived signals usable.
+            wm = self.memory.ticker_memory(self._current_task_id, ticker)
+            wm.raw_data = wm.indicators = wm.price_action = wm.trading_signal = None
+        if tool_name in {"calculate_technical_indicators", "analyze_price_action"} and not tool_args.get("data_json"):
+            result = dict(success=False, ticker=ticker, error="请指定完整股票代码，并先用 fetch_historical_data 获取该股票行情。")
+        elif tool_name == "generate_trading_signal" and not tool_args.get("context_data"):
+            result = dict(success=False, ticker=ticker, error="请先获取该股票行情并计算对应的技术指标或价格行为。")
+        else:
+            result = self.registry.execute(tool_name, tool_args)
+            if tool_name == "fetch_historical_data" and result.get("success") and str(result.get("ticker") or "").upper() != ticker:
+                result = dict(success=False, ticker=ticker, error="返回行情与请求代码不一致，请核对交易所后重新取数。")
         self.stats["tool_calls"] += 1
 
         if self.verbose:
@@ -762,25 +780,26 @@ class TradingAgent:
     def _prepare_tool_args(self, tool_name: str, tool_args: dict) -> dict:
         """Fill large or derived arguments from local working memory."""
         tool_args = dict(tool_args or {})
-        wm = self.memory.get_current_working(self._current_task_id)
-
-        if tool_name in {"calculate_technical_indicators", "analyze_price_action"}:
-            if not tool_args.get("data_json") and wm.raw_data and wm.raw_data.get("success"):
-                tool_args["data_json"] = wm.raw_data.get("data", [])
-            if not tool_args.get("ticker") and wm.ticker:
-                tool_args["ticker"] = wm.ticker
-
+        if tool_name not in {"calculate_technical_indicators", "analyze_price_action", "generate_trading_signal"}:
+            return tool_args
+        ticker = str(tool_args.get("ticker") or self.memory.sole_ticker(self._current_task_id)).strip().upper()
+        tool_args["ticker"] = ticker
+        wm = self.memory.ticker_memory(self._current_task_id, ticker)
         if tool_name == "generate_trading_signal":
-            if not tool_args.get("context_data"):
-                context_data = {}
-                if wm.indicators:
-                    context_data["indicators"] = wm.indicators
-                if wm.price_action:
-                    context_data["price_action"] = wm.price_action
-                if context_data:
-                    tool_args["context_data"] = context_data
-            if not tool_args.get("ticker") and wm.ticker:
-                tool_args["ticker"] = wm.ticker
+            # Only pass verified tool outputs, including when the model echoes a
+            # shortened or differently labelled version of a previous result.
+            tool_args.pop("indicators", None)
+            tool_args.pop("price_action", None)
+            tool_args["context_data"] = {
+                key: value for key in ("indicators", "price_action")
+                if (value := getattr(wm, key)) and ticker and str(value.get("ticker")).upper() == ticker
+            }
+        else:
+            tool_args.pop("data", None)
+            tool_args.pop("data_json", None)
+            raw = wm.raw_data
+            if ticker and raw and raw.get("success") and str(raw.get("ticker")).upper() == ticker:
+                tool_args["data_json"] = raw.get("data", [])
 
         return tool_args
 
@@ -790,10 +809,6 @@ class TradingAgent:
             return
 
         ticker = result.get("ticker", "")
-        wm = self.memory.get_current_working(self._current_task_id)
-        if ticker:
-            wm.ticker = ticker
-
         mapping = {
             "fetch_historical_data": "raw_data",
             "calculate_technical_indicators": "indicators",
@@ -801,8 +816,13 @@ class TradingAgent:
             "generate_trading_signal": "trading_signal",
         }
         key = mapping.get(tool_name)
-        if key:
-            self.memory.update_working(key, result, task_id=self._current_task_id)
+        if key and ticker:
+            wm = self.memory.ticker_memory(self._current_task_id, ticker, activate=True)
+            if key == "raw_data":
+                wm.indicators = wm.price_action = None
+            if key != "trading_signal":
+                wm.trading_signal = None
+            setattr(wm, key, result)
 
     def _force_summary(self) -> str:
         """达到最大步数时强制生成摘要。"""

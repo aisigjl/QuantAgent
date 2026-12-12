@@ -1,10 +1,24 @@
-import { Cable, RefreshCw, Save, ScanSearch, SendHorizontal, Sparkles, SquarePen, Trash2 } from "lucide-react";
+import { Cable, Paperclip, RefreshCw, Save, ScanSearch, SendHorizontal, Sparkles, SquarePen, Trash2 } from "lucide-react";
 import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, Item, safeFetchJson } from "./api";
 import { AlertSettings } from "./AlertBell";
 import { SentimentBadge } from "./SentimentBadge";
+
+function EventText({ item }: { item: Item }) {
+  const title = String(item.title || "").trim();
+  const heading = title.match(/^【[^】]+】/)?.[0] || title;
+  const summary = String(item.summary || "").trim() || title;
+  const body = summary.startsWith(heading) ? summary.slice(heading.length).trimStart() : summary;
+  return (
+    <>
+      <h3>{heading}</h3>
+      {body && <p>{body}</p>}
+    </>
+  );
+}
 
 export function Market() {
   const [view, V] = useState(false),
@@ -236,13 +250,7 @@ export function Market() {
             <h2>事件研判</h2>
             {item ? (
               <>
-                <h3>
-                  {item.title.match(/【[^】]+】/)?.[0] ||
-                    Array.from(item.title as string)
-                      .slice(0, 28)
-                      .join("")}
-                </h3>
-                <p>{item.summary}</p>
+                <EventText item={item} />
                 <p>
                   <a href={item.url} target="_blank" rel="noreferrer">
                     {item.source}原文
@@ -406,7 +414,16 @@ export function Chat() {
                 <small>{m.role === "user" ? "你" : "QuantAgent"}</small>
                 <div className="markdown">
                   <Markdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{
+                      table: ({children}) => (
+                        <div className="answer-table" role="region" aria-label="分析数据表" tabIndex={0}>
+                          <table>{children}</table>
+                        </div>
+                      ),
+                    }}
                     allowedElements={[
+                      "table", "thead", "tbody", "tr", "th", "td", "del",
                       "p",
                       "strong",
                       "em",
@@ -432,7 +449,8 @@ export function Chat() {
           {chip && (
             <>
               <button onClick={() => C(undefined)}>
-                📎 已关联：{chip.name} {chip.symbol} · 实时事实包与持仓 ×
+                <Paperclip aria-hidden="true" />
+                已关联：{chip.name} {chip.symbol} · 实时事实包与持仓 ×
               </button>
               <div className="toolbar">
                 {[

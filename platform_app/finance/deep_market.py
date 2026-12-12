@@ -169,7 +169,9 @@ def tencent(symbol, start, end, adj):
             try:
                 r = requests.get(url, params={"param": f"{key},day,{start},{finish},640,{flag}"}, timeout=(3, 10))
                 data = r.json()["data"][key]
-                bars = data.get(flag + "day", data.get("day", []))
+                bars = data.get(flag + "day", [])
+                if not bars:
+                    continue
                 rows.extend([b[0], b[1], b[3], b[4], b[2], b[5], None, None, "腾讯财经"]
                             for b in bars if str(start) <= b[0] <= str(finish))
                 break

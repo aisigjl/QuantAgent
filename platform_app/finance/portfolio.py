@@ -182,7 +182,8 @@ def backtest(
         checks = market.get("adjustment_checks", [])
         breaks = breaks + [dict(date=after["date"], previous_date=before["date"])
                            for before,after in zip(checks,checks[1:])
-                           if abs(after["ratio"]/before["ratio"]-1)>.003]
+                           if window[0] <= after["date"] <= window[1]
+                           and abs(after["ratio"]/before["ratio"]-1)>.003]
         for change in breaks:
             if dates[0] < change["date"] <= window[1] and not any(
                     change["previous_date"] < day <= change["date"] for day in covered):
