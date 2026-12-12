@@ -383,7 +383,6 @@ button.metric-help {
 .backtest-fields > label { width: 160px; }
 .backtest-period .toolbar { flex-wrap: nowrap; }
 .security-query { display: block; width: min(100%, 32rem); }
-#security-examples { display: block; margin-top: 6px; }
 .toolbar.asset-fields {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
