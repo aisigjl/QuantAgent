@@ -1,4 +1,3 @@
-import { Activity, ChartCandlestick, MessagesSquare, PanelsTopLeft, Search, Settings2, SlidersHorizontal, Wallet } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   BrowserRouter,
@@ -22,13 +21,13 @@ const Assets = lazy(() =>
   import("./PersonalAssets").then((m) => ({ default: m.PersonalAssets })),
 );
 const tabs = [
-  ["/market", "市场与驾驶舱", PanelsTopLeft],
-  ["/stock", "个股作战室", ChartCandlestick],
-  ["/chat", "研究对话", MessagesSquare],
-  ["/lab", "策略与因子", SlidersHorizontal],
-  ["/portfolio", "资产与复盘", Wallet],
-  ["/settings", "技能与配置", Settings2],
-] as const;
+  ["/market", "市场与驾驶舱"],
+  ["/stock", "个股作战室"],
+  ["/chat", "研究对话"],
+  ["/lab", "策略与因子"],
+  ["/portfolio", "资产与复盘"],
+  ["/settings", "技能与配置"],
+];
 function Room() {
   const { symbol } = useParams();
   const source = useLocation().state?.source;
@@ -144,7 +143,6 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
   }, [query]);
   return (
     <div className="search">
-      <Search className="search-icon" aria-hidden="true" />
       <input
         aria-label={guide ? "选股搜索" : "全局搜股"}
         ref={input}
@@ -172,13 +170,12 @@ function Shell() {
     <>
       <header className="mast">
         <div className="brand">
-          <span className="brand-symbol"><Activity aria-hidden="true" /></span>
-          <span>QuantAgent<small>量化研究工作台</small></span>
+          QuantAgent <small>· 量化研究工作台</small>
         </div>
-        <nav aria-label="主导航">
-          {tabs.map(([path, title, Icon]) => (
+        <nav>
+          {tabs.map(([path, title]) => (
             <NavLink key={path} to={path}>
-              <Icon aria-hidden="true" />{title}
+              {title}
             </NavLink>
           ))}
         </nav>
