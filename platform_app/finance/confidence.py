@@ -33,11 +33,11 @@ def confidence(ics, retention, signals, dates, as_of):
         ),
         (
             "oos_robustness",
-            "样本外稳健性",
+            "历史分段收益保持",
             25,
             100 * max(0, min(1, retention or 0)),
             (
-                f"样本外收益保持率 {retention:.2%}"
+                f"历史后段收益保持率 {retention:.2%}"
                 if retention is not None
                 else "缺少正收益参照区间"
             ),
@@ -70,6 +70,9 @@ def confidence(ics, retention, signals, dates, as_of):
         for k, l, w, v, r in values
     ]
     return dict(
+        score_kind="heuristic_evidence_not_probability",
+        signal_direction="bullish" if sum(directions)>0 else "bearish" if sum(directions)<0 else "mixed",
+        validation_basis="事后分段，未进行概率校准",
         confidence_score=sum(x["score"] for x in breakdown),
         confidence_breakdown=breakdown,
         uncertainty=(

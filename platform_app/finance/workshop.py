@@ -33,7 +33,7 @@ DESCRIPTIONS = {
 }
 
 
-def bundle_for(store, dataset_id, industry=None, *, adjust="hfq", union_calendar=False, symbols=None):
+def bundle_for(store, dataset_id, industry=None, *, adjust="raw", union_calendar=True, symbols=None):
     from .market import POOLS, pool_symbols
     from .market_providers import LocalCacheFallbackProvider
     if dataset_id == "builtin_pingan_frozen":
@@ -45,19 +45,41 @@ def bundle_for(store, dataset_id, industry=None, *, adjust="hfq", union_calendar
         for symbol in symbols:
             bars = cache.bars(symbol, adjust)
             if bars:
-                markets[symbol] = {"bars": bars}
+                markets[symbol] = {"bars": bars, "price_basis": adjust}
+                if adjust == "raw":
+                    adjusted = {b["date"]: b for b in cache.bars(symbol, "hfq")}
+                    markets[symbol]["adjustment_checks"] = [
+                        {"date": b["date"], "ratio": adjusted[b["date"]]["close"] / b["close"]}
+                        for b in bars if b["date"] in adjusted and b["close"] > 0]
+
         missing=set(symbols)-set(markets)
-        if dataset_id=="selected" and missing:
+        if dataset_id == "selected" and missing:
             raise ValueError("标的缺少可用日线："+"、".join(sorted(missing)))
         if not markets:
             raise ValueError("此证券池暂无日线，请先同步行情")
         days = sorted((set.union if union_calendar else set.intersection)(*({b["date"] for b in m["bars"]} for m in markets.values())))
         if not days:
             raise ValueError("证券间缺少共同交易日期")
+        from .quality import latest_calendar
+        calendar = latest_calendar(store)
+        calendar_basis = "observed_union" if union_calendar else "intersection"
+        if calendar and calendar["start"] <= days[0] and calendar["end"] >= days[-1]:
+            sessions = [d for d in calendar["sessions"] if days[0] <= d <= days[-1]]
+            if not sessions:
+                raise ValueError("已核验交易日历在行情范围内没有交易日")
+            days = sessions
+            calendar_basis = "verified_exchange_calendar"
         common = set(days)
         for m in markets.values():
             m["bars"] = [b for b in m["bars"] if b["date"] in common]
-        return dict(markets=markets,calendar=days,actions=[],edges=[],event=None)
+        actions = [a for a in store.list("corporate_actions") if a["ticker"] in markets]
+        return dict(markets=markets,calendar=days,actions=actions,edges=[],event=None,
+                    data_contract={"price_basis": adjust, "calendar": calendar_basis,
+                                   "universe_basis": "当前所选代表样本，非历史指数成分",
+                                   "corporate_actions": "原始价格；复权变化缺少公司行动时阻止回测",
+                                   "excluded_symbols": sorted(missing),
+                                   "requested_symbols": list(symbols),
+                                   "metadata_basis": "当前证券元数据，非历史逐日快照"})
     return (
         store.get("quant_datasets", dataset_id)["bundle"]
         if dataset_id
@@ -143,8 +165,10 @@ class Saved(StrictModel):
 
 
 def resolve(store, sel):
-    weights = sel.composite_factors or {sel.factor_id or "draft": 1}
-    registry = {f["factor_id"] for f in builtin()}
+    catalog = {f["factor_id"]: f for f in builtin()}
+    key = sel.factor_id or "draft"
+    weights = sel.composite_factors or {key: catalog.get(key, {}).get("default_weight", 1)}
+    registry = set(catalog)
     parts = []
     for key, w in weights.items():
         if not isfinite(w) or not 0 < abs(w) <= 2:
@@ -172,6 +196,41 @@ def resolve(store, sel):
             dsl.validate(expr)
         parts.append(dict(id=key, weight=w, expression=expr))
     return parts
+
+
+def expression_panel(expression, fields, actions):
+    """Evaluate each segment using only corporate actions effective by that segment.
+
+    Past signals are retained, never recomputed using a later ex-date adjustment.
+    """
+    days = fields["close"].index
+    changes = {}
+    for action in actions:
+        if action["kind"] == "distribution" and action["effective_date"] <= days[-1]:
+            changes.setdefault(action["effective_date"], []).append(action)
+    if not changes:
+        return dsl.calculate(expression, fields)
+    adjusted = {k: v.copy() for k,v in fields.items()}
+    pieces = []
+    start = days[0]
+    for day in sorted(changes):
+        if day > start:
+            panel = dsl.calculate(expression, adjusted)
+            pieces.append(panel.loc[(panel.index >= start) & (panel.index < day)])
+        for action in changes[day]:
+            ticker = action["ticker"]
+            if ticker not in adjusted["close"]:
+                continue
+            for field in ("open", "high", "low", "close"):
+                frame = adjusted[field]
+                mask = frame.index < day
+                frame.loc[mask, ticker] = (frame.loc[mask, ticker] - action["cash_per_share"]) / action["share_multiplier"]
+            frame = adjusted["volume"]
+            frame.loc[frame.index < day, ticker] *= action["share_multiplier"]
+        start = max(start, day)
+    panel = dsl.calculate(expression, adjusted)
+    pieces.append(panel.loc[panel.index >= start])
+    return pd.concat(pieces).reindex(days)
 
 
 def scores(data, parts, half_life=5):
@@ -204,7 +263,7 @@ def scores(data, parts, half_life=5):
     for part in parts:
         key = part["id"]
         if part["expression"]:
-            panel = dsl.calculate(part["expression"], fields)
+            panel = expression_panel(part["expression"], fields, data["actions"])
         elif key.startswith("news."):
             panel = pd.DataFrame(
                 {t: [graph[d].get(t, {}).get(key, 0.0 if not data.get("event") and key == "news.event_impact" else None) for d in days] for t in markets},

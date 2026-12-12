@@ -1,4 +1,4 @@
-"""Out-of-sample diagnostics on the run's captured panel, using the portfolio simulator."""
+"""Retrospective segment diagnostics on the run's captured panel, using the portfolio simulator."""
 import ast,json
 from math import sqrt
 from statistics import mean,stdev
@@ -131,11 +131,11 @@ def robustness(store,ident):
     for window in [[days[0],days[cut-1]],[days[cut],days[-1]]]:
         folds.append(dict(period=window,**metrics(simulate(e,e["panel"],cfg["rebalance"],window))))
     count=sum(v["net_return"]>0 for v in results)
-    level="稳健" if count>=15 and folds[1]["net_return"]>0 else "过拟合风险偏高" if count<=5 or folds[0]["net_return"]>0>=folds[1]["net_return"] else "中等"
-    return dict(grid=results,positive_count=count,robustness_level=level,performance=current,in_sample=folds[0],out_sample=folds[1],
+    level="分段与邻域表现较稳定" if count>=15 and folds[1]["net_return"]>0 else "过拟合风险偏高" if count<=5 or folds[0]["net_return"]>0>=folds[1]["net_return"] else "中等"
+    return dict(validation_kind="retrospective_segments", is_out_of_sample=False, grid=results,positive_count=count,robustness_level=level,performance=current,in_sample=folds[0],out_sample=folds[1],
                 win_rate_decay=folds[0]["win_rate"]-folds[1]["win_rate"],
                 explanation=f"周边 20 组参数中有 {count} 组盈利。后段 {folds[1]['days']} 天收益 {folds[1]['net_return']:+.2%}。"+
-                            ("样本外区间较短，评级仅作初筛。" if folds[1]["days"]<30 else "请结合两个时期的差异解读。"))
+                            ("后段区间较短，评级仅作初筛。" if folds[1]["days"]<30 else "这是事后分段诊断，不是未见数据上的样本外验证。"))
 
 
 class Compare(BaseModel):

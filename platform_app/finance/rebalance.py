@@ -6,6 +6,7 @@ from fastapi import APIRouter,Query
 from fastapi.responses import PlainTextResponse
 from pydantic import Field
 from . import ledger
+from .execution import Options, target_weights, signal_history, fee_policy
 from .portfolio import portfolio_risk,selection,StrategySpec,PortfolioLimits,quote
 from .rules import StrictModel,RiskPolicy
 from .research_accounts import describe
@@ -33,7 +34,8 @@ def read(db,pid):
     h=db.execute("SELECT * FROM rebalance_plans WHERE id=?",(pid,)).fetchone()
     if not h:raise KeyError("清单不存在")
     items=[dict(r) for r in db.execute("SELECT * FROM rebalance_items WHERE plan_id=? ORDER BY rowid",(pid,))]
-    return dict(**dict(h),plan_id=pid,items=items,summary={s:sum(r["risk_status"]==s for r in items) for s in ("APPROVED","CLAMPED","REJECTED")},total=len(items))
+    audit = db.execute("SELECT body FROM rebalance_plan_audits WHERE plan_id=?", (pid,)).fetchone()
+    return dict(**dict(h),audit=json.loads(audit[0]) if audit else None,plan_id=pid,items=items,summary={s:sum(r["risk_status"]==s for r in items) for s in ("APPROVED","CLAMPED","REJECTED")},total=len(items))
 
 
 def generate(store,db,body):
@@ -48,6 +50,10 @@ def generate(store,db,body):
     picks=selection(spec,cfg["panel"][day],news)
     policy=RiskPolicy().model_dump()
     if body.account_id:policy=describe(store,body.account_id)["account"]["policy"]
+    options = Options(**data.get("execution_options", {}))
+    if options.execution_constraints:
+        shared_fees = fee_policy(options.execution_constraints)
+        policy.update({k: shared_fees[k] for k in ("commission_rate", "sell_commission_rate", "minimum_commission", "stamp_duty_rate", "transfer_fee_rate")})
     locked={}
     if body.target_ledger_id=="real_synced":
         cash=db.execute("SELECT total_cash FROM user_risk_profile WHERE id=1").fetchone()[0]
@@ -80,23 +86,36 @@ def generate(store,db,body):
         volumes[t]=bar["volume"]
         names[t]=(market or {}).get("name",t)
     equity=cash+sum(q*quotes[t]["price"] for t,q in positions.items())
-    # Strategy targets use the same equal-weight caps as the strategy simulator.
-    strategy_policy=RiskPolicy()
-    weight=min(strategy_policy.max_position_pct,strategy_policy.max_exposure_pct/max(1,len(picks)))/100
+    h=[r[0] for r in db.execute("SELECT nav FROM paper_nav_history WHERE portfolio_id=? AND date<=? ORDER BY date",(p["id"],day))]
+    drawdown=100*(1-h[-1]/max(1,*h)) if h else 0
+    if not h and cfg.get("config", {}).get("experiment_id"):
+        experiment = store.get("strategy_experiments", cfg["config"]["experiment_id"], 1)
+        prior_curve = [r for r in experiment["backtest"]["equity"] if r["date"] <= day]
+        drawdown = prior_curve[-1]["drawdown_pct"] if prior_curve else 0
+    weights = target_weights(picks, cfg["panel"][day],
+        signal_history(data, day),
+        day, drawdown, Options(**data.get("execution_options", {})))
     deltas={}
     for t in quotes:
-        diff=(equity*weight/quotes[t]["price"] if t in picks else 0)-positions.get(t,0)
-        delta=int(diff/100)*100
+        target = int(equity * weights.get(t, 0) / quotes[t]["price"] / 100) * 100
+        delta = target - positions.get(t,0)
         if delta:deltas[t]=delta
     pid=uid()
     db.execute("INSERT INTO rebalance_plans VALUES(?,?,?,?,?)",(pid,p["id"],body.target_ledger_id,day,now()))
-    h=[r[0] for r in db.execute("SELECT nav FROM paper_nav_history WHERE portfolio_id=? AND date<=? ORDER BY date",(p["id"],day))]
-    drawdown=100*(1-h[-1]/max(1,*h)) if h else 0
+    db.execute("INSERT INTO rebalance_plan_audits VALUES(?,?)", (pid, json.dumps(dict(
+        contract_version=2, experiment_id=cfg.get("config", {}).get("experiment_id"),
+        signal_date=day, execution_basis="收盘后形成的下一交易时段草案；非当日成交",
+        target_weights=weights, residual_cash_weight=max(0, 1-sum(weights.values())),
+        drawdown_pct=drawdown, strategy=spec.model_dump(),
+        execution_options=data.get("execution_options", {}),
+        account_basis="当前账户持仓及现金；不是历史账户快照", status="draft",
+        funding_basis="买入额度以草案中卖出先成交为条件，实际执行前需重新校验"
+    ), ensure_ascii=False)))
     for t,delta in sorted(deltas.items(),key=lambda pair:(pair[1]>0,pair[0])):
         price=quotes[t]["price"]
         side="buy" if delta>0 else "sell"
         account=dict(cash=cash,positions=[dict(ticker=k,quantity=q,sellable=max(0,q-locked.get(k,0)),cost=quotes[k]["price"]) for k,q in positions.items() if q],policy=policy)
-        result=portfolio_risk(account,dict(ticker=t,action=side,quantity=abs(delta),stop_price=price*.95),quotes,day,PortfolioLimits(**cfg["limits"]),sectors,volumes[t],drawdown,news)
+        result=portfolio_risk(account,dict(ticker=t,action=side,quantity=abs(delta),stop_price=price*.92),quotes,day,PortfolioLimits(**cfg["limits"]),sectors,volumes[t],drawdown,news)
         qty=result["quantity"]//100*100
         status="APPROVED" if qty==abs(delta) else "CLAMPED" if qty else "REJECTED"
         db.execute("""INSERT INTO rebalance_items(id,plan_id,symbol,name,action,reference_price,raw_shares,approved_shares,risk_status,risk_reason,execution_status,note)
@@ -109,6 +128,7 @@ def generate(store,db,body):
 
 def router(store):
     with store.db() as db:db.executescript("""
+    CREATE TABLE IF NOT EXISTS rebalance_plan_audits(plan_id TEXT PRIMARY KEY,body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS rebalance_plans(id TEXT PRIMARY KEY,portfolio_id TEXT,ledger_id TEXT,as_of_date TEXT,created_at TEXT);
     CREATE TABLE IF NOT EXISTS rebalance_items(id TEXT PRIMARY KEY,plan_id TEXT,symbol TEXT,name TEXT,action TEXT,reference_price REAL,raw_shares INTEGER,approved_shares INTEGER,risk_status TEXT,risk_reason TEXT,execution_status TEXT,note TEXT,actual_price REAL,actual_shares INTEGER,fee REAL,trade_id TEXT,journal_id TEXT);
     """)

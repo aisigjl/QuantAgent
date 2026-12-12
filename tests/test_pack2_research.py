@@ -41,7 +41,7 @@ def test_bands_friction(symbol, name, high):
     assert match(100, 10, 0)[2]["blocked_reason"] == "blocked_suspended"
     assert match(-100, 10, 0, True)[2]["blocked_reason"] == "blocked_suspended"
     assert match(100, 10)[2] == dict(
-        commission=5.0, stamp_duty=0, slippage_cost=1.0, blocked_reason=None
+        commission=5.0, stamp_duty=0, transfer_fee=0.01, slippage_cost=1.0, blocked_reason=None
     )
     assert match(-100, 10)[2]["stamp_duty"] == 0.5
 

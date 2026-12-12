@@ -196,6 +196,7 @@ class Sizing(BaseModel):
     entry: float | None = Field(None, gt=0, allow_inf_nan=False)
     stop: float | None = Field(None, gt=0, allow_inf_nan=False)
     mode: Literal["single", "343"] = "single"
+    requested_shares: int | None = Field(None, gt=0, multiple_of=100, strict=True)
 
 
 def size(pack, acct, body):
@@ -276,6 +277,8 @@ def size(pack, acct, body):
 
     # Rounded tranche counts can change discontinuously. Verify the final allocation itself.
     lo, hi = 0, int(min(cash, cap) / min(prices) / 100) + 1
+    if body.requested_shares is not None:
+        hi = min(hi, body.requested_shares // 100 + 1)
     while lo + 1 < hi:
         mid = (lo + hi) // 2
         _, gross, fees, loss = allocate(mid)
@@ -293,13 +296,20 @@ def size(pack, acct, body):
         shares=lo * 100,
         capital=round(gross + fees, 2),
         loss=round(loss, 2),
+        loss_basis="按止损价全部成交的预算损失，不是保证的最大损失",
+        requested_shares=body.requested_shares,
+        sizing_kind="capacity_estimate" if body.requested_shares is None else "proposal_check",
+        stress_losses=[dict(exit_price=round(stop*(1-gap),2),
+                           loss=round(gross+fees+max(5,stop*(1-gap)*lo*100*.00025)+stop*(1-gap)*lo*100*(0 if pack["symbol"] in ETF_RULES else .0005)-stop*(1-gap)*lo*100,2) if lo else 0,
+                           assumption=f"止损价再下跌{gap:.0%}后一次性成交，不含连续无法成交") for gap in (.05,.10)],
+        tranche_basis="条件价格情景，非自动顺序执行；每次成交后须重算剩余预算" if body.mode == "343" else "单次仓位试算",
         budget=budget,
         cash=cash,
         tranches=rows,
         status=(
             "REJECTED"
             if not lo
-            else "CLAMPED" if lo * 100 * entry < cash - entry * 100 else "APPROVED"
+            else "CLAMPED" if body.requested_shares is not None and lo * 100 < body.requested_shares else "APPROVED"
         ),
     )
 

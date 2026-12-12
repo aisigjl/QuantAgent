@@ -149,7 +149,7 @@ export function Robustness({ run }: { run: string }) {
         </button>
         {report && (
           <article id="robust-result">
-            <h2>参数敏感性与样本外验证</h2>
+            <h2>参数敏感性与历史分段诊断</h2>
             <p>
               <b className="pill">{report.robustness_level}</b>　
               {report.explanation}
@@ -220,7 +220,7 @@ export function Robustness({ run }: { run: string }) {
                 {[report.in_sample, report.out_sample].map((f, i) => (
                   <article className="impact" key={i}>
                     <b>
-                      {i ? "样本外检验" : "样本内参考"} · {f.days} 日
+                      {i ? "历史后段" : "历史前段"} · {f.days} 日
                     </b>
                     <small>{f.period.join(" 至 ")}</small>
                     <p>
@@ -291,7 +291,7 @@ export function RunDiff({
             </tr>
           </thead>
           <tbody>
-            {items.some(r=>r.metrics.total_transaction_cost!=null)&&[["gross_annual_return","毛年化收益"],["net_annual_return","净年化收益"],["cost_ratio","成本占比"],["total_transaction_cost","交易成本（元）"],["blocked_orders_summary","涨停 / 跌停 / 停牌拦截"]].map(([k,n])=><tr key={k}><th>{n}</th>{items.map(r=><td key={r.id}>{r.metrics[k]==null?"—":k==="blocked_orders_summary"?["blocked_limit_up","blocked_limit_down","blocked_suspended"].map(b=>r.metrics[k][b]).join(" / "):k==="total_transaction_cost"?r.metrics[k].toFixed(2):pct(r.metrics[k])}</td>)}</tr>)}
+            {items.some(r=>r.metrics.total_transaction_cost!=null)&&[["gross_annual_return","成本加回年化估计"],["net_annual_return","净年化收益"],["cost_ratio","成本占比"],["total_transaction_cost","交易成本（元）"],["blocked_orders_summary","涨停 / 跌停 / 停牌拦截"]].map(([k,n])=><tr key={k}><th>{n}</th>{items.map(r=><td key={r.id}>{r.metrics[k]==null?"—":k==="blocked_orders_summary"?["blocked_limit_up","blocked_limit_down","blocked_suspended"].map(b=>r.metrics[k][b]).join(" / "):k==="total_transaction_cost"?r.metrics[k].toFixed(2):pct(r.metrics[k])}</td>)}</tr>)}
             {metrics.map(([k, l, h]) => {
               const vals = items
                 .map((r) => r.metrics[k])

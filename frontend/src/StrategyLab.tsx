@@ -8,7 +8,7 @@ const tabs: Record<string, string> = {
 };
 const templates: Record<string, [string, string, string, string?]> = {
   crossover: [
-    "均线交叉",
+    "均线相对强弱",
     "draft",
     "top_k_equal_weight",
     "ts_mean(close,5) / ts_mean(close,20) - 1",
@@ -345,16 +345,9 @@ export default function StrategyLab() {
             disabled={busy}
             onClick={() =>
               work(async () => {
-                const [, idea, weighting, expression] = templates[template];
                 const account = await api("/finance/paper/portfolios", {
-                  name: out.factorName + " · " + names(stocks),
-                  symbols,
-                  selection: { factor_id: idea, dsl_expression: expression },
-                  mode: symbols.length === 1 ? "timing" : "rank",
-                  initial_cash: capital,
-                  count: 10,
-                  strategy_template: weighting,
-                  execution_constraints: {},
+                  name: out.factorName + " · 冻结实验",
+                  experiment_id: out.experiment_id,
                 });
                 const plan = await api("/finance/rebalance-plans/generate", {
                   portfolio_id: account.id,

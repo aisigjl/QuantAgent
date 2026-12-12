@@ -21,6 +21,7 @@ class Constraints(StrictModel):
     sell_commission_rate: float = Field(0.00025, ge=0, le=0.05)
     min_commission: float = Field(5, ge=0, le=100)
     stamp_duty_rate: float = Field(0.0005, ge=0, le=0.02)
+    transfer_fee_rate: float = Field(.00001, ge=0, le=.01)
     slippage_bps: float = Field(10, ge=0, le=50)
 
 
@@ -110,23 +111,25 @@ def match(symbol, name, delta, bar, previous, cash, cfg, stress):
         D(".001" if symbol in ETF_RULES else ".01"), rounding=ROUND_HALF_UP
     )
     qty = 0 if reason else abs(delta)
+    multiplier = D("1.5") if stress else D(1)
     while qty > 0:
         amount = px * qty
         commission = max(
-            D(cfg.min_commission),
-            amount * D(cfg.buy_commission_rate if buy else cfg.sell_commission_rate),
+            D(cfg.min_commission) * multiplier,
+            amount * D(cfg.buy_commission_rate if buy else cfg.sell_commission_rate) * multiplier,
         ).quantize(D(".01"), rounding=ROUND_HALF_UP)
         stamp = (
             (amount * D(cfg.stamp_duty_rate)).quantize(D(".01"), rounding=ROUND_HALF_UP)
             if not buy and symbol not in ETF_RULES
             else D(0)
         )
-        if not buy or amount + commission + stamp <= cash:
+        transfer = (amount * D(cfg.transfer_fee_rate)).quantize(D(".01"), rounding=ROUND_HALF_UP) if symbol not in ETF_RULES else D(0)
+        if not buy or amount + commission + stamp + transfer <= cash:
             break
         qty = max(0, qty - 100)
     if not qty:
-        commission = stamp = D(0)
-    fees = commission + stamp
+        commission = stamp = transfer = D(0)
+    fees = commission + stamp + transfer
     return (
         px,
         dict(
@@ -138,7 +141,49 @@ def match(symbol, name, delta, bar, previous, cash, cfg, stress):
         dict(
             commission=float(commission),
             stamp_duty=float(stamp),
+            transfer_fee=float(transfer),
             slippage_cost=float(abs(px - ref) * qty),
             blocked_reason=reason,
         ),
     )
+
+
+def target_weights(picks, scores, history, prior, drawdown, options):
+    """Single allocation contract for research, paper trading and order drafts.
+
+    Caps deliberately leave residual cash; no hidden redistribution or leverage.
+    """
+    from .rules import RiskPolicy
+    policy = RiskPolicy()
+    if not picks:
+        return {}
+    if options.strategy_template:
+        return weights(picks, scores, history, prior, drawdown, options)
+    return dict.fromkeys(picks, min(policy.max_position_pct,
+                                   policy.max_exposure_pct / len(picks)) / 100)
+
+
+def signal_history(bundle, prior):
+    """Price history on the signal-day basis, never used as executable quotes."""
+    history = {s: {b["date"]: dict(b) for b in m["bars"] if b["date"] <= prior}
+               for s,m in bundle["markets"].items()}
+    for action in sorted(bundle.get("actions", []), key=lambda a: a["effective_date"]):
+        if action["kind"] != "distribution" or action["effective_date"] > prior:
+            continue
+        for day, bar in history.get(action["ticker"], {}).items():
+            if day < action["effective_date"]:
+                for field in ("open", "high", "low", "close"):
+                    if field in bar:
+                        bar[field] = (bar[field] - action["cash_per_share"]) / action["share_multiplier"]
+    return history
+
+
+def fee_policy(cfg, stress=False):
+    """Fee assumptions shared by budget checks and the matcher."""
+    from .rules import RiskPolicy
+    multiplier = 1.5 if stress else 1
+    return RiskPolicy(commission_rate=cfg.buy_commission_rate * multiplier,
+                      sell_commission_rate=cfg.sell_commission_rate * multiplier,
+                      minimum_commission=cfg.min_commission * multiplier,
+                      stamp_duty_rate=cfg.stamp_duty_rate,
+                      transfer_fee_rate=cfg.transfer_fee_rate).model_dump()

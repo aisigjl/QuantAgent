@@ -181,12 +181,13 @@ def router(store):
                         yield emit(phase="情报与技术分析师 · 并行独立提议",**event)
                 nodes=report["pipeline"]["nodes"]
                 started=monotonic()
-                yield emit(phase="确定性策略引擎 · 汇聚可核验评分",node=dict(id="strategy",status="running"))
+                yield emit(phase="确定性证据评分 · 独立计算",node=dict(id="strategy",status="running"))
                 # The score is the existing reproducible evidence formula, never an LLM probability.
                 summary=dict(score=pack.get("confidence"), confidence=pack.get("confidence"),
                              formula=pack.get("formula"), breakdown=pack.get("breakdown",[]),
                              sample_count=pack.get("analogues",{}).get("sample_count"))
-                nodes["strategy"]=dict(id="strategy",label="确定性策略引擎",status="completed",
+                nodes["strategy"]=dict(id="strategy",label="确定性证据评分",status="completed",
+                                       input_basis="fact_pack", consumes_analyst_output=False,
                                        elapsed_seconds=round(monotonic()-started,3),evidence_count=len([r for r in pack["facts"] if r["id"] in ("F4","F5","F6")]),**summary)
                 yield emit(node=nodes["strategy"])
                 started=monotonic()
@@ -202,12 +203,13 @@ def router(store):
                     elif sizing["status"]=="CLAMPED":
                         reasons.append("按现金、仓位上限与止损风险预算裁剪")
                     else:
-                        reasons.append("通过当前现金、仓位与止损风险预算检查")
+                        reasons.append("在假设止损可成交条件下，账户允许新增仓位；不代表买入建议")
                 except ValueError as error:
                     sizing=None
                     reasons.append(str(error))
                 verdict={"APPROVED":"PASSED","CLAMPED":"CLAMPED","REJECTED":"REJECTED"}[(sizing or {}).get("status","REJECTED")]
-                nodes["risk"]=dict(id="risk",label="风控总监 · 代码级硬否决",status="completed",
+                nodes["risk"]=dict(id="risk",label="账户仓位容量校验",status="completed",
+                                   input_basis="fact_pack_and_account", verdict_scope="capacity_only_not_recommendation",
                                    elapsed_seconds=round(monotonic()-started,3),evidence_count=len([r for r in pack["facts"] if r["id"] in ("F1","F2")]),
                                    verdict=verdict,reasons=reasons,redlines=report["redlines"],sizing=sizing)
                 yield emit(node=nodes["risk"])

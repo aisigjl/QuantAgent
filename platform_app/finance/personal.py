@@ -134,19 +134,11 @@ def protection(price, shares, budget, symbol, support=None):
             + fees(D(stop) * shares, "sell", rule, policy)
         )
 
-    # Smallest tradable stop that fits the gross-to-net loss budget.
+    # Establish price invalidation first. Position size, not the stop, absorbs budget constraints.
     tick = D(rule["tick"])
-    hi = int(D(price) / tick)
-    floor = max(D(price) * D("0.92"), D(support or 0))
-    lo = max(1, int((floor / tick).to_integral_value(rounding=ROUND_CEILING)))
-    while lo < hi:
-        mid = (lo + hi) // 2
-        if loss(tick * mid) <= D(budget):
-            hi = mid
-        else:
-            lo = mid + 1
-    stop = tick * lo
-    return float(stop) if stop < D(price) and loss(stop) <= D(budget) else None, loss
+    level = D(support) if support and 0 < support < price else D(price) * D("0.92")
+    stop = (level / tick).to_integral_value(rounding=ROUND_CEILING) * tick
+    return float(stop) if 0 < stop < D(price) else None, loss
 
 
 def health(store, state=None):
@@ -231,7 +223,9 @@ def health(store, state=None):
                         max(0, float(cost_loss(price)) - profile["max_single_trade_risk"]),
                         2,
                     )
-                    risk |= excess > 0 or stop is None
+                    risk |= excess > 0 or stop is None or (stop is not None and loss(stop) > D(profile["max_single_trade_risk"]))
+                    if stop is not None:
+                        evidence.append(f"价格失效位 {stop:.2f}，按该价退出的预算损失 {float(loss(stop)):.2f} 元；超预算应减仓，不抬高止损位")
                     evidence.append(
                         f"含费用单笔预算 {profile['max_single_trade_risk']:,.2f} 元，超出单笔风险预算敞口 {excess:,.2f} 元（成本至收盘亏损含费用）"
                     )

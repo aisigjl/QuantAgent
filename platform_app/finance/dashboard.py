@@ -287,6 +287,10 @@ def router(store):
         cache.clear()
         return {"updated": True}
 
+    @api.get("/strategies/experiments/{experiment_id}")
+    def frozen_experiment(experiment_id: str):
+        return store.get("strategy_experiments", experiment_id, 1)
+
     @api.post("/strategies/beginner")
     def beginner(body: Beginner):
         from .contracts import technical, Request
@@ -303,7 +307,7 @@ def router(store):
         with ThreadPoolExecutor(max_workers=4) as pool:
             list(
                 pool.map(
-                    lambda symbol: deep_market.adjusted(store, symbol, "hfq", 1250),
+                    lambda symbol: [deep_market.adjusted(store, symbol, adj, 1250) for adj in ("raw", "hfq")],
                     symbols,
                 )
             )
@@ -407,7 +411,10 @@ def router(store):
                 )
                 for r in bt["equity"]
             ],
-            trades=bt["ledger"],
+            trades=[r for r in bt["ledger"] if r["quantity"] > 0],
+            orders=bt["ledger"],
+            experiment_id=bt["experiment_id"],
+            price_basis=bt["price_basis"],
             performance=deep_market.performance(bt["equity"], body.capital),
             capital=body.capital,
             profit=round(last - body.capital, 2),

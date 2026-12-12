@@ -34,8 +34,11 @@ class RiskPolicy(StrictModel):
     max_position_pct: float = Field(default=25, gt=0, le=100)
     max_exposure_pct: float = Field(default=80, gt=0, le=100)
     risk_per_trade_pct: float = Field(default=1, gt=0, le=10)
-    commission_rate: float = Field(default=.0003, ge=0, le=.02)
-    minimum_commission: float = Field(default=5, ge=0, le=100)
+    commission_rate: float = Field(default=.0003, ge=0, le=.1)
+    minimum_commission: float = Field(default=5, ge=0, le=150)
+    sell_commission_rate: float | None = Field(default=None, ge=0, le=.1)
+    stamp_duty_rate: float = Field(default=.0005, ge=0, le=.02)
+    transfer_fee_rate: float = Field(default=.00001, ge=0, le=.01)
 
 
 class Account(StrictModel):
@@ -86,10 +89,12 @@ def fees(notional, action, rule, policy, commission_multiplier=1):
     amount = D(notional)
     if amount <= 0:
         return Decimal('0')
-    commission = max(D(policy['minimum_commission']), amount * D(policy['commission_rate'])) * D(commission_multiplier)
-    stamp = amount * D('.0005') if action == 'sell' and rule['kind'] == 'stock' else D(0)
-    transfer = amount * D('.00001') if rule['kind'] == 'stock' else D(0)
-    return (commission + stamp + transfer).quantize(D('.01'), rounding=ROUND_HALF_UP)
+    rate = policy.get('sell_commission_rate') if action == 'sell' else None
+    rate = policy['commission_rate'] if rate is None else rate
+    commission = (max(D(policy['minimum_commission']), amount * D(rate)) * D(commission_multiplier)).quantize(D('.01'), rounding=ROUND_HALF_UP)
+    stamp = (amount * D(policy.get('stamp_duty_rate', .0005))).quantize(D('.01'), rounding=ROUND_HALF_UP) if action == 'sell' and rule['kind'] == 'stock' else D(0)
+    transfer = (amount * D(policy.get('transfer_fee_rate', .00001))).quantize(D('.01'), rounding=ROUND_HALF_UP) if rule['kind'] == 'stock' else D(0)
+    return commission + stamp + transfer
 
 
 def validate_quote(quote, expected_date=None):

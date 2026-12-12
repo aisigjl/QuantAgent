@@ -81,12 +81,15 @@ def test_eod(env,monkeypatch):
 def test_rebalance(env):
     c,s=env
     paper=post(c,P,{"dataset_id":"builtin_pingan_frozen","mode":"rank","count":2})
-    ledger=post(c,P,{"portfolio_mode":"manual_ledger","initial_cash":15000})
+    ledger=post(c,P,{"portfolio_mode":"manual_ledger","initial_cash":50000})
     plan=post(c,R+"/generate",{"portfolio_id":paper["id"],"target_ledger_id":ledger["id"]})
     assert all(i["approved_shares"]%100==0 for i in plan["items"])
     limited=post(c,R+"/generate",{"portfolio_id":paper["id"]})
     assert limited["summary"]["CLAMPED"]
-    assert plan["summary"]["APPROVED"] and plan["summary"]["REJECTED"]+plan["summary"]["CLAMPED"]
+    # Shared 8% invalidation budget can now resize all buy proposals.
+    assert any(i["approved_shares"] > 0 for i in plan["items"])
+    assert plan["summary"]["REJECTED"] + plan["summary"]["CLAMPED"]
+    assert all(i["approved_shares"] <= abs(i["raw_shares"]) for i in plan["items"])
     for item in plan["items"]:
         if item["risk_status"]=="REJECTED":
             assert c.patch(R+"/"+plan["id"]+"/items/"+item["id"],json={"execution_status":"executed"}).status_code==422

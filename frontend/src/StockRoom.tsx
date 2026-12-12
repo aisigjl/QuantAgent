@@ -257,7 +257,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
               {fmt(a.max_drawdown_10d)}%。
             </p>
             <details>
-              <summary>置信度 {p.confidence}/100 · 查看计算依据</summary>
+              <summary>证据评分 {p.confidence}/100 · 查看计算依据</summary>
               <p>{p.formula}</p>
               {p.breakdown.map((r: Item) => (
                 <p key={r.key}>

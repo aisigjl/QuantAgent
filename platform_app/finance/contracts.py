@@ -1,5 +1,6 @@
 """Structured research skills and a bounded, three-stage research workflow."""
 
+import hashlib
 import json, time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -8,7 +9,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from ..store import uid, now
 from . import company_graph as graph, factor_lab as lab
-from .execution import Options, freeze, weights
+from .execution import Options, freeze, target_weights, signal_history
 from .confidence import confidence, retention, pit_signal
 from .portfolio import (
     backtest,
@@ -80,24 +81,35 @@ def technical(store, body, data):
         days[-1],
     ]
     if body.sessions:window=[days[max(1,len(days)-body.sessions)],days[-1]]
-    data.setdefault("windows", {"test": window})
+    data.setdefault("windows", {})["test"] = window
     freeze(data, body.model_dump())
-    spec = StrategySpec(mode="timing" if body.pool_id=="selected" and len(data["markets"])==1 else "rank", count=body.top_k, rebalance=body.rebalance)
+    spec = StrategySpec(mode="timing" if body.pool_id=="selected" and len(data["markets"])==1 and body.factor_id not in ("vol_nd", "downside_vol_nd", "tech.volatility_20d", "tech.atr_pct_14d") else "rank", count=body.top_k, rebalance=body.rebalance)
     bt = backtest(data, panel, {d: {"values": {}} for d in days}, spec, window,body.capital)
     ev = evaluate_factor(
-        panel, data["markets"], days, [days[0], days[-1]], 5, data["actions"]
+        panel, data["markets"], days, window, 5, data["actions"]
     )
     picks = selection(spec, panel[days[-1]], {})
     opts = Options(**data.get("execution_options", {}))
-    w = weights(
+    w = target_weights(
         picks,
         panel[days[-1]],
-        {s: {b["date"]: b for b in m["bars"]} for s, m in data["markets"].items()},
+        signal_history(data, days[-1]),
         days[-1],
         bt["equity"][-1]["drawdown_pct"],
         opts,
     )
+    frozen_contract = dict(
+        data=data, panel=panel, graph={d: {"values": {}} for d in days},
+        spec=spec.model_dump(), limits=PortfolioLimits().model_dump(),
+        config=body.model_dump(), initial_cash=body.capital,
+        contract_version=2, backtest=bt)
+    digest = hashlib.sha256(json.dumps(frozen_contract, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+    snapshot = store.save("strategy_experiments", {**frozen_contract, "content_hash": digest}, create_once=True)
+    bt["experiment_id"] = snapshot["id"]
+    bt["content_hash"] = digest
     formula = parts[0]["expression"] or parts[0]["id"]
+    if parts[0]["weight"] < 0:
+        formula = "-(" + formula + ")"
     trace = dict(
         formula=formula,
         parameters=body.model_dump(),
@@ -309,7 +321,7 @@ def analyze(store, body):
                     "positions": [p for p in held.values() if p["quantity"]],
                 },
                 dict(
-                    ticker=s, action=side, quantity=abs(delta), stop_price=price * 0.95
+                    ticker=s, action=side, quantity=abs(delta), stop_price=price * 0.92
                 ),
                 quotes,
                 day,

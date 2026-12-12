@@ -79,7 +79,7 @@ export function Costs({ bt }: { bt: Item }) {
       <h3>交易成本与收益归因</h3>
       <div className="lab-stats">
         {[
-          ["毛年化收益", pct(bt.gross_annual_return)],
+          ["成本加回年化估计", pct(bt.gross_annual_return)],
           ["净年化收益", pct(bt.net_annual_return)],
           ["累计交易成本", "¥" + bt.total_transaction_cost.toFixed(2)],
           ["占初始资金", pct(bt.cost_ratio)],
@@ -105,7 +105,7 @@ export function Evidence({ data, trace }: { data?: Item; trace?: Item }) {
       <summary>查看计算公式与执行过程</summary>
       {data && (
         <>
-          <h3>四维置信度 · {Math.round(data.confidence_score)} / 100</h3>
+          <h3>四维证据评分 · {Math.round(data.confidence_score)} / 100</h3>
           {data.confidence_breakdown.map((d: Item) => (
             <div key={d.key} className="evidence-line">
               <b>{d.label}</b>

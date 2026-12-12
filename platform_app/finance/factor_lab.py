@@ -70,8 +70,8 @@ def catalog():
             plain_description=name + " · " + regime,
             applicable_regime=regime,
             requires_pit=k.endswith("_pit"),
-            direction_hint="按日截面比较",
-            default_weight=1,
+            direction_hint="原始值越高波动越大；负权重偏好低波动" if category == "波动" else "高值优先",
+            default_weight=-1 if category == "波动" else 1,
             tags=[category],
         )
         for k, (name, category, _, n, regime) in LIBRARY.items()
@@ -108,8 +108,8 @@ def preprocess(panel, data, mad=True, industry=False, size=False):
             if size:
 
                 def proxy(s):
-                    b = bars[s][day]
-                    a = b.get("amount") or b["close"] * b["volume"]
+                    b = bars[s].get(day, {})
+                    a = b.get("amount") or b.get("close", 0) * b.get("volume", 0)
                     return np.log(a) if a > 0 else np.nan
 
                 x["size"] = [proxy(s) for s in v.index]

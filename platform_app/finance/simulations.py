@@ -44,6 +44,7 @@ class PaperConfig(Options):
     name: str = Field(default="动量模拟组合", min_length=1, max_length=100)
     initial_cash: float = Field(default=100000, gt=0, le=1e10)
     source_run_id: str | None = None
+    experiment_id: str | None = None
     dataset_id: str | None = None
     selection: Selection | None = None
     mode: str = Field(default="rank", pattern="^(rank|overlay|timing|reversal|equal)$")
@@ -93,7 +94,16 @@ class PaperService:
                     db.execute("UPDATE user_risk_profile SET total_cash=? WHERE id=1",(body.initial_cash,))
                 return ledger.details(db,ident)
         limits = PortfolioLimits()
-        if body.source_run_id:
+        if body.experiment_id:
+            frozen = self.store.get("strategy_experiments", body.experiment_id, 1)
+            if body.model_fields_set - {"name", "experiment_id", "portfolio_mode"}:
+                raise ValueError("引用冻结实验时不能同时覆盖股票池或因子")
+            data, panel, graph = frozen["data"], frozen["panel"], frozen["graph"]
+            spec = StrategySpec.model_validate(frozen["spec"])
+            limits = PortfolioLimits.model_validate(frozen["limits"])
+            body.initial_cash = frozen["initial_cash"]
+            cfg = {**frozen["config"], "experiment_id": body.experiment_id}
+        elif body.source_run_id:
             r = self.store.run(body.source_run_id)
             if (
                 r.get("tool_id") != "research.announcement"
@@ -125,7 +135,7 @@ class PaperService:
                 for symbol in body.symbols:
                     if not LocalCacheFallbackProvider(self.store).bars(symbol,"raw"):
                         history(self.store,symbol)
-            data = bundle_for(self.store, "selected" if body.symbols else body.dataset_id or selection.dataset_id, selection.industry, adjust="raw",union_calendar=body.execution_constraints is not None,symbols=body.symbols)
+            data = bundle_for(self.store, "selected" if body.symbols else body.dataset_id or selection.dataset_id, selection.industry, adjust="raw",union_calendar=True,symbols=body.symbols)
             align(self.store, data)
             from .company_graph import align as align_events
             align_events(self.store,data)
@@ -191,6 +201,10 @@ class PaperService:
             cfg = json.loads(row.pop("strategy_config_json"))
             data = cfg["data"]
             row["execution_diagnostics"]=cfg.get("execution_diagnostics")
+            row["experiment_id"] = cfg.get("config", {}).get("experiment_id")
+            row["data_contract"] = data.get("data_contract")
+            row["strategy_spec"] = cfg["spec"]
+            row["execution_options"] = data.get("execution_options", {})
             row["universe"]=[dict(symbol=s,name=m.get("name",s)) for s,m in data["markets"].items()]
             dates = [
                 d
@@ -241,7 +255,7 @@ class PaperService:
             cfg = json.loads(p["strategy_config_json"])
             data = cfg["data"]
             if constraints is not None:
-                if p["last_run_date"] and data.get("execution_options",{}).get("execution_constraints")!=constraints.model_dump():
+                if (p["last_run_date"] or cfg.get("config", {}).get("experiment_id")) and data.get("execution_options",{}).get("execution_constraints")!=constraints.model_dump():
                     raise ValueError("已有结算记录，撮合参数已冻结")
                 freeze(data,{**cfg["config"],"execution_constraints":constraints.model_dump()})
             start, end = data["windows"]["test"]
