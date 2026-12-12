@@ -316,17 +316,14 @@ def generate_trading_signal(
     # 方式2: generate_trading_signal("AAPL", indicators={...}, price_action={...})
     if context_data is None:
         context_data = {}
+    if not isinstance(context_data, dict):
+        return {"success": False, "error": "请提供结构化的技术指标与价格行为数据。"}
 
     # 如果 LLM 拍平了 context_data，从 **kwargs 中提取
     if "indicators" in kwargs and "indicators" not in context_data:
         context_data["indicators"] = kwargs.pop("indicators")
     if "price_action" in kwargs and "price_action" not in context_data:
         context_data["price_action"] = kwargs.pop("price_action")
-    # 也兼容 context_data 本身就是 indicators 结果（被误传）
-    if isinstance(context_data, dict) and "indicators" in context_data and "price_action" not in context_data:
-        # 可能整个 indicators 结果被当作 context_data 传入了
-        pass
-
     try:
         # ---------- 提取数据 ----------
         indicators = context_data.get("indicators", {})
@@ -339,6 +336,15 @@ def generate_trading_signal(
             price_action = price_action.get("price_action", {})
 
         # 技术指标
+        if not isinstance(indicators, dict) or not isinstance(price_action, dict):
+            return {"success": False, "error": "技术指标或价格行为格式错误，请重新计算。"}
+        for key in ("rsi", "macd", "ma", "bollinger", "volume_ma", "adx", "atr",
+                    "stochastic", "cci", "obv", "mfi", "williams_r", "roc", "volatility"):
+            if key in indicators and not isinstance(indicators[key], dict):
+                return {"success": False, "error": f"{key} 缺少指标明细，请使用工具计算的完整结果。"}
+        for key in ("trend_analysis", "support_resistance"):
+            if key in price_action and not isinstance(price_action[key], dict):
+                return {"success": False, "error": f"{key} 缺少价格行为明细，请重新分析。"}
         rsi_data = indicators.get("rsi", {})
         macd_data = indicators.get("macd", {})
         ma_data = indicators.get("ma", {})

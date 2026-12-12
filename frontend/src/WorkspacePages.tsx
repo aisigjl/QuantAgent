@@ -1,4 +1,5 @@
 import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, Item, safeFetchJson } from "./api";
@@ -398,7 +399,16 @@ export function Chat() {
                 <small>{m.role === "user" ? "你" : "QuantAgent"}</small>
                 <div className="markdown">
                   <Markdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{
+                      table: ({children}) => (
+                        <div className="answer-table" role="region" aria-label="分析数据表" tabIndex={0}>
+                          <table>{children}</table>
+                        </div>
+                      ),
+                    }}
                     allowedElements={[
+                      "table", "thead", "tbody", "tr", "th", "td", "del",
                       "p",
                       "strong",
                       "em",
@@ -424,7 +434,12 @@ export function Chat() {
           {chip && (
             <>
               <button onClick={() => C(undefined)}>
-                📎 已关联：{chip.name} {chip.symbol} · 实时事实包与持仓 ×
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"
+                  fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
+                  style={{verticalAlign: "middle", marginRight: 4}}>
+                  <path d="M20 11 11 20a6 6 0 0 1-8.5-8.5l10-10a4 4 0 0 1 5.7 5.7L8 17.4a2 2 0 0 1-2.8-2.8l9-9" />
+                </svg>
+                已关联：{chip.name} {chip.symbol} · 实时事实包与持仓 ×
               </button>
               <div className="toolbar">
                 {[

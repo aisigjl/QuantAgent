@@ -7,6 +7,23 @@ from . import execution
 from .rules import D, RiskPolicy, StrictModel, evaluate, instrument, money
 
 
+def adjustment_break(checks, index):
+    """Cash dividends make adjusted prices affine, not just a multiple of raw prices."""
+    before, after = checks[index - 1:index + 1]
+    recent = checks[max(0, index - 3):index + 1]
+    # Within a session the additive component cancels in high minus low.
+    # Pool several sessions to reduce tick rounding, including flat days.
+    spread = sum(row.get("spread", 0) for row in recent)
+    adjusted = sum(row.get("adjusted_spread", 0) for row in recent)
+    if spread > 0 and adjusted > 0 and "close" in before and "close" in after:
+        scale = adjusted / spread
+        move = (after["adjusted_close"] - before["adjusted_close"]) / scale
+        residual = move - (after["close"] - before["close"])
+        return abs(residual) > before["close"] * .003
+    # Older frozen bundles only carry ratios.
+    return abs(after["ratio"] / before["ratio"] - 1) > .003
+
+
 class StrategySpec(StrictModel):
     mode: Literal["timing", "rank", "reversal", "overlay", "equal"]
     factor: str = "tech.return_20d"
@@ -176,12 +193,13 @@ def backtest(
         market = markets[ticker]
         if market.get("price_basis", "raw") != "raw":
             raise ValueError(ticker + " 撮合必须使用原始价格，不能使用复权价格")
-        covered = {a["effective_date"] for a in bundle.get("actions", []) if a["ticker"] == ticker}
+        covered = {a["effective_date"] for a in bundle.get("actions", [])
+                   if a["ticker"] == ticker and a["kind"] == "distribution"}
         checks = market.get("adjustment_checks", [])
-        for before, after in zip(checks, checks[1:]):
+        for index, (before, after) in enumerate(zip(checks, checks[1:]), 1):
             # A discontinuity is evidence of an unresolved price-basis change,
             # never enough evidence to invent a dividend or share multiplier.
-            if after["date"] <= window[1] and abs(after["ratio"] / before["ratio"] - 1) > .003:
+            if window[0] <= after["date"] <= window[1] and adjustment_break(checks, index):
                 if not any(before["date"] < day <= after["date"] for day in covered):
                     raise ValueError(ticker + " " + after["date"] + " 复权口径发生变化但缺少公司行动记录；请补齐除权、分红及支付日后回测")
         last = None

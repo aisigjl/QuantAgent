@@ -284,8 +284,17 @@ def router(store):
                     if kind=="assistant_delta":
                         streamed+=e["content"]
                         yield emit(kind,text=e["content"])
-                    if kind in {"tool_call","tool_result"}:yield emit(kind,text=e.get("tool_name","工具")+(" · 完成" if kind=="tool_result" else ""))
-                    if kind=="error":raise RuntimeError("模型调用失败")
+                    if kind in {"tool_call","tool_result"}:
+                        status = ""
+                        if kind == "tool_result":
+                            status = " · 完成" if e.get("success") else " · 未成功，未采用该结果"
+                        yield emit(kind,text=e.get("tool_name","工具")+status)
+                    if kind=="error":
+                        if e.get("message", "").startswith("LLM API"):
+                            yield emit("error", text="模型请求未完成，请检查服务状态和模型配置后重试。")
+                        else:
+                            yield emit("error", text="分析过程异常，未生成完整结论。请核对分析过程后重试。")
+                        return
                     if kind=="final":
                         answer=e["content"]
                         with chats:files.save_chat_session(sid,row["messages"]+[dict(role="user",content=body.content),dict(role="assistant",content=answer)])
@@ -295,7 +304,7 @@ def router(store):
                             yield emit("assistant_delta",text=answer[len(streamed):])
                 yield emit("done")
             except Exception:
-                yield emit("error",text="生成失败，请检查模型连接及资料来源。")
+                yield emit("error",text="研究对话未完成，请核对资料加载和会话保存状态后重试。")
             finally:
                 with chats:active.discard(sid)
         return StreamingResponse(stream(),media_type="text/event-stream")

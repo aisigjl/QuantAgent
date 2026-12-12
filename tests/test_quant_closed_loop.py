@@ -50,6 +50,8 @@ def test_adjusted_execution_and_unresolved_corporate_action_are_blocked():
         {'date': data['calendar'][1], 'ratio': 2}, {'date': data['calendar'][2], 'ratio': 4}]
     with pytest.raises(ValueError, match='公司行动'):
         backtest(data, panel, news, StrategySpec(mode='rank'), window)
+    later = [data['calendar'][3], window[1]]
+    assert backtest(data, panel, news, StrategySpec(mode='rank'), later)['equity']
 
 
 @pytest.mark.parametrize('constrained', [False, True])

@@ -10,7 +10,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from ..store import now
 from . import market, ledger, fact_pack as fp
-from . import deep_market
+from . import deep_market, distributions
 from .stock_room import generate, TIP
 from .live_events import news
 
@@ -328,6 +328,7 @@ def router(store):
             raise ValueError(
                 "所选股票池的共同交易日不足以覆盖观察期与预热期，请同步历史行情后重试"
             )
+        distributions.add_distributions(store, data, sessions)
         templates = {
             "mom_nd": "top_k_equal_weight",
             "dividend_yield_pit": "score_weighted_long_only",

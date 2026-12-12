@@ -49,7 +49,10 @@ def bundle_for(store, dataset_id, industry=None, *, adjust="raw", union_calendar
                 if adjust == "raw":
                     adjusted = {b["date"]: b for b in cache.bars(symbol, "hfq")}
                     markets[symbol]["adjustment_checks"] = [
-                        {"date": b["date"], "ratio": adjusted[b["date"]]["close"] / b["close"]}
+                        {"date": b["date"], "ratio": adjusted[b["date"]]["close"] / b["close"],
+                         "close": b["close"], "adjusted_close": adjusted[b["date"]]["close"],
+                         "spread": b["high"] - b["low"],
+                         "adjusted_spread": adjusted[b["date"]]["high"] - adjusted[b["date"]]["low"]}
                         for b in bars if b["date"] in adjusted and b["close"] > 0]
 
         missing=set(symbols)-set(markets)

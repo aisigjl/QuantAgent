@@ -521,6 +521,24 @@ progress::-moz-progress-bar {
 /* Keep long evidence and controls inside narrow standalone windows. */
 .workspace, .mast { overflow-wrap: anywhere; }
 .markdown pre { overflow-x: auto; max-width: 100%; }
+.chatgrid > section, .messages article { min-width: 0; }
+.answer-table { overflow-x: auto; max-width: 100%; margin: 12px 0; }
+.answer-table table { font-size: 14px; line-height: 1.6; }
+.answer-table th { background: var(--bg-subtle); }
+.answer-table :is(td, th) { min-width: 6em; white-space: normal; vertical-align: top; }
+.answer-table tbody tr:nth-child(even) { background: var(--bg-canvas); }
+button.metric-help {
+  display: inline-grid; place-items: center; vertical-align: middle;
+  width: 20px; min-height: 20px; height: 20px; padding: 0; margin: 0 3px;
+  font: 600 13px/1 sans-serif; color: var(--accent-primary);
+  border: 1px solid currentColor; border-radius: 50%; cursor: help;
+}
+.metric-tip {
+  position: fixed; z-index: 1000; width: min(280px, 100vw - 24px);
+  background: var(--text-primary); color: white; border-radius: 8px;
+  font-size: 14px; line-height: 1.6; padding: 10px 13px;
+  pointer-events: none; box-shadow: 0 4px 14px #231f2026;
+}
 .map button { flex: 0 0 30px; }
 @media (max-width: 639px) {
   .workspace { padding: 12px max(12px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }

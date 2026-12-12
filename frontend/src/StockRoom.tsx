@@ -5,6 +5,7 @@ const StockChart = lazy(() => import("./StockChart"));
 import { useEffect, useRef, useState } from "react";
 import { api, type Item } from "./api";
 import { AgentPipelineTrace } from "./AgentPipelineTrace";
+import { MetricHelp } from "./MetricHelp";
 const labels: Record<string, string> = {
   macro_chain_score: "上游与宏观",
   fundamental_pit_score: "财报与估值",
@@ -378,7 +379,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
                 {Object.entries(matrix.indicators.indicators || {}).map(
                   ([k, v]) => (
                     <p key={k}>
-                      <b>{k.toUpperCase()}</b>　
+                    <b>{k.toUpperCase()}</b><MetricHelp name={k.toUpperCase()} />　
                       {Object.entries(v as Item)
                         .filter(([, x]) => typeof x === "number")
                         .map(([n, x]) => n + " " + fmt(x))

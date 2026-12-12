@@ -161,7 +161,7 @@ class StreamingTradingAgent(TradingAgent):
             if getattr(self, "stream_answer", False):
                 with self.client.chat.completions.stream(
                     model=self.model, messages=messages, tools=self.registry.get_openai_tools(),
-                    tool_choice="auto", temperature=self.temperature, max_tokens=2000,
+                    tool_choice="auto", temperature=self.temperature, max_tokens=4096,
                 ) as stream:
                     # Hold structured markup for the existing tool parser and sanitizer.
                     show_text = True
@@ -174,6 +174,11 @@ class StreamingTradingAgent(TradingAgent):
                     response = stream.get_final_completion()
             else:
                 response = self._call_llm_native(messages)
+        except openai.LengthFinishReasonError:
+            # The streaming SDK raises before a truncated tool call can be parsed.
+            # Never execute a partial argument buffer.
+            self.memory.add_message("user", "上次输出超出长度限制。请基于已有证据简短总结，不再调用工具。")
+            return self._force_summary()
         except openai.BadRequestError as e:
             if _is_native_tooling_error(e):
                 yield {

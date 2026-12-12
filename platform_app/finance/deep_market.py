@@ -158,19 +158,21 @@ def futures(store, industry):
 
 def tencent(symbol, start, end, adj):
     key = ("sh" if symbol.startswith("6") else "sz") + symbol
+    # Tencent uses an empty adjustment flag and the "day" key for raw bars.
+    flag = "" if adj == "raw" else adj
     rows = []
     while start <= end:
         finish = min(start + timedelta(days=650), end)
         r = requests.get(
             "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
-            params={"param": f"{key},day,{start},{finish},640,{adj}"},
+            params={"param": f"{key},day,{start},{finish},640,{flag}"},
             timeout=5,
         )
         data = r.json()["data"][key]
         rows.extend(
             [
                 [b[0], b[1], b[3], b[4], b[2], b[5], None, None, "腾讯财经"]
-                for b in data.get(adj + "day", [])
+                for b in data.get(flag + "day", [])
             ]
         )
         start = finish + timedelta(days=1)

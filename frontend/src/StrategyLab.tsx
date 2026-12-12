@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { api, type Item } from "./api";
 import { TargetUniversePicker } from "./TargetUniversePicker";
+import { MetricHelp } from "./MetricHelp";
 const Comparison = lazy(() => import("./ReturnComparison"));
 const tabs: Record<string, string> = {
   strategy: "策略回测与对比",
@@ -317,8 +318,8 @@ export default function StrategyLab() {
           {evaluations.map((r) => (
             <article className="panel" key={r.id}><p>
               {factors.find((f) => f.factor_id === r.id)?.name || "自定义因子"}{" "}
-              · Rank IC {r.rank_ic?.toFixed(2) ?? "截面样本不足"} · ICIR {r.icir?.toFixed(2) ?? "样本不足或方差为零"} · Rank ICIR {r.rank_icir?.toFixed(2) ?? "—"} · 收益{" "}
-              {r.profit} 元 · 回撤{" "}
+              · Rank IC<MetricHelp name="Rank IC" /> {r.rank_ic?.toFixed(2) ?? "截面样本不足"} · ICIR<MetricHelp name="ICIR" /> {r.icir?.toFixed(2) ?? "样本不足或方差为零"} · Rank ICIR<MetricHelp name="Rank ICIR" /> {r.rank_icir?.toFixed(2) ?? "—"} · 收益{" "}
+              {r.profit} 元 · 最大回撤<MetricHelp name="最大回撤" />{" "}
               {r.drawdown == null ? "—" : r.drawdown.toFixed(2) + "%"}
             </p>{r.groups && <><div style={{display:'flex',gap:'1rem'}}>{[['top20','Top 20%'],['bottom20','Bottom 20%']].map(([key,label]) => {
               const value=r.groups[key];
@@ -333,7 +334,7 @@ export default function StrategyLab() {
         <section className="panel" id="backtest-result">
           <div className="market-strip">{[
             ['累计收益',out.performance.total_return,'%'],['年化收益率',out.performance.annual_return,'%'],['夏普比率（Sharpe）',out.performance.sharpe,''],['最大回撤',out.drawdown/100,'%'],['相对沪深300超额收益',out.excess_return,'%']
-          ].map(([label,value,unit])=><article key={label as string}><small>{label}</small><strong>{value == null ? '—' : (Number(value)*(unit==='%'?100:1)).toFixed(2)+unit}</strong></article>)}</div>
+          ].map(([label,value,unit])=><article key={label as string}><small>{label}<MetricHelp name={String(label)} /></small><strong>{value == null ? '—' : (Number(value)*(unit==='%'?100:1)).toFixed(2)+unit}</strong></article>)}</div>
           <small>日胜率 {out.performance.win_rate == null ? '—' : (out.performance.win_rate*100).toFixed(2)+'%'} · 成交 {out.trades?.length || 0} 笔 · 夏普按252交易日年化，无风险利率0；超额收益为累计收益差，非回归 Alpha。</small>
           <h2>本次检验标的（{out.members.length} 只）</h2>
           <p>{names(out.members)}</p>
@@ -407,7 +408,7 @@ export default function StrategyLab() {
               </p>
             ))}
           <p>
-            Rank IC ·{" "}
+            Rank IC<MetricHelp name="Rank IC" /> ·{" "}
             {out.rank_ic == null
               ? "横截面有效样本不足"
               : out.rank_ic.toFixed(3)}

@@ -771,16 +771,19 @@ class TradingAgent:
                 tool_args["ticker"] = wm.ticker
 
         if tool_name == "generate_trading_signal":
-            if not tool_args.get("context_data"):
-                context_data = {}
-                if wm.indicators:
-                    context_data["indicators"] = wm.indicators
-                if wm.price_action:
-                    context_data["price_action"] = wm.price_action
-                if context_data:
-                    tool_args["context_data"] = context_data
             if not tool_args.get("ticker") and wm.ticker:
                 tool_args["ticker"] = wm.ticker
+            # Reuse the structured calculation, never a model's shortened copy
+            # (e.g. "rsi": 38.5), and never borrow results from another ticker.
+            supplied = tool_args.get("context_data")
+            context = dict(supplied) if isinstance(supplied, dict) else {}
+            ticker = str(tool_args.get("ticker") or "").upper()
+            for field in ("indicators", "price_action"):
+                value = getattr(wm, field)
+                if value and ticker and str(value.get("ticker") or wm.ticker).upper() == ticker:
+                    context[field] = value
+            if context:
+                tool_args["context_data"] = context
 
         return tool_args
 
