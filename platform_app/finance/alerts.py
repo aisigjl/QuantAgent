@@ -220,7 +220,7 @@ def router(store):
         state = personal.snapshot(store)
         row = next((r for r in [*state['positions'],*state['items']] if r.get('symbol')),{'symbol':'600519','name':'演示标的'})
         alert = make_alert('demo',row['symbol'],row['name'],'演示：价格触及预设保护位（非真实行情触发）',
-                           '打开作战室核对证据；这是一条演示消息。',key=uid(),demo=True,as_of=now())
+                           '这是演示消息，可打开个股分析核对证据。',key=uid(),demo=True,as_of=now())
         webhook = config(store,private=True)['webhook_url']
         delivery_id = uid()
         status = 'queued' if webhook else 'not_configured'

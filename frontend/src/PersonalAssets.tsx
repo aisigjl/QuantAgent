@@ -224,7 +224,7 @@ export function PersonalAssets() {
   function links(t: string) {
     return (
       <Link className="stock-action" to={"/stock/" + t}>
-        作战室
+        个股分析
       </Link>
     );
   }
@@ -483,7 +483,7 @@ export function PersonalAssets() {
                                 {c.name} · {c.status}
                               </h3>
                               <Link to={"/stock/" + c.symbol}>
-                                去个股作战室复核 →
+                                前往个股分析复核 →
                               </Link>
                             </div>
                             <p>

@@ -44,7 +44,7 @@ const groups: Record<string, string[]> = {
 };
 const menu: Record<string, string> = {
   market: "今日决策驾驶舱",
-  stocks: "个股作战室",
+  stocks: "个股分析",
   lab: "策略与因子实验室",
   assets: "我的资产与复盘",
   integrations: "Skill 与 MCP",

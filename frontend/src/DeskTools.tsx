@@ -63,7 +63,7 @@ export function Preference() {
   );
 }
 const destinations = [
-  ["今日决策驾驶舱","market"],["个股作战室","stocks"],["策略与因子实验室","lab"],["我的资产与复盘","assets"],["因子工坊","lab?tab=factors"],["每日调仓清单","assets?plans=1"],["设置","settings"],["运行审计与定时任务","runs"],
+  ["今日决策驾驶舱","market"],["个股分析","stocks"],["策略与因子实验室","lab"],["我的资产与复盘","assets"],["因子工坊","lab?tab=factors"],["每日调仓清单","assets?plans=1"],["设置","settings"],["运行审计与定时任务","runs"],
 ];
 export function Commands() {
   const dialog = useRef<HTMLDialogElement>(null),
