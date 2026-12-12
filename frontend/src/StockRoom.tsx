@@ -6,7 +6,7 @@ import { lazy, Suspense } from "react";
 const StockChart = lazy(() => import("./StockChart"));
 import { useEffect, useId, useRef, useState } from "react";
 import { api, type Item } from "./api";
-import { AgentPipelineTrace } from "./AgentPipelineTrace";
+import { AgentPipelineTrace, AgentPipelineDetails } from "./AgentPipelineTrace";
 import { HoverTip } from "./HoverTip";
 import { MetricHelp } from "./MetricHelp";
 const labels: Record<string, string> = {
@@ -255,9 +255,8 @@ export function StockRoom({ symbol }: { symbol: string }) {
               <code>sum(value × weight)</code>
             </details>
           </section>
-          <section className="panel">
-            <h2>多智能体研判</h2>
-            <AgentPipelineTrace nodes={pipeline} mode={report?.mode} interrupted={pipelineInterrupted} />
+          <section className="panel decision-panel">
+            <AgentPipelineTrace nodes={pipeline} mode={report?.mode} interrupted={pipelineInterrupted} phase={phase} />
             <div className="eventbar">
               <input
                 aria-label="补充突发事件或关注点"
@@ -321,8 +320,8 @@ export function StockRoom({ symbol }: { symbol: string }) {
                 启动多智能体研判
               </button>
             </div>
-            <p role="status">{phase}</p>
-            {report ? (
+            <AgentPipelineDetails nodes={pipeline} />
+            {report && (
               report.sections.map((s: Item) => (
                 <article key={s.role}>
                   <h3>{s.role}</h3>
@@ -331,8 +330,6 @@ export function StockRoom({ symbol }: { symbol: string }) {
                   </p>
                 </article>
               ))
-            ) : (
-              <p>点击启动后生成研判。</p>
             )}
             {report?.notice && <p>{report.notice}</p>}
             {report?.breakouts?.length > 0 && (
@@ -345,7 +342,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
                 ))}
               </>
             )}
-            <h3>逻辑证伪红线</h3>
+            {report?.redlines?.length > 0 && <h3>逻辑证伪红线</h3>}
             {report?.redlines.map((r: Item) => (
               <p key={r.field}>
                 {r.label} · {r.value} {refs([r.ref])}
