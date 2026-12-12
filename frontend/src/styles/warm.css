@@ -231,3 +231,14 @@ details[open] > summary { margin-bottom: 10px; }
   .holdings td:last-child button { white-space: normal; }
   .toolbar > *, .form-row > *, .stat-strip > * { min-width: 0; }
 }
+
+/* Keep a fixed icon gutter; generic input selectors must not override it. */
+.search.search-global { flex: 0 0 clamp(180px, 17vw, 240px); width: clamp(180px, 17vw, 240px); }
+.search.search-global input:not([type]), .search.search-guide input:not([type]) { width: 100%; padding: 8px 12px 8px 38px; }
+.search > .search-icon { left: 12px; z-index: 1; }
+@media (max-width: 1100px) and (min-width: 640px) {
+  .mast .search.search-global { flex-basis: 180px; width: 180px; }
+}
+@media (max-width: 639px) {
+  .mast .search.search-global { flex: 1 1 180px; width: auto; min-width: min(180px, 100%); }
+}
