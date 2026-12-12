@@ -16,7 +16,7 @@ const help: Record<string, string> = {
   BOLLINGER: "布林带。用移动平均线和波动范围观察价格相对位置，带宽扩大通常表示波动加大。",
 };
 
-export function MetricHelp({name}: {name: string}) {
+export function MetricHelp({name, description = help[name]}: {name: string; description?: string}) {
   const id = useId();
   const ref = useRef<HTMLButtonElement>(null);
   const [position, setPosition] = useState<{left:number; top:number}>();
@@ -24,7 +24,7 @@ export function MetricHelp({name}: {name: string}) {
     const r = ref.current!.getBoundingClientRect();
     const width = Math.min(280, window.innerWidth - 24);
     setPosition({
-      left: Math.max(12, Math.min(r.left - width / 2, window.innerWidth - width - 12)),
+      left: Math.max(12, Math.min(r.left + (r.width - width) / 2, window.innerWidth - width - 12)),
       top: r.bottom + 8,
     });
   };
@@ -43,7 +43,7 @@ export function MetricHelp({name}: {name: string}) {
       document.removeEventListener("pointerdown", outside);
     };
   }, [position]);
-  if (!help[name]) return null;
+  if (!description) return null;
   return <>
     <button type="button" ref={ref} className="metric-help" aria-label={name + "说明"}
       aria-describedby={position ? id : undefined}
@@ -55,7 +55,7 @@ export function MetricHelp({name}: {name: string}) {
       <span id={id} role="tooltip" className="metric-tip"
         style={position.top + 145 > window.innerHeight
           ? {left: position.left, bottom: window.innerHeight - position.top + 36} : position}>
-        {help[name]}
+        {description}
       </span>, document.body)}
   </>;
 }

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, Item, safeFetchJson } from "./api";
 import { AlertSettings } from "./AlertBell";
+import { MetricHelp } from "./MetricHelp";
 import { SentimentBadge } from "./SentimentBadge";
 
 function EventText({ item }: { item: Item }) {
@@ -499,11 +500,23 @@ export function Chat() {
   );
 }
 
-const skillExplanations: Record<string, string> = {
-  "source-pages": "标出引用内容来自哪份公告、哪一页，方便回到原文核对。",
-  "event-paths": "沿着已有证据，梳理一条消息可能影响哪些行业和公司。",
-  "time-boundary": "检查回测有没有提前用到当时尚未公布的数据，例如下个月才发布的财报。",
-  "risk-budget": "核对可用现金、单笔风险和单只股票的仓位是否超出预算。",
+const skillLabels: Record<string, { name: string; description: string }> = {
+  "source-pages": {
+    name: "定位公告原文",
+    description: "标出引用内容来自哪份公告、哪一页，方便回到原文核对。",
+  },
+  "event-paths": {
+    name: "分析事件影响",
+    description: "沿着已有证据，梳理一条消息可能影响哪些行业和公司。",
+  },
+  "time-boundary": {
+    name: "检查回测数据时点",
+    description: "检查回测有没有提前用到当时尚未公布的数据，例如下个月才发布的财报。",
+  },
+  "risk-budget": {
+    name: "核对账户风险预算",
+    description: "核对可用现金、单笔风险和单只股票的仓位是否超出预算。",
+  },
 };
 
 const maintenanceActions = [
@@ -601,7 +614,7 @@ export function Settings() {
     <>
       <h1>技能与模型配置</h1>
       {msg && <p role="status">{msg}</p>}
-      <div className="cols">
+      <div className="cols settings-columns">
         <section className="forms">
           <h2>模型配置</h2>
           {cfg && (
@@ -733,19 +746,23 @@ export function Settings() {
               onChange={(e) => upload(e.target.files?.[0])}
             />
           </label>
-          <h3 className="skill-rules-title">确定性技能</h3>
+          <h3 className="skill-rules-title">内置分析与风控规则</h3>
           <ul className="skill-rules">
-            {catalog.map((skill) => (
-              <li key={skill.id}>
-                <div>
-                  <strong>{skill.name}</strong>
+            {catalog.map((skill) => {
+              const label = skill.source === "builtin" ? skillLabels[skill.slug] : undefined;
+              const name = label?.name ?? skill.name;
+              return (
+                <li key={skill.id}>
+                  <strong>
+                    {name}
+                    <MetricHelp name={name} description={label?.description || skill.description || "暂无说明"} />
+                  </strong>
                   <span className={skill.locked || skill.enabled ? "pill" : undefined}>
                     {skill.locked ? "固定启用" : skill.enabled ? "已启用" : "未启用"}
                   </span>
-                </div>
-                <p>{(skill.source === "builtin" && skillExplanations[skill.slug]) || skill.description || "暂无说明"}</p>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         </section>
       </div>

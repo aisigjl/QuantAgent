@@ -257,13 +257,19 @@ details[open] > summary { margin-bottom: 10px; }
 .skill-drop { position:relative; display:block; cursor:pointer; margin-top: 12px; padding:20px; text-align:center; border:1px dashed #769782; border-radius:10px; background:var(--accent-soft); }
 .skill-drop input { position:absolute; inset:0; opacity:0; width:100%; cursor:pointer; }
 .skill-drop:focus-within { outline:3px solid var(--ring); }
-.skill-rules-title { margin: 20px 0 0; }
+.settings-columns { align-items: stretch; }
+.skill-rules-title { margin: 18px 0 4px; }
 .skill-rules { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
-.skill-rules li { padding-top: 12px; }
-.skill-rules li + li { margin-top: 12px; border-top: 1px solid var(--border); }
-.skill-rules li > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
-.skill-rules span { font-size: 12px; padding: 2px 8px; }
-.skill-rules p { margin: 4px 0 0; font-size: 14px; color: var(--text-secondary); }
+.skill-rules li { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 9px 0; }
+.skill-rules li + li { border-top: 1px solid var(--border); }
+.skill-rules strong { display: flex; align-items: center; min-width: 0; }
+.skill-rules li > span { flex: none; font-size: 12px; padding: 2px 8px; }
+.skill-rules button.metric-help {
+  position: relative; flex: none; width: 26px; height: 26px; margin: 0;
+  background: transparent; border: 0; font-size: 11px; opacity: .62;
+}
+.skill-rules button.metric-help::before { content: ""; position: absolute; inset: 6px; border: 1px solid currentColor; border-radius: 50%; }
+.skill-rules button.metric-help:is(:hover, :focus, [aria-describedby]) { opacity: 1; }
 .stock-guide { width:min(100%,640px); margin:5vh auto; text-align:center; padding:clamp(16px,4vw,40px); }
 .stock-guide .results { width:100%; }
 .hot-examples { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:12px 0 20px; }
