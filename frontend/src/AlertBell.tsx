@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Bell, BellCheck, CheckCheck, X } from 'lucide-react';
 import { api, type Item } from './api';
 import './alerts.css';
 
@@ -20,9 +21,43 @@ function notify(row:Item) {
 
 export function AlertBell() {
   const [open, setOpen] = useState(false), [rows, setRows] = useState<Item[]>([]);
+  const [scannedAt, setScannedAt] = useState('');
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const mouseInside = useRef(false);
+
+  function cancelClose() {
+    window.clearTimeout(closeTimer.current);
+  }
+  function dismiss() {
+    cancelClose();
+    setOpen(false);
+  }
+  useEffect(() => {
+    if (!open) return;
+    function outside(event: Event) {
+      if (!root.current?.contains(event.target as Node)) dismiss();
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      if (root.current?.contains(document.activeElement)) trigger.current?.focus();
+      dismiss();
+    }
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      cancelClose();
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
   const [notes, setNotes] = useState<string[]>([]), [read, setRead] = useState<string[]>(()=>stored(readKey));
   const [enabled, setEnabled] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<Item>(), [delivery, setDelivery] = useState('');
+  useEffect(() => { if (open && toast) setToast(undefined); }, [open, toast]);
   const enabledRef = useRef(false);
   useEffect(()=>{ enabledRef.current=enabled; },[enabled]);
   useEffect(()=>{
@@ -32,6 +67,7 @@ export function AlertBell() {
       try {
         const result=await api('/alerts');
         if(!alive)return;
+        setScannedAt(result.scanned_at);
         setRows(old=>[...old.filter(x=>x.demo),...result.items]); setNotes(result.notes); setError('');
         const notified=new Set(stored(notifiedKey));
         const fresh=result.items.filter((x:Item)=>!notified.has(x.id));
@@ -77,25 +113,82 @@ export function AlertBell() {
     } catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   const unread=rows.filter(r=>!read.includes(r.id)).length;
-  return <div className="alert-bell">
-    <button className="alert-trigger" aria-label={`预警，${unread} 条未读`} aria-expanded={open} onClick={()=>setOpen(!open)}>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
-      {unread>0&&<span className="alert-count">{unread>99?'99+':unread}</span>}
-    </button>
-    {open&&<section className="alert-popover" aria-label="预警中心">
-      <div className="toolbar"><h2>预警中心</h2><button onClick={()=>setOpen(false)} aria-label="关闭预警面板">关闭</button></div>
-      <p>页面打开时每分钟扫描人民币持仓与自选；使用近期报价与已同步新闻。港美股暂未接入预警，关闭页面后不提供后台监控。</p>
-      <div className="toolbar"><label><input type="checkbox" checked={enabled} onChange={()=>void toggle()}/>开启桌面通知</label><button disabled={busy} onClick={()=>void demo()}>{busy?'处理中…':'模拟触发预警'}</button><button onClick={()=>mark(rows.map(r=>r.id))}>全部已读</button></div>
-      <small>演示按钮会向已配置的群机器人发送一条明确标注的测试消息。</small>
-      {error&&<p role="alert">{error}</p>}{delivery&&<p role="status">{delivery}</p>}
-      {rows.length===0&&<p>暂无触发的预警。</p>}
-      <div className="alert-list">{rows.map(row=><Link className={'alert-row '+row.level} key={row.id} to={row.href} onClick={()=>{mark([row.id]);setOpen(false)}}>
-        <strong>{!read.includes(row.id)&&'● '}{row.demo&&'演示 · '}{row.name} {row.symbol}</strong><span>{row.reason}</span><small>{row.action}</small><time>{timestamp(row.as_of)}</time>
-      </Link>)}</div>
-      {notes.map(note=><p className="alert-note" key={note}>{note}</p>)}
-    </section>}
-    {toast&&<aside className="alert-toast" role="status"><button aria-label="关闭即时预警" onClick={()=>setToast(undefined)}>×</button><strong>{toast.demo?'演示预警':'新预警'} · {toast.name}</strong><p>{toast.reason}</p><Link to={toast.href} onClick={()=>{mark([toast.id]);setToast(undefined)}}>查看个股分析 →</Link></aside>}
-  </div>;
+  return <>
+    <div className="alert-bell" ref={root}
+      onPointerEnter={event => {
+        mouseInside.current = event.pointerType === 'mouse';
+        cancelClose();
+      }}
+      onPointerLeave={event => {
+        mouseInside.current = false;
+        if (event.pointerType === 'mouse' && open) {
+          cancelClose();
+          closeTimer.current = window.setTimeout(dismiss, 150);
+        }
+      }}>
+      <button className="alert-trigger" ref={trigger} aria-label={`预警，${unread} 条未读`}
+        aria-expanded={open} aria-controls={open ? 'alert-center' : undefined}
+        onPointerEnter={event => { if (event.pointerType === 'mouse') setOpen(true); }}
+        onClick={event => {
+          // A mouse click follows hover. Touch and keyboard instead toggle the disclosure.
+          cancelClose();
+          setOpen(event.detail > 0 && mouseInside.current ? true : !open);
+        }}>
+        <Bell aria-hidden="true" />
+        {unread > 0 && <span className="alert-count">{unread > 99 ? '99+' : unread}</span>}
+      </button>
+      {open && <div className="alert-anchor">
+        <section className="alert-popover" id="alert-center" aria-label="预警中心">
+          <div className="alert-heading">
+            <h2>预警中心</h2>
+            {unread > 0 && <span>{unread} 条未读</span>}
+            <button className="alert-read" disabled={!unread} onClick={() => mark(rows.map(r => r.id))}>
+              <CheckCheck aria-hidden="true" />全部已读
+            </button>
+            <button className="alert-close" aria-label="关闭预警面板" onClick={() => { dismiss(); trigger.current?.focus(); }}>
+              <X aria-hidden="true" />
+            </button>
+          </div>
+          <div className="alert-scope">
+            <div><strong>人民币持仓与自选股</strong>
+              {scannedAt && <time dateTime={scannedAt}>上次扫描 {new Date(scannedAt).toLocaleTimeString('zh-CN', {timeZone:'Asia/Shanghai',hour12:false})}</time>}
+            </div>
+            页面可见时每分钟检查价格、仓位和已同步的公告。暂不支持港美股，关闭页面后停止扫描。
+          </div>
+          <div className="alert-list">
+            {rows.length === 0 && !error && <div className="alert-empty">
+              <BellCheck aria-hidden="true" />
+              {scannedAt ? '暂无触发的预警' : '正在扫描…'}
+            </div>}
+            {rows.map(row => <Link className={'alert-row ' + row.level} key={row.id} to={row.href}
+              onClick={() => { mark([row.id]); dismiss(); }}>
+              <strong>{!read.includes(row.id) && <span className="alert-dot" aria-label="未读" role="img" />}
+                {row.demo && '演示 · '}{row.name} {row.symbol}</strong>
+              <span>{row.reason}</span><small>{row.action}</small><time>{timestamp(row.as_of)}</time>
+            </Link>)}
+            {notes.map(note => <div className="alert-note" key={note}>{note}</div>)}
+          </div>
+          <div className="alert-footer">
+            <div className="alert-controls">
+              <label><input type="checkbox" checked={enabled} onChange={() => void toggle()} />开启桌面通知</label>
+              <button disabled={busy} onClick={() => void demo()} aria-describedby="alert-demo-hint">
+                {busy ? '处理中…' : '模拟触发预警'}
+              </button>
+            </div>
+            <small id="alert-demo-hint">已配置群机器人时，模拟触发会向群内发送一条测试消息。</small>
+            {error && <div role="alert">{error}</div>}
+            {delivery && <div className="alert-delivery" role="status">{delivery}</div>}
+          </div>
+        </section>
+      </div>}
+    </div>
+    {!open && toast && <aside className="alert-toast" role="status">
+      <button aria-label="关闭即时预警" onClick={() => setToast(undefined)}><X aria-hidden="true" /></button>
+      <strong>{toast.demo ? '演示预警' : '新预警'} · {toast.name}</strong>
+      <p>{toast.reason}</p>
+      <Link to={toast.href} onClick={() => { mark([toast.id]); setToast(undefined); }}>查看个股分析 →</Link>
+    </aside>}
+  </>;
 }
 
 export function AlertSettings() {
