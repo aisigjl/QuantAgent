@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Info } from "lucide-react";
 
 const help: Record<string, string> = {
   "Rank IC": "比较因子排名与随后 5 个交易日的收益排名。正值表示高分股通常排得更靠前，接近 0 表示排序关系弱。",
@@ -16,7 +17,7 @@ const help: Record<string, string> = {
   BOLLINGER: "布林带。用移动平均线和波动范围观察价格相对位置，带宽扩大通常表示波动加大。",
 };
 
-export function MetricHelp({name, description = help[name]}: {name: string; description?: string}) {
+export function MetricHelp({name, description = help[name], icon}: {name: string; description?: string; icon?: "info"}) {
   const id = useId();
   const ref = useRef<HTMLButtonElement>(null);
   const [position, setPosition] = useState<{left:number; top:number}>();
@@ -50,7 +51,9 @@ export function MetricHelp({name, description = help[name]}: {name: string; desc
       onPointerEnter={e => { if (e.pointerType === "mouse") open() }}
       onPointerLeave={e => { if (e.pointerType === "mouse") setPosition(undefined) }}
       onClick={open} onFocus={open} onBlur={() => setPosition(undefined)}
-      onKeyDown={e => {if (e.key === "Escape") setPosition(undefined)}}>?</button>
+      onKeyDown={e => {if (e.key === "Escape") setPosition(undefined)}}>
+      {icon === "info" ? <Info aria-hidden="true" /> : "?"}
+    </button>
     {position && createPortal(
       <span id={id} role="tooltip" className="metric-tip"
         style={position.top + 145 > window.innerHeight

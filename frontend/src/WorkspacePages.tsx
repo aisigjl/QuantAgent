@@ -1,10 +1,11 @@
-import { Cable, Paperclip, RefreshCw, Save, ScanSearch, SendHorizontal, Sparkles, SquarePen, Trash2 } from "lucide-react";
+import { ArrowUp, Cable, LoaderCircle, Paperclip, RefreshCw, Save, ScanSearch, Sparkles, SquarePen, Trash2 } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, Item, safeFetchJson } from "./api";
 import { AlertSettings } from "./AlertBell";
+import { DataMaintenance } from "./DataMaintenance";
 import { MetricHelp } from "./MetricHelp";
 import { SentimentBadge } from "./SentimentBadge";
 
@@ -466,20 +467,31 @@ export function Chat() {
               </div>
             </>
           )}
-          <textarea
-            aria-label="研究问题"
-            placeholder="输入你的研究问题"
-            value={text}
-            onChange={(e) => T(e.target.value)}
-          />
-          <button
-            className="primary"
-            disabled={busy || !text.trim()}
-            onClick={send}
-          >
-            <SendHorizontal aria-hidden="true" />
-            发送
-          </button>
+          <div className="chat-composer">
+            <textarea
+              aria-label="研究问题"
+              placeholder="输入你的研究问题"
+              rows={2}
+              value={text}
+              readOnly={busy}
+              onChange={(e) => T(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  if (!e.repeat) void send();
+                }
+              }}
+            />
+            <button
+              className="primary"
+              aria-label={busy ? "正在生成回答" : "发送"}
+              title={busy ? "正在生成回答" : "发送（Ctrl / ⌘ + Enter）"}
+              disabled={busy || !text.trim()}
+              onClick={send}
+            >
+              {busy ? <LoaderCircle className="chat-wait" aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
+            </button>
+          </div>
           {msg && (
             <p role="alert">
               {msg}{" "}
@@ -519,39 +531,6 @@ const skillLabels: Record<string, { name: string; description: string }> = {
   },
 };
 
-const maintenanceActions = [
-  {
-    label: "同步全市场证券库",
-    run: async () => {
-      const data = await api("/finance/market/sync-securities", {});
-      const total = data.total_count.toLocaleString("zh-CN");
-      if (data.status !== "live" || !data.synced_count) {
-        return { warning: true, text: `证券来源暂不可用，本次未更新。已保留本地证券库，共 ${total} 只。` };
-      }
-      return { text: `已同步 ${data.synced_count.toLocaleString("zh-CN")} 只证券，本地共 ${total} 只。` };
-    },
-  },
-  {
-    label: "刷新本地缓存",
-    run: async () => {
-      const data = await api("/market/refresh", {});
-      const indices = data.indices.length;
-      const stocks = data.hot_stocks.length;
-      const warning = !indices || !stocks || data.status !== "fresh";
-      const counts = `当前缓存包含 ${indices} 个指数、${stocks} 只热门股。`;
-      return { warning, text: warning ? counts + "行情缺失或已过期，请稍后重试。" : counts };
-    },
-  },
-  {
-    label: "检查运行环境",
-    run: async () => {
-      const data = await api("/system/status");
-      return data.worker_active
-        ? { text: "后台任务服务正在运行。" }
-        : { warning: true, text: "后台任务服务未运行，排队任务可能无法执行。" };
-    },
-  },
-];
 
 export function Settings() {
   const [cfg, C] = useState<Item>(),
@@ -559,18 +538,6 @@ export function Settings() {
     [catalog, L] = useState<Item[]>([]),
     [msg, M] = useState(""),
     [busy, B] = useState(false);
-  const [maintenance, setMaintenance] = useState<{ text: string; warning?: boolean }>();
-  async function maintain(action: typeof maintenanceActions[number]) {
-    B(true);
-    setMaintenance({ text: `正在${action.label}…` });
-    try {
-      setMaintenance(await action.run());
-    } catch {
-      setMaintenance({ warning: true, text: `${action.label}未能获取结果，请检查服务连接后重试。` });
-    } finally {
-      B(false);
-    }
-  }
   useEffect(() => {
     Promise.all([
       api("/settings/llm"),
@@ -766,19 +733,10 @@ export function Settings() {
           </ul>
         </section>
       </div>
-      <section>
-        <h2>数据与系统维护</h2>
+      <section className="maintenance-panel">
+        <h2>通知与数据维护</h2>
         <AlertSettings />
-        {maintenance && (
-          <p role={maintenance.warning ? "alert" : "status"}>{maintenance.text}</p>
-        )}
-        <div className="toolbar">
-          {maintenanceActions.map((action) => (
-            <button key={action.label} disabled={busy} onClick={() => maintain(action)}>
-              {action.label}
-            </button>
-          ))}
-        </div>
+        <DataMaintenance />
       </section>
     </>
   );

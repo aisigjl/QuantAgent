@@ -11,6 +11,11 @@ def test_dictionary_and_pools(tmp_path,monkeypatch):
     monkeypatch.setattr(market.provider,"securities",lambda:[])
     r=c.post("market/sync-securities").json()
     assert r["total_count"]>=100 and r["status"]=="fallback"
+    assert c.get("securities/count").json() == {"total_count": r["total_count"]}
+    monkeypatch.setattr(market.provider,"securities",lambda:[("000001","平安银行",None)])
+    synced=c.post("market/sync-securities").json()
+    assert synced["synced_count"] == 1
+    assert c.get("securities/count").json()["total_count"] == synced["total_count"] == r["total_count"]
     assert len(c.get("pools").json())==4
     groups=c.get("market/overview").json()
     assert [len(g["items"]) for g in groups.values()]==[4,3,2]

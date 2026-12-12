@@ -1,0 +1,55 @@
+.maintenance-panel { container-type: inline-size; }
+.notification-heading, .notification-heading h3, .maintenance-item strong,
+.notification-form, .notification-actions { display: flex; align-items: center; gap: 8px; }
+.notification-heading { justify-content: space-between; flex-wrap: wrap; }
+.notification-state, .notification-state label { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.notification-state label { gap: 6px; cursor: pointer; }
+.notification-state input[type="checkbox"] {
+  appearance: none; margin: 0; width: 34px; height: 20px; padding: 3px; border-radius: 12px;
+  background: #78867e; cursor: pointer;
+}
+.notification-state input::before {
+  content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: #fff;
+}
+.notification-state input:checked { background: var(--accent-primary); }
+.notification-state input:checked::before { transform: translateX(14px); }
+.notification-state input:disabled { opacity: .55; cursor: not-allowed; }
+.notification-heading h3 { margin: 0; }
+.notification-heading h3 > svg, .maintenance-item strong > svg { color: var(--accent-primary); width: 18px; height: 18px; }
+.notification-heading button.metric-help { margin: 0 0 0 -10px; border: 0; background: transparent; }
+.maintenance-panel button.metric-help { opacity: .72; }
+.maintenance-panel button.metric-help:is(:hover, :focus) { opacity: 1; }
+.alert-settings { padding: 18px 0 24px; border-block: 1px solid var(--border); }
+.alert-settings p { margin: 6px 0 16px; color: var(--text-secondary); font-size: 14px; }
+.alert-settings > label { display: block; margin-bottom: 6px; color: var(--text-primary); font-size: 14px; font-weight: 550; }
+.notification-form { gap: 12px; }
+.notification-form input { flex: 1; min-width: 0; width: 100%; }
+.notification-actions button { min-height: 40px; }
+.notification-result { margin-top: 10px; color: var(--accent-primary); font-size: 14px; }
+.notification-result[role="alert"] { color: var(--quote-gain); }
+.data-maintenance h3 { margin: 18px 0 12px; }
+.maintenance-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.maintenance-item {
+  display: grid; grid-template-rows: auto 1fr auto; justify-items: start; gap: 10px;
+  background: #f6f8f4; padding: 16px; border-radius: 12px; border: 1px solid #e0e7df;
+}
+.maintenance-item button.metric-help { margin: 0; width: 16px; height: 16px; min-height: 16px; font-size: 11px; }
+.maintenance-value { color: var(--accent-primary); font-size: 14px; }
+.maintenance-value small { display: block; margin-top: 2px; font-size: 13px; }
+.maintenance-value[data-warning="true"], .maintenance-value[data-warning="true"] small { color: var(--warn-orange); }
+@container (max-width: 780px) {
+  .notification-form { align-items: stretch; flex-direction: column; }
+  .notification-form input { flex: auto; }
+  .notification-actions { flex-wrap: wrap; }
+}
+@container (max-width: 680px) {
+  .maintenance-grid { grid-template-columns: 1fr; }
+  .maintenance-item { padding: 12px; gap: 8px; }
+  .notification-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .notification-actions button:last-child { grid-column: 1 / -1; }
+  .notification-form input::placeholder { font-size: 13px; }
+}
+@container (max-width: 310px) {
+  .notification-form input::placeholder { font-size: 12px; letter-spacing: -.25px; }
+  .notification-form input[type="password"] { padding-inline: 6px; }
+}

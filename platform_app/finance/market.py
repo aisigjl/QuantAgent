@@ -143,6 +143,11 @@ def router(store):
                 rows=[row] if row else []
             return [{**dict(r),**{k:v for k,v in metadata(r["symbol"]).items() if k != "name"},"in_watchlist":bool(r["in_watchlist"]),"in_positions":bool(r["in_positions"])} for r in rows]
 
+    @api.get("/securities/count")
+    def securities_count():
+        with store.db() as db:
+            return {"total_count": db.execute("SELECT count(*) FROM security_master").fetchone()[0]}
+
     @api.post("/market/sync-securities")
     def securities():
         count = 0

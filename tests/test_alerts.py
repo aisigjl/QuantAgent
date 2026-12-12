@@ -81,6 +81,75 @@ def test_demo_no_webhook_and_scan_no_send(setup,monkeypatch):
     assert '非真实行情' in result['alert']['reason']
 
 
+def test_auto_push_opt_in_and_dedup(setup, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    store, client = setup
+    path = '/api/v1/alerts'
+    seed(store, datetime.now(ZoneInfo('Asia/Shanghai')))
+    sent = []
+
+    class Provider:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def post(self, url, json):
+            sent.append(json)
+            return self
+        def raise_for_status(self): pass
+        def json(self): return {"code": 0}
+
+    monkeypatch.setattr(alerts.httpx, "Client", Provider)
+    assert not client.get(path + "/config").json()["auto_enabled"]
+    assert client.put(path + "/config", json={"auto_enabled": True}).status_code == 422
+    hook = 'https://open.feishu.cn/open-apis/bot/v2/hook/one'
+    assert not client.put(path + "/config", json={"webhook_url": hook}).json()["auto_enabled"]
+    assert client.post(path + "/scan").json()["delivery"] is None
+    assert client.put(path + "/config", json={"auto_enabled": True}).json()["auto_enabled"]
+    assert client.put(path + "/config", json={"desktop_enabled": False}).json()["auto_enabled"]
+    assert client.get(path).json()["items"] and not sent
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: client.post(path + "/scan").json(), range(2)))
+    assert sum(bool(r["delivery"]) for r in results) == len(sent) == 1
+    text = sent[0]["content"]["text"]
+    assert all(word in text for word in ("风险预警", "保护价", "仓位", "减持公告"))
+    assert not any(word in text for word in ("演示", "建议", "现金", "1000股", hook))
+    assert not client.put(path + "/config", json={"auto_enabled": False}).json()["auto_enabled"]
+    replacement = 'https://oapi.dingtalk.com/robot/send?access_token=two'
+    client.put(path + "/config", json={"auto_enabled": True})
+    assert not client.put(path + "/config", json={"webhook_url": replacement}).json()["auto_enabled"]
+    assert not client.post(path + "/scan").json()["delivery"]
+    client.put(path + "/config", json={"auto_enabled": True})
+    assert client.post(path + "/scan").json()["delivery"]
+    assert len(sent) == 2 and "风险预警" in sent[1]["text"]["content"]
+    assert not client.put(path + "/config", json={"webhook_url": ""}).json()["auto_enabled"]
+
+
+def test_auto_failure_cooldown_and_cancel(setup, monkeypatch):
+    from fastapi import BackgroundTasks
+    import asyncio
+    store, client = setup
+    path = '/api/v1/alerts'
+    seed(store, datetime.now(ZoneInfo('Asia/Shanghai')))
+    client.put(path + "/config", json={"webhook_url": 'https://open.feishu.cn/open-apis/bot/v2/hook/one'})
+    client.put(path + "/config", json={"auto_enabled": True})
+    tasks = BackgroundTasks()
+    queued = alerts.queue_alerts(store, tasks, alerts.scan(store)["items"])
+    client.put(path + "/config", json={"auto_enabled": False})
+    asyncio.run(tasks())
+    assert client.get(path + "/deliveries/" + queued["id"]).json()["status"] == "cancelled"
+    client.put(path + "/config", json={"auto_enabled": True})
+    def offline(**kwargs):
+        raise OSError('offline')
+    monkeypatch.setattr(alerts.httpx, "Client", offline)
+    for _ in range(2):
+        delivery = client.post(path + "/scan").json()["delivery"]
+        assert client.get(path + "/deliveries/" + delivery["id"]).json()["status"] == "failed"
+        assert not client.post(path + "/scan").json()["delivery"]
+        with store.db() as db:
+            db.execute("UPDATE alert_auto_events SET attempted_at=attempted_at-301")
+    assert not client.post(path + "/scan").json()["delivery"]
+
+
 @pytest.mark.parametrize('response,expected', [({'code':0},'sent'),({'errcode':0},'sent'),({'code':19024},'failed'),({},'failed'),(None,'failed')])
 def test_delivery_failure_is_visible_and_secret_not_leaked(setup,monkeypatch,response,expected):
     store,client=setup

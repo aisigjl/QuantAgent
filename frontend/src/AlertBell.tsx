@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, BellCheck, CheckCheck, X } from 'lucide-react';
+import { Bell, BellCheck, CheckCheck, SendHorizontal, X } from 'lucide-react';
+import { MetricHelp } from './MetricHelp';
 import { api, type Item } from './api';
 import './alerts.css';
 
@@ -17,6 +18,16 @@ function notify(row:Item) {
       notice.onclick = () => { window.focus(); window.location.assign(row.href); notice.close(); };
     } catch { /* Mobile platforms may require a service worker; the in-app toast remains available. */ }
   }
+}
+
+async function trackDelivery(delivery: Item, report: (message: string) => void) {
+  report(delivery.message);
+  for (let i = 0; i < 6 && delivery.status === 'queued'; i++) {
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    delivery = await api('/alerts/deliveries/' + delivery.id);
+    report(delivery.message);
+  }
+  return delivery.status;
 }
 
 export function AlertBell() {
@@ -57,6 +68,7 @@ export function AlertBell() {
   const [notes, setNotes] = useState<string[]>([]), [read, setRead] = useState<string[]>(()=>stored(readKey));
   const [enabled, setEnabled] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<Item>(), [delivery, setDelivery] = useState('');
+  const [autoDelivery, setAutoDelivery] = useState('');
   useEffect(() => { if (open && toast) setToast(undefined); }, [open, toast]);
   const enabledRef = useRef(false);
   useEffect(()=>{ enabledRef.current=enabled; },[enabled]);
@@ -64,8 +76,9 @@ export function AlertBell() {
     let alive=true;
     const ready=api('/alerts/config').then(c=>{if(alive){setEnabled(c.desktop_enabled);enabledRef.current=c.desktop_enabled}}).catch(e=>{if(alive)setError(e.message)});
     async function refresh() {
+      if (document.visibilityState !== 'visible') return;
       try {
-        const result=await api('/alerts');
+        const result=await api('/alerts/scan', {});
         if(!alive)return;
         setScannedAt(result.scanned_at);
         setRows(old=>[...old.filter(x=>x.demo),...result.items]); setNotes(result.notes); setError('');
@@ -76,6 +89,9 @@ export function AlertBell() {
           if(enabledRef.current) notify(fresh[0]);
           fresh.forEach((r:Item)=>notified.add(r.id));
           localStorage.setItem(notifiedKey,JSON.stringify([...notified].slice(-500)));
+        }
+        if (result.delivery) {
+          await trackDelivery(result.delivery, message => { if (alive) setAutoDelivery(message); });
         }
       } catch(e) {if(alive)setError((e as Error).message)}
     }
@@ -101,15 +117,7 @@ export function AlertBell() {
       const result=await api('/alerts/test-push',{});
       setRows(old=>[result.alert,...old]);setToast(result.alert);
       if(enabled)notify(result.alert);
-      setDelivery(result.delivery.message);
-      if(result.delivery.status==='queued') {
-        const poll=async()=>{
-          const current=await api('/alerts/deliveries/'+result.delivery.id);
-          setDelivery(current.message);
-          return current.status==='queued';
-        };
-        for(let i=0;i<6;i++){if(!await poll())break;await new Promise(resolve=>setTimeout(resolve,2000));}
-      }
+      await trackDelivery(result.delivery, setDelivery);
     } catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   const unread=rows.filter(r=>!read.includes(r.id)).length;
@@ -177,6 +185,7 @@ export function AlertBell() {
             </div>
             <small id="alert-demo-hint">已配置群机器人时，模拟触发会向群内发送一条测试消息。</small>
             {error && <div role="alert">{error}</div>}
+            {autoDelivery && <div className="alert-delivery" role="status">{autoDelivery}</div>}
             {delivery && <div className="alert-delivery" role="status">{delivery}</div>}
           </div>
         </section>
@@ -192,10 +201,78 @@ export function AlertBell() {
 }
 
 export function AlertSettings() {
-  const [url,setUrl]=useState(''),[info,setInfo]=useState<Item>(),[message,setMessage]=useState('');
-  useEffect(()=>{api('/alerts/config').then(setInfo).catch(e=>setMessage(e.message))},[]);
-  async function save(clear=false){
-    try {setInfo(await api('/alerts/config',{webhook_url:clear?'':url},'PUT'));setUrl('');setMessage(clear?'已移除机器人地址':'已保存机器人地址')}catch(e){setMessage((e as Error).message)}
+  const [url, setUrl] = useState('');
+  const [info, setInfo] = useState<Item>();
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState<'save' | 'clear' | 'test' | 'toggle'>();
+  useEffect(() => {
+    api('/alerts/config').then(setInfo).catch(() => {
+      setError(true);
+      setMessage('无法读取群机器人配置，请刷新重试。');
+    });
+  }, []);
+
+  async function perform(action: 'save' | 'clear' | 'test' | 'toggle') {
+    if (busy) return;
+    setBusy(action);
+    setMessage('');
+    setError(false);
+    try {
+      if (action === 'test') {
+        const { delivery } = await api('/alerts/test-push', {});
+        const status = await trackDelivery(delivery, setMessage);
+        setError(status === 'failed' || status === 'not_configured');
+        if (status === 'queued') setMessage('仍在排队，请稍后查看群消息。');
+      } else if (action === 'toggle') {
+        setInfo(await api('/alerts/config', { auto_enabled: !info?.auto_enabled }, 'PUT'));
+      } else {
+        const config = await api('/alerts/config', { webhook_url: action === 'clear' ? '' : url.trim() }, 'PUT');
+        setInfo(config);
+        setUrl('');
+        setMessage(action === 'clear' ? '已移除配置' : '已保存配置');
+      }
+    } catch {
+      setError(true);
+      setMessage(action === 'test' ? '暂未确认投递结果，请查看群消息。'
+        : action === 'toggle' ? '自动推送设置未更新，请稍后重试。'
+        : action === 'clear' ? '未能移除配置，请稍后重试。' : '保存失败，请检查 Webhook 地址和服务连接。');
+    } finally {
+      setBusy(undefined);
+    }
   }
-  return <div className="alert-settings"><label>飞书 / 钉钉 Webhook 推送地址（可选）<input type="password" autoComplete="off" value={url} onChange={e=>setUrl(e.target.value)} placeholder={info?.webhook_configured?`已配置${info.webhook_provider}，输入新地址替换`:'https://…'}/></label><div className="toolbar"><button disabled={!url.trim()} onClick={()=>void save()}>保存地址</button><button disabled={!info?.webhook_configured} onClick={()=>void save(true)}>移除地址</button></div><small>仅保存在本地工作区数据库，不回显密钥。铃铛内的演示按钮可测试推送。</small>{message&&<p role="status">{message}</p>}</div>;
+
+  const configured = info?.webhook_configured;
+  return <div className="alert-settings">
+    <div className="notification-heading">
+      <h3><Bell aria-hidden="true" />外部预警通知（可选）
+        <MetricHelp name="外部预警通知" icon="info"
+          description="开启后，浏览 QuantAgent 时每分钟检查一次持仓和自选股。发现风险时，群里会收到股票名称、提醒原因和时间。更换机器人地址后需重新开启。" />
+      </h3>
+      <div className="notification-state">
+        {info && <span className="pill">{configured ? '已配置' + info.webhook_provider : '未配置'}</span>}
+        <label><input type="checkbox" role="switch" checked={!!info?.auto_enabled}
+          disabled={!!busy || !configured || !!url.trim()} onChange={() => perform('toggle')} />自动推送</label>
+      </div>
+    </div>
+    <p>通过飞书或钉钉群机器人接收持仓风险、止损及重大事件提醒。</p>
+    <label htmlFor="robot-webhook">群机器人 Webhook 地址</label>
+    <div className="notification-form">
+      <input id="robot-webhook" type="password" autoComplete="off" value={url}
+        disabled={!!busy || !info} placeholder="请粘贴飞书或钉钉群机器人的 Webhook 地址"
+        onChange={e => { setUrl(e.target.value); setError(false); setMessage(''); }} />
+      <div className="notification-actions">
+        <button className="primary" disabled={!!busy || !url.trim()} onClick={() => perform('save')}>
+          {busy === 'save' ? '保存中…' : '保存配置'}
+        </button>
+        <button disabled={!!busy || !configured} onClick={() => perform('clear')}>
+          {busy === 'clear' ? '移除中…' : '移除配置'}
+        </button>
+        <button disabled={!!busy || !configured || !!url.trim()} onClick={() => perform('test')}>
+          <SendHorizontal aria-hidden="true" />{busy === 'test' ? '发送中…' : '发送测试消息'}
+        </button>
+      </div>
+    </div>
+    {message && <div className="notification-result" role={error ? 'alert' : 'status'}>{message}</div>}
+  </div>;
 }

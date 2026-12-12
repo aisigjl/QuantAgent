@@ -1,8 +1,4 @@
-"""Read-only portfolio alerts and explicit, bounded robot delivery.
-
-Scanning never sends messages. A user-triggered test is the only external side effect.
-Configuration and delivery status live in the local workspace database, not source files.
-"""
+"""Read-only alert queries, manual tests and opt-in delivery on visible-page scans."""
 from datetime import datetime, timedelta
 from hashlib import sha256
 import json
@@ -27,14 +23,20 @@ def init(store):
         db.executescript("""
         CREATE TABLE IF NOT EXISTS alert_config(id INTEGER PRIMARY KEY, webhook_url TEXT, desktop_enabled INTEGER);
         CREATE TABLE IF NOT EXISTS alert_deliveries(id TEXT PRIMARY KEY, status TEXT, message TEXT, updated_at TEXT);
+        CREATE TABLE IF NOT EXISTS alert_auto_events(
+            target TEXT, alert_id TEXT, delivery_id TEXT, attempts INTEGER, attempted_at INTEGER,
+            PRIMARY KEY(target, alert_id));
         """)
-        db.execute("INSERT OR IGNORE INTO alert_config VALUES(1,'',0)")
+        db.execute("BEGIN IMMEDIATE")
+        if 'auto_enabled' not in {row[1] for row in db.execute("PRAGMA table_info(alert_config)")}:
+            db.execute("ALTER TABLE alert_config ADD COLUMN auto_enabled INTEGER NOT NULL DEFAULT 0")
+        db.execute("INSERT OR IGNORE INTO alert_config(id,webhook_url,desktop_enabled) VALUES(1,'',0)")
 
 
 def config(store, private=False):
     with store.db() as db:
         r = dict(db.execute("SELECT * FROM alert_config WHERE id=1").fetchone())
-    public = dict(desktop_enabled=bool(r['desktop_enabled']), webhook_configured=bool(r['webhook_url']),
+    public = dict(desktop_enabled=bool(r['desktop_enabled']), auto_enabled=bool(r['auto_enabled']), webhook_configured=bool(r['webhook_url']),
                   webhook_provider="飞书" if "open.feishu.cn" in r['webhook_url'] else "钉钉" if r['webhook_url'] else None)
     if private:
         public['webhook_url'] = r['webhook_url']
@@ -55,6 +57,7 @@ def validate_webhook(value):
 class Config(BaseModel):
     webhook_url: str | None = Field(None, max_length=2048)
     desktop_enabled: bool | None = None
+    auto_enabled: bool | None = None
 
     @field_validator('webhook_url')
     @classmethod
@@ -175,10 +178,60 @@ def scan(store, clock=None):
                 notes=notes, scope='持仓与自选；近期报价及本地已同步新闻', polling_seconds=60)
 
 
+def queue_alerts(store, tasks, items):
+    """Reserve a bounded batch before dispatch so concurrent tabs cannot claim it twice."""
+    if not items:
+        return None
+    delivery_id = uid()
+    batch = []
+    with store.db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        webhook, enabled = db.execute("SELECT webhook_url,auto_enabled FROM alert_config WHERE id=1").fetchone()
+        if not webhook or not enabled:
+            return None
+        target = sha256(webhook.encode()).hexdigest()
+        for item in items:
+            if item.get("demo") or item["kind"] not in ("price", "weight", "news"):
+                continue
+            # Retry a failed event once, after five minutes and only if it is still active.
+            claimed = db.execute("""
+                INSERT INTO alert_auto_events VALUES(?,?,?,1,unixepoch())
+                ON CONFLICT(target,alert_id) DO UPDATE SET
+                  delivery_id=excluded.delivery_id, attempts=attempts+1, attempted_at=unixepoch()
+                WHERE attempts<2 AND attempted_at<=unixepoch()-300 AND delivery_id IN
+                  (SELECT id FROM alert_deliveries WHERE status='failed')
+            """, (target, item["id"], delivery_id))
+            if claimed.rowcount:
+                batch.append(item)
+            if len(batch) == 8:
+                break
+        if not batch:
+            return None
+        message = "群预警发送中…"
+        db.execute("INSERT INTO alert_deliveries VALUES(?,?,?,?)",
+                   (delivery_id, "queued", message, now()))
+    tasks.add_task(deliver, store, delivery_id, webhook, batch)
+    return dict(id=delivery_id, status="queued", message=message)
+
+
 def deliver(store, delivery_id, webhook, alert):
-    text = f"【QuantAgent 演示预警】{alert['name']} {alert['symbol']}\n{alert['reason']}\n建议：{alert['action']}"
+    automatic = isinstance(alert, list)
+    if automatic:
+        current = config(store, private=True)
+        if not current["auto_enabled"] or current["webhook_url"] != webhook:
+            with store.db() as db:
+                db.execute("DELETE FROM alert_auto_events WHERE delivery_id=?", (delivery_id,))
+                db.execute("UPDATE alert_deliveries SET status='cancelled',message=?,updated_at=? WHERE id=?",
+                           ("群推送配置已变更，本次发送已取消", now(), delivery_id))
+            return
+        text = "【QuantAgent 风险预警】\n" + "\n\n".join(
+            f"{item['name']} {item['symbol']}\n{item['reason'][:160]}\n{item['as_of']}"
+            for item in alert
+        )
+    else:
+        text = f"【QuantAgent 演示预警】{alert['name']} {alert['symbol']}\n{alert['reason']}\n建议：{alert['action']}"
     payload = {'msg_type':'text','content':{'text':text}} if 'open.feishu.cn' in webhook else {'msgtype':'text','text':{'content':text}}
-    status, message = 'sent', '机器人已接受演示预警'
+    status, message = 'sent', '机器人已接受风险预警' if automatic else '机器人已接受演示预警'
     try:
         with httpx.Client(timeout=8, follow_redirects=False, trust_env=False) as client:
             response = client.post(webhook,json=payload)
@@ -202,6 +255,12 @@ def router(store):
     def listing():
         return scan(store)
 
+    @api.post('/scan')
+    def scan_and_notify(tasks: BackgroundTasks):
+        result = scan(store)
+        result['delivery'] = queue_alerts(store, tasks, result['items'])
+        return result
+
     @api.get('/config')
     def read_config():
         return config(store)
@@ -209,8 +268,13 @@ def router(store):
     @api.put('/config')
     def save_config(body:Config):
         with store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
             if body.webhook_url is not None:
-                db.execute('UPDATE alert_config SET webhook_url=? WHERE id=1',(body.webhook_url,))
+                db.execute('UPDATE alert_config SET webhook_url=?,auto_enabled=0 WHERE id=1',(body.webhook_url,))
+            elif body.auto_enabled is not None:
+                if body.auto_enabled and not db.execute("SELECT webhook_url FROM alert_config WHERE id=1").fetchone()[0]:
+                    raise ValueError("请先保存群机器人地址")
+                db.execute('UPDATE alert_config SET auto_enabled=? WHERE id=1',(int(body.auto_enabled),))
             if body.desktop_enabled is not None:
                 db.execute('UPDATE alert_config SET desktop_enabled=? WHERE id=1',(int(body.desktop_enabled),))
         return config(store)
