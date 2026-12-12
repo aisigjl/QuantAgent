@@ -49,7 +49,7 @@ npm run build --prefix frontend
 
 最终验收：258 项 pytest 全部通过（含新增20项金融回归），无警告；TypeScript 与 Vite 生产构建通过；git diff --check 通过。
 
-远端交付：两次获取 origin/main 均因 GitHub HTTP 连接低速超时失败，无法确认最新远端基线。本次修正保留为本地提交；尚未合并或推送 origin/main。
+首次交付时：两次获取 origin/main 均因 GitHub HTTP 连接低速超时失败，当时仅保留本地提交。后续已恢复连接；与远端新布局的冲突处理及合并验收见 [merge-review.md](merge-review.md)。
 
 ## 仍需数据与研究能力建设的边界
 

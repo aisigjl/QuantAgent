@@ -1,0 +1,522 @@
+{
+  "viewports": [
+    {
+      "route": "/market",
+      "width": 1440,
+      "scroll": 1440,
+      "body": 1440,
+      "over": []
+    },
+    {
+      "route": "/market events",
+      "width": 1440,
+      "scroll": 1440,
+      "body": 1440,
+      "over": []
+    },
+    {
+      "route": "/stock/600519",
+      "width": 1440,
+      "scroll": 1425,
+      "body": 1425,
+      "over": []
+    },
+    {
+      "route": "/chat",
+      "width": 1440,
+      "scroll": 1440,
+      "body": 1440,
+      "over": []
+    },
+    {
+      "route": "/lab",
+      "width": 1440,
+      "scroll": 1440,
+      "body": 1440,
+      "over": []
+    },
+    {
+      "route": "/portfolio",
+      "width": 1440,
+      "scroll": 1440,
+      "body": 1440,
+      "over": []
+    },
+    {
+      "route": "/settings",
+      "width": 1440,
+      "scroll": 1425,
+      "body": 1425,
+      "over": []
+    },
+    {
+      "route": "/settings alerts",
+      "width": 1440,
+      "scroll": 1425,
+      "body": 1425,
+      "over": []
+    },
+    {
+      "route": "/market",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12.666656494140625
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 6
+        }
+      ]
+    },
+    {
+      "route": "/market events",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12.666656494140625
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 6
+        }
+      ]
+    },
+    {
+      "route": "/stock/600519",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12.666656494140625
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 6
+        }
+      ]
+    },
+    {
+      "route": "/chat",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12.666656494140625
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 6
+        }
+      ]
+    },
+    {
+      "route": "/lab",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "active",
+          "width": 109
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12.666656494140625
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 6
+        }
+      ]
+    },
+    {
+      "route": "/portfolio",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "A",
+          "cls": "active",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12.666656494140625
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 6
+        }
+      ]
+    },
+    {
+      "route": "/settings",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12.666656494140625
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12
+        },
+        {
+          "tag": "A",
+          "cls": "active",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 6
+        }
+      ]
+    },
+    {
+      "route": "/settings alerts",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12.666656494140625
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12
+        },
+        {
+          "tag": "A",
+          "cls": "active",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 6
+        }
+      ]
+    },
+    {
+      "route": "/stock/NVDA recorded",
+      "width": 390,
+      "scroll": 390,
+      "body": 390,
+      "over": [
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12.666656494140625
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 12
+        },
+        {
+          "tag": "A",
+          "cls": "",
+          "width": 109
+        },
+        {
+          "tag": "svg",
+          "cls": {},
+          "width": 16
+        },
+        {
+          "tag": "path",
+          "cls": {},
+          "width": 6
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "pwa": {
+    "names": [
+      "quantagent-shell-ab1a59a5041c8930"
+    ],
+    "paths": [
+      "/",
+      "/manifest.json",
+      "/icons/quantagent.svg",
+      "/icons/icon-192.png",
+      "/icons/icon-512.png",
+      "/icons/apple-touch-icon.png",
+      "/assets/PersonalAssets-DRlcI6y3.js",
+      "/assets/ReturnComparison-BE7dxE19.js",
+      "/assets/StockChart-B_G9QD5n.js",
+      "/assets/StockRoom-C5gRVa0P.css",
+      "/assets/StockRoom-D3EKGH05.js",
+      "/assets/StrategyLab-CEZgGOUD.js",
+      "/assets/chart-vendor-D8s40I7h.js",
+      "/assets/index-7gDqGYGI.css",
+      "/assets/index-yl9USRA6.js",
+      "/assets/list-checks-HGzRqENQ.js",
+      "/assets/list-plus-CEwyBhHM.js",
+      "/assets/vendor-charts-D5X-tBKC.js",
+      "/assets/vendor-react-VpP36Ofq.js",
+      "/assets/vendor-scales-CIo1xYRa.js"
+    ]
+  },
+  "offline_shell": true,
+  "ast_message": "公式含未来引用或不支持的写法，请使用白名单中的历史算子。"
+}

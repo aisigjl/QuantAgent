@@ -1,3 +1,4 @@
+import { ListPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type Item } from "./api";
 export function TargetUniversePicker({
@@ -129,7 +130,8 @@ export function TargetUniversePicker({
           </button>
         ))}
         {rows.length > 0 && rows.length <= 20 && !mode.startsWith("指定") && (
-          <button onClick={() => onChange(rows)}>选用此池全部标的</button>
+          <button onClick={() => onChange(rows)}>
+            <ListPlus aria-hidden="true" />选用此池全部标的</button>
         )}
       </div>
       {value.some(r=>r.execution_supported===false || (r.currency && r.currency!=="CNY")) && <p role="status">所选标的的交易撮合暂不支持，仍可进入作战室研究与记录持仓。<a href={"/stock/"+value.find(r=>r.execution_supported===false || (r.currency && r.currency!=="CNY"))?.symbol}>打开作战室 →</a></p>}
@@ -137,6 +139,8 @@ export function TargetUniversePicker({
       <div className="toolbar">
         {value.map((r) => (
           <button
+            className="stock-chip"
+            aria-label={`移除 ${r.name} ${r.symbol}`}
             key={r.symbol}
             onClick={() => onChange(value.filter((v) => v.symbol !== r.symbol))}
           >
