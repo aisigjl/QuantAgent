@@ -325,6 +325,16 @@ def create_app(db_path=None, classic=False):
     frontend = Path(__file__).resolve().parents[1] / "frontend/dist"
     from fastapi.staticfiles import StaticFiles
     app.mount("/assets", StaticFiles(directory=frontend/"assets",check_dir=False),name="assets")
+    @app.get("/manifest.json")
+    def manifest():
+        return FileResponse(frontend / "manifest.json", media_type="application/manifest+json")
+
+    @app.get("/sw.js")
+    def service_worker():
+        return FileResponse(frontend / "sw.js", media_type="application/javascript",
+                            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+    app.mount("/icons", StaticFiles(directory=frontend / "icons", check_dir=False), name="icons")
     @app.get("/{path:path}")
     def workspace(path: str):
         if path and path.split("/")[0] not in {"market","stock","chat","lab","portfolio","settings"}:

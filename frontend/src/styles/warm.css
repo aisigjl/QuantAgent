@@ -381,6 +381,7 @@ h3 {
 }
 
 input[type="checkbox"],
+input[type="radio"],
 progress {
   accent-color: var(--accent-primary);
 }
@@ -406,7 +407,7 @@ progress::-moz-progress-bar {
   display: block;
 }
 .flash[aria-pressed="true"] small {
-  color: #faf7f0;
+  color: rgba(255, 255, 255, 0.82);
 }
 .flash-summary {
   display: -webkit-box;
@@ -516,4 +517,21 @@ progress::-moz-progress-bar {
     margin-right: auto;
     color: var(--text-secondary);
   }
+}
+
+/* Keep long evidence and controls inside narrow standalone windows. */
+.workspace, .mast { overflow-wrap: anywhere; }
+.markdown pre { overflow-x: auto; max-width: 100%; }
+.map button { flex: 0 0 30px; }
+@media (max-width: 639px) {
+  .workspace { padding: 12px max(12px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .mast { padding-top: max(8px, env(safe-area-inset-top)); }
+  .mast .brand { font-size: 19px; }
+  .mast .search { min-width: 0; flex: 1 1 130px; max-width: 100%; }
+  .mast .search input { width: 100%; min-width: 0; }
+  .eventbar { flex-wrap: wrap; }
+  .eventbar input { flex: 1 1 180px; min-width: 0; }
+  .holdings td:last-child { min-width: 0; white-space: normal; }
+  .holdings td:last-child button { white-space: normal; }
+  .toolbar > *, .form-row > *, .stat-strip > * { min-width: 0; }
 }
