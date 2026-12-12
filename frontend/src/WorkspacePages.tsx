@@ -1,3 +1,4 @@
+import { Cable, RefreshCw, Save, ScanSearch, SendHorizontal, Sparkles, SquarePen, Trash2 } from "lucide-react";
 import Markdown from "react-markdown";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -9,8 +10,9 @@ export function Market() {
     [rows, R] = useState<Item[]>([]),
     [selected, S] = useState(""),
     [report, A] = useState<Item>(),
-    [busy, B] = useState(false),
+    [pending, setPending] = useState(""),
     [err, E] = useState("");
+  const busy = Boolean(pending);
   const item = rows.find((x) => x.id === selected) || rows[0],
     go = useNavigate();
   useEffect(() => {
@@ -29,7 +31,7 @@ export function Market() {
     A(undefined);
   }
   async function action(which: string) {
-    B(true);
+    setPending(which);
     E("");
     try {
       if (which === "event") {
@@ -50,7 +52,7 @@ export function Market() {
     } catch (e) {
       E((e as Error).message);
     } finally {
-      B(false);
+      setPending("");
     }
   }
   return (
@@ -66,19 +68,21 @@ export function Market() {
               ]
             }
           </small>
-          <button disabled={busy} onClick={() => action("refresh")}>
-            刷新行情与快讯
+          <button aria-busy={pending === "refresh"} disabled={busy} onClick={() => action("refresh")}>
+            <RefreshCw aria-hidden="true" />
+            {pending === "refresh" ? "正在刷新…" : "刷新行情与快讯"}
           </button>
           <button
             className="primary"
             disabled={busy}
             onClick={() => action("analyze")}
           >
-            AI 盘面研判
+            <Sparkles aria-hidden="true" />
+            {pending === "analyze" ? "正在研判…" : "AI 盘面研判"}
           </button>
         </div>
       </div>
-      <div className="toolbar">
+      <div className="toolbar tab-strip">
         {["盘面与热门", "快讯与事件地图"].map((v, i) => (
           <button key={v} aria-pressed={view === !!i} onClick={() => V(!!i)}>
             {v}
@@ -86,6 +90,7 @@ export function Market() {
         ))}
       </div>
       {err && <p role="alert">{err}</p>}
+      {!view && !o && !err && <p role="status">正在读取市场概览…</p>}
       {!view && o && (
         <>
           <div className="index-strip">
@@ -93,9 +98,9 @@ export function Market() {
               const q = o.indices.find((r: Item) => r.name === n);
               return (
                 <article key={n}>
-                  {n}
+                  <span className="index-name">{n}</span>
                   <strong>{q?.price ?? "—"}</strong>
-                  <small className={q?.change_pct > 0 ? "gain" : "loss"}>
+                  <small className={q?.change_pct > 0 ? "gain" : q?.change_pct < 0 ? "loss" : ""}>
                     {q ? q.change_pct + "%" : "待刷新"}
                   </small>
                 </article>
@@ -153,7 +158,7 @@ export function Market() {
                         </td>
                         <td>{r.code}</td>
                         <td>{r.price}</td>
-                        <td className={r.change_pct > 0 ? "gain" : "loss"}>
+                        <td className={r.change_pct > 0 ? "gain" : r.change_pct < 0 ? "loss" : ""}>
                           {r.change_pct}%
                         </td>
                       </tr>
@@ -197,9 +202,9 @@ export function Market() {
             <h2>事件地图</h2>
             <div className="map">
               {Object.entries({
-                macro: ["宏观与利率", "#D99B38"],
+                macro: ["宏观与利率", "#936020"],
                 industry: ["行业与公司", "#A65B3F"],
-                flow: ["市场与资金", "#3A8F6E"],
+                flow: ["市场与资金", "#28694f"],
                 strategy: ["量化策略", "#4B6B8A"],
               }).map(([theme, [name, color]]) => (
                 <div className="quadrant" key={theme}>
@@ -245,7 +250,8 @@ export function Market() {
                   disabled={busy}
                   onClick={() => action("event")}
                 >
-                  AI 研判该事件
+                  <ScanSearch aria-hidden="true" />
+                  {pending === "event" ? "正在研判事件…" : "AI 研判该事件"}
                 </button>
                 {report && (
                   <>
@@ -350,6 +356,7 @@ export function Chat() {
             disabled={busy}
             onClick={async () => load((await api("/chat/sessions", {})).id)}
           >
+            <SquarePen aria-hidden="true" />
             新建对话
           </button>
           <div className="stack">
@@ -374,7 +381,7 @@ export function Chat() {
             ))}
           </div>
           {id && (
-            <button
+            <button className="danger"
               disabled={busy}
               onClick={async () => {
                 if (confirm("删除当前会话？")) {
@@ -383,6 +390,7 @@ export function Chat() {
                 }
               }}
             >
+              <Trash2 aria-hidden="true" />
               删除当前会话
             </button>
           )}
@@ -391,7 +399,7 @@ export function Chat() {
           <h2>{current?.title || "新对话"}</h2>
           <div className="messages">
             {[...(current?.messages || []), ...draft].map((m, i) => (
-              <article key={i}>
+              <article key={i} data-role={m.role}>
                 <small>{m.role === "user" ? "你" : "QuantAgent"}</small>
                 <div className="markdown">
                   <Markdown
@@ -447,6 +455,7 @@ export function Chat() {
             disabled={busy || !text.trim()}
             onClick={send}
           >
+            <SendHorizontal aria-hidden="true" />
             发送
           </button>
           {msg && (
@@ -539,6 +548,7 @@ export function Settings() {
                 ].map(([t, u, m]) => (
                   <button
                     key={t}
+                    aria-pressed={cfg.llm_base_url === u && cfg.llm_model === m}
                     onClick={() =>
                       C({
                         ...cfg,
@@ -584,6 +594,7 @@ export function Settings() {
                     act(() => api("/settings/llm/test", cfg), "模型连接成功")
                   }
                 >
+                  <Cable aria-hidden="true" />
                   测试连接
                 </button>
                 <button
@@ -600,6 +611,7 @@ export function Settings() {
                     )
                   }
                 >
+                  <Save aria-hidden="true" />
                   保存配置
                 </button>
               </div>

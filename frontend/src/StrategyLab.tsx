@@ -1,3 +1,4 @@
+import { ListChecks, Play, Repeat2, SlidersHorizontal } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { api, type Item } from "./api";
 import { TargetUniversePicker } from "./TargetUniversePicker";
@@ -127,6 +128,7 @@ export default function StrategyLab() {
   }
   return (
     <>
+      <h1>策略与因子</h1>
       <div className="toolbar tab-strip">
         {Object.entries(tabs).map(([k, n]) => (
           <button
@@ -154,7 +156,8 @@ export default function StrategyLab() {
           <div className="section-title">
             <h2>{tabs[tab]}</h2>
             {tab === "strategy" && (
-              <button onClick={() => P(!pro)}>
+              <button aria-pressed={pro} onClick={() => P(!pro)}>
+                <SlidersHorizontal aria-hidden="true" />
                 {pro ? "新手模式" : "专业模式"}
               </button>
             )}
@@ -286,7 +289,8 @@ export default function StrategyLab() {
           {tab === "factors" && stocks.length < 5 && (
             <p>
               截面因子检验至少需要 5 只标的。
-              <button onClick={representative}>一键切换代表池</button>
+              <button onClick={representative}>
+                <Repeat2 aria-hidden="true" />一键切换代表池</button>
             </p>
           )}
           <button
@@ -300,6 +304,7 @@ export default function StrategyLab() {
             }
             onClick={run}
           >
+            <Play aria-hidden="true" />
             {busy
               ? "计算中…"
               : tab === "paper"
@@ -332,7 +337,7 @@ export default function StrategyLab() {
             {out.factorName} · {out.sessions} 个交易日 · 累计收益 {out.profit}{" "}
             元
           </p>
-          <button
+          <button className="primary"
             disabled={busy}
             onClick={() =>
               work(async () => {
@@ -356,6 +361,7 @@ export default function StrategyLab() {
             }
             hidden={!!out.plan}
           >
+            <ListChecks aria-hidden="true" />
             生成调仓清单
           </button>
           {out.plan && <p>已生成清单，可在「我的资产与复盘」查看。</p>}
