@@ -362,14 +362,14 @@ export function Chat() {
           buf = buf.slice(pos + 2);
           if (event.type.startsWith("tool_")) H((old) => [...old, event.text]);
           if (event.type === "error") throw Error(event.text);
-          if (event.type === "assistant_delta")
-            D((old) => [
-              old[0],
-              {
-                role: "assistant",
-                content: (old[1]?.content || "") + event.text,
-              },
-            ]);
+          if (event.type === "assistant_delta" || event.type === "assistant_replace") {
+            D((old) => {
+              const content = event.type === "assistant_replace"
+                ? event.text
+                : (old[1]?.content || "") + event.text;
+              return content ? [old[0], { role: "assistant", content }] : [old[0]];
+            });
+          }
         }
       }
       await load(sid, true);

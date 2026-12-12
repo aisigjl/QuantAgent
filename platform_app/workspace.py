@@ -287,6 +287,10 @@ def router(store):
                 for m in row["messages"][-20:]:agent.memory.add_message(m["role"],m["content"])
                 for e in agent.chat_stream(body.content):
                     kind=e["type"]
+                    # Text preceding a tool call or another generation is provisional.
+                    if streamed and kind in {"tool_call", "step_summary"}:
+                        streamed=""
+                        yield emit("assistant_replace",text="")
                     if kind=="assistant_delta":
                         streamed+=e["content"]
                         yield emit(kind,text=e["content"])
@@ -304,16 +308,17 @@ def router(store):
                     if kind=="final":
                         answer=e["content"]
                         with chats:files.save_chat_session(sid,row["messages"]+[dict(role="user",content=body.content),dict(role="assistant",content=answer)])
-                        if not streamed:
-                            yield emit("assistant_delta",text=answer)
-                        elif answer.startswith(streamed) and len(answer)>len(streamed):
+                        if not answer.startswith(streamed):
+                            yield emit("assistant_replace",text=answer)
+                        elif len(answer)>len(streamed):
                             yield emit("assistant_delta",text=answer[len(streamed):])
                 yield emit("done")
             except Exception:
                 yield emit("error",text="研究对话未完成，请核对资料加载和会话保存状态后重试。")
             finally:
                 with chats:active.discard(sid)
-        return StreamingResponse(stream(),media_type="text/event-stream")
+        return StreamingResponse(stream(),media_type="text/event-stream",
+                                 headers={"Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no"})
 
     def refresh_held_quotes():
         with store.db() as db:

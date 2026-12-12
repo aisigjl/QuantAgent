@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -144,3 +145,36 @@ def test_chat_respects_book_switch_across_requests(tmp_path, monkeypatch):
         assert "未成功" in answer and "已核对" in answer
     assert calls == ["反抽"]
     assert observed == [(False,) * 5, (True,) * 5]
+
+
+def test_chat_replaces_tool_preamble_and_reconciles_saved_text(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from agent.streaming import StreamingTradingAgent
+    from platform_app.api import create_app
+    from web.utils import persistence
+
+    def generate(self, question):
+        yield {"type": "assistant_delta", "content": "正在查询"}
+        yield {"type": "tool_call", "tool_name": "行情"}
+        yield {"type": "tool_result", "success": True}
+        yield {"type": "assistant_delta", "content": "[B1] "}
+        yield {"type": "assistant_delta", "content": "`is_demo`\n"}
+        yield {"type": "final", "content": "[B1] `is_demo`"}
+
+    monkeypatch.setattr(persistence, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(persistence, "CHAT_SESSIONS_FILE", tmp_path / "chats.json")
+    monkeypatch.setattr(persistence, "load_settings", lambda: {"llm_api_key": "test"})
+    monkeypatch.setattr(StreamingTradingAgent, "chat_stream", generate)
+    c = TestClient(create_app(tmp_path / "qa.sqlite"))
+    c.put("/api/v1/skills/mounted", json=[]).raise_for_status()
+    sid = c.post("/api/v1/chat/sessions").json()["id"]
+    response = c.post(f"/api/v1/chat/sessions/{sid}/messages", json={"content": "测试"})
+    events = [json.loads(line[6:]) for line in response.iter_lines() if line.startswith("data: ")]
+    assert events[-1]["type"] == "done"
+    assert [(e["type"], e["text"]) for e in events if e["type"].startswith("assistant_")] == [
+        ("assistant_delta", "正在查询"), ("assistant_replace", ""),
+        ("assistant_delta", "[B1] "), ("assistant_delta", "`is_demo`\n"),
+        ("assistant_replace", "[B1] `is_demo`"),
+    ]
+    saved = c.get("/api/v1/chat/sessions").json()[0]["messages"]
+    assert saved[-1]["content"] == "[B1] `is_demo`"

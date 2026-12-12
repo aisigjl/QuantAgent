@@ -33,7 +33,36 @@ from agent.core import (
     _safe_json_loads,
     sanitize_model_content,
 )
-from agent.memory import Message
+
+# The gateway can split a tool tag across multiple deltas. Markdown punctuation
+# (including citations, code fences and JSON examples) is ordinary answer text.
+_TOOL_PREFIXES = ("<tool_call>", "<|tool", "<｜tool")
+
+
+def _answer_deltas(stream):
+    pending = ""
+    in_tool = False
+    for event in stream:
+        if in_tool or event.type != "content.delta" or not event.delta:
+            continue
+        text = pending + event.delta
+        pending = ""
+        if "<" in text:
+            lower = text.lower()
+            start = min((i for tag in _TOOL_PREFIXES if (i := lower.find(tag)) >= 0), default=-1)
+            if start >= 0:
+                # Drain the stream for the existing tool parser, without publishing arguments.
+                text = text[:start]
+                in_tool = True
+            else:
+                suffix = text[text.rindex("<"):]
+                if any(tag.startswith(suffix.lower()) for tag in _TOOL_PREFIXES):
+                    pending = suffix
+                    text = text[:-len(suffix)]
+        if text:
+            yield {"type": "assistant_delta", "content": text}
+    if pending:
+        yield {"type": "assistant_delta", "content": pending}
 
 
 class StreamingTradingAgent(TradingAgent):
@@ -119,7 +148,7 @@ class StreamingTradingAgent(TradingAgent):
                     self._mode = "text"
                     self._cleanup_tool_messages_for_text_mode()
                     continue
-                summary = self._force_summary()
+                summary = yield from self._summary_stream()
                 yield {"type": "final", "step": step_count, "content": summary, "stats": dict(self.stats)}
                 return summary
 
@@ -140,7 +169,7 @@ class StreamingTradingAgent(TradingAgent):
             "mode": "force_summary",
             "message": f"达到最大步数限制 ({self.max_steps})",
         }
-        summary = self._force_summary()
+        summary = yield from self._summary_stream()
         yield {
             "type": "final",
             "step": step_count,
@@ -148,6 +177,24 @@ class StreamingTradingAgent(TradingAgent):
             "stats": dict(self.stats),
         }
         return summary
+
+    def _stream_completion(self, messages, **options):
+        with self.client.chat.completions.stream(
+            model=self.model, messages=messages, temperature=self.temperature, **options,
+        ) as stream:
+            yield from _answer_deltas(stream)
+            return stream.get_final_completion()
+
+    def _summary_stream(self):
+        if not getattr(self, "stream_answer", False):
+            return self._force_summary()
+        try:
+            response = yield from self._stream_completion(self._summary_messages(), max_tokens=2000)
+            text = sanitize_model_content(response.choices[0].message.content or "")
+            self.memory.add_message("assistant", text)
+            return text
+        except Exception:
+            return self._build_fallback_summary()
 
     # ================================================================
     # 原生模式流式方法
@@ -159,26 +206,17 @@ class StreamingTradingAgent(TradingAgent):
 
         try:
             if getattr(self, "stream_answer", False):
-                with self.client.chat.completions.stream(
-                    model=self.model, messages=messages, tools=self.registry.get_openai_tools(),
-                    tool_choice="auto", temperature=self.temperature, max_tokens=4096,
-                ) as stream:
-                    # Hold structured markup for the existing tool parser and sanitizer.
-                    show_text = True
-                    for event in stream:
-                        if event.type == "content.delta":
-                            if any(ch in event.delta for ch in "<{`["):
-                                show_text = False
-                            if show_text:
-                                yield {"type": "assistant_delta", "content": event.delta}
-                    response = stream.get_final_completion()
+                response = yield from self._stream_completion(
+                    messages, tools=self.registry.get_openai_tools(), tool_choice="auto", max_tokens=4096,
+                )
             else:
                 response = self._call_llm_native(messages)
         except openai.LengthFinishReasonError:
             # The streaming SDK raises before a truncated tool call can be parsed.
             # Never execute a partial argument buffer.
             self.memory.add_message("user", "上次输出超出长度限制。请基于已有证据简短总结，不再调用工具。")
-            return self._force_summary()
+            yield {"type": "step_summary", "mode": "force_summary", "step": step_count}
+            return (yield from self._summary_stream())
         except openai.BadRequestError as e:
             if _is_native_tooling_error(e):
                 yield {
@@ -315,7 +353,14 @@ class StreamingTradingAgent(TradingAgent):
         """流式版 _step_text_mode：带事件 yield"""
         messages = self._build_messages_text()
 
-        response = self._call_llm_text(messages)
+        if getattr(self, "stream_answer", False):
+            try:
+                response = yield from self._stream_completion(messages, max_tokens=2000)
+            except openai.LengthFinishReasonError:
+                yield {"type": "step_summary", "mode": "force_summary", "step": step_count}
+                return (yield from self._summary_stream())
+        else:
+            response = self._call_llm_text(messages)
 
         choice = response.choices[0]
         assistant_msg = choice.message

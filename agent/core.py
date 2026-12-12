@@ -824,16 +824,19 @@ class TradingAgent:
                 wm.trading_signal = None
             setattr(wm, key, result)
 
+    def _summary_messages(self) -> list[dict]:
+        msgs = self._build_messages_text()
+        msgs.append({
+            "role": "user",
+            "content": "你已达到最大推理步数。请基于已收集到的所有信息，给出最终的分析总结和交易建议。用中文回复。不要再调用工具。",
+        })
+        return msgs
+
     def _force_summary(self) -> str:
         """达到最大步数时强制生成摘要。"""
         # 尝试用文本模式让 LLM 总结（不依赖 tool_call_id）
         try:
-            msgs = self._build_messages_text()
-            msgs.append({
-                "role": "user",
-                "content": "你已达到最大推理步数。请基于已收集到的所有信息，给出最终的分析总结和交易建议。用中文回复。不要再调用工具。",
-            })
-            response = self._call_llm_text(msgs)
+            response = self._call_llm_text(self._summary_messages())
             final_text = response.choices[0].message.content or ""
             self.memory.add_message("assistant", final_text)
             return final_text
