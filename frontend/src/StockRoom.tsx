@@ -6,6 +6,7 @@ const StockChart = lazy(() => import("./StockChart"));
 import { useEffect, useRef, useState } from "react";
 import { api, type Item } from "./api";
 import { AgentPipelineTrace } from "./AgentPipelineTrace";
+import { HoverTip } from "./HoverTip";
 import { MetricHelp } from "./MetricHelp";
 const labels: Record<string, string> = {
   macro_chain_score: "上游与宏观",
@@ -161,9 +162,9 @@ export function StockRoom({ symbol }: { symbol: string }) {
           ))}
         </div>
         <div className="toolbar">
-          <button
+          <HoverTip as="button"
             disabled={busy || p.research_only}
-            title={p.research_only ? '原币持仓可在下方记录；跨币种自选联动暂不可用' : undefined}
+            tip={p.research_only ? '原币持仓可在下方记录；跨币种自选联动暂不可用' : undefined}
             onClick={() =>
               act(async () => {
                 const w = await api("/finance/watchlist");
@@ -178,7 +179,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
           >
             <Star aria-hidden="true" />
             加自选
-          </button>
+          </HoverTip>
           <button onClick={() => G(!holding)}>
             <BookOpen aria-hidden="true" />记持仓</button>
         </div>
@@ -420,8 +421,8 @@ export function StockRoom({ symbol }: { symbol: string }) {
                   onChange={(e) => E(+e.target.value)}
                 />
               </label>
-              <label title="用你愿意认赔离场的价格，结合单笔可亏预算反推股数。">
-                止损价 ⓘ
+              <label>
+                止损价 <HoverTip as="span" tabIndex={0} aria-label="止损价说明" tip="用你愿意认赔离场的价格，结合单笔可亏预算反推股数。">ⓘ</HoverTip>
                 <input
                   type="number"
                   step=".01"

@@ -14,6 +14,7 @@ import {
 import { api, Item } from "./api";
 import { Market, Chat, Settings } from "./WorkspacePages";
 import { AlertBell } from "./AlertBell";
+import { HoverTip } from "./HoverTip";
 import "./styles/warm.css";
 const Stock = lazy(() =>
   import("./StockRoom").then((m) => ({ default: m.StockRoom })),
@@ -184,9 +185,9 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
           }}
         />
         {!guide && !query && (
-          <kbd aria-hidden="true" title={/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}>
+          <HoverTip as="kbd" aria-hidden="true" tip={/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}>
             <Command size={12} strokeWidth={2.5} />K
-          </kbd>
+          </HoverTip>
         )}
       </label>
       {query.trim() && (

@@ -6,10 +6,10 @@ import {
   BarChart,
   Cell,
   ResponsiveContainer,
-  Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import { ChartTooltip } from "./ChartTooltip";
 import { api } from "./api";
 import type { Item } from "./api";
 import { Hint } from "./StudyVisuals";
@@ -503,7 +503,7 @@ export function FactorWorkshop() {
                   <BarChart data={rows} margin={{left:4,right:12,top:10,bottom:8}}>
                     <XAxis dataKey={x} minTickGap={40} tickMargin={10} padding={{left:18,right:12}} tickFormatter={v=>x==="date"?String(v).slice(5):v}/>
                     <YAxis width={48} />
-                    <Tooltip />
+                    <ChartTooltip />
                     <Bar dataKey={y}>
                       {rows.map((r: Item, i: number) => (
                         <Cell

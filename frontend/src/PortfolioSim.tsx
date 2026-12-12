@@ -5,10 +5,10 @@ import {
   Line,
   XAxis,
   YAxis,
-  Tooltip,
   Legend,
   CartesianGrid,
 } from "recharts";
+import { ChartTooltip } from "./ChartTooltip";
 import { api } from "./api";
 import type { Item } from "./api";
 export function NavChart({
@@ -34,7 +34,7 @@ export function NavChart({
           domain={domain} ticks={ticks}
           tickFormatter={(v) => Number(v).toFixed(digits)}
         />
-        <Tooltip content={({active,payload,label})=>active&&payload?.length?<div className="panel">{label}{payload.map(v=><div key={v.dataKey as string}>{v.name}　{Number(v.value).toFixed(4)}</div>)}{!compare&&<div>当日 {pct(payload[0].payload.daily_return||0)} · 累计 {pct(payload[0].payload.nav-1)}</div>}</div>:null}/>
+        <ChartTooltip content={({active,payload,label})=>active&&payload?.length?<div>{label}{payload.map(v=><div key={v.dataKey as string}>{v.name}　{Number(v.value).toFixed(4)}</div>)}{!compare&&<div>当日 {pct(payload[0].payload.daily_return||0)} · 累计 {pct(payload[0].payload.nav-1)}</div>}</div>:null}/>
         <Legend />
         {compare && (
           <Line

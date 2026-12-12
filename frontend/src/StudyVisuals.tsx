@@ -1,3 +1,5 @@
+import { MetricHelp } from "./MetricHelp";
+import { ChartTooltip } from "./ChartTooltip";
 import { useState } from "react";
 import {
   ResponsiveContainer,
@@ -8,7 +10,6 @@ import {
   CartesianGrid,
   XAxis,
   YAxis,
-  Tooltip,
 } from "recharts";
 import type { Item } from "./api";
 
@@ -19,11 +20,7 @@ export const strategyNames: Record<string, string> = {
 };
 const colors = ["#3c889b", "#8463ac", "#cc7936"];
 export function Hint({ text }: { text: string }) {
-  return (
-    <span className="hint" tabIndex={0} aria-label={text}>
-      ?<span role="tooltip">{text}</span>
-    </span>
-  );
+  return <MetricHelp name="指标" description={text} />;
 }
 export const explanations = {
   rank: "衡量因子对后续收益排名的预测能力。绝对值越大，选股区分度越强，符号表示方向。",
@@ -43,7 +40,7 @@ function NetTooltip({
   if (!active || !payload?.length) return null;
   const row = payload[0].payload;
   return (
-    <div className="chart-tip">
+    <div>
       <b>{label}</b>
       {Object.entries(strategyNames).map(([id, name]) => (
         <p key={id}>
@@ -97,7 +94,7 @@ export function StrategyChart({ results }: { results: Item }) {
             tickFormatter={(v) => v.toFixed(2)}
             width={52}
           />
-          <Tooltip content={<NetTooltip />} />
+          <ChartTooltip content={props => <NetTooltip {...props} />} />
           {keys.map((k, i) => (
             <Line
               key={k}
@@ -223,7 +220,7 @@ export function FactorChart({ report }: { report: Item }) {
             tickFormatter={(v) => v.slice(5)}
           />
           <YAxis domain={[-1, 1]} width={42} />
-          <Tooltip />
+          <ChartTooltip />
           <Bar dataKey="ic" fill="#368578" isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>

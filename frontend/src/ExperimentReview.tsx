@@ -4,10 +4,12 @@ import {
   Line,
   XAxis,
   YAxis,
-  Tooltip,
   ResponsiveContainer,
   CartesianGrid,
 } from "recharts";
+import { HoverTip } from "./HoverTip";
+import { MetricHelp } from "./MetricHelp";
+import { ChartTooltip } from "./ChartTooltip";
 import { api, type Item } from "./api";
 const pct = (v: number) => (v * 100).toFixed(2) + "%";
 const shades = ["#76d6b5", "#e3b46c", "#93aef4"];
@@ -60,7 +62,7 @@ function Curves({
             width={52}
             tickFormatter={(v) => v.toFixed(3)}
           />
-          <Tooltip />
+          <ChartTooltip />
           {items.map((r, i) => (
             <Line
               key={r.id}
@@ -123,7 +125,7 @@ export function Robustness({ run }: { run: string }) {
           <div className="toolbar">
             {metrics.slice(2).map(([k, l, h]) => (
               <span key={k}>
-                {l} <abbr title={h}>?</abbr>　{metric(k, perf.metrics[k])}
+                {l} <MetricHelp name={l} description={h} />　{metric(k, perf.metrics[k])}
               </span>
             ))}
           </div>
@@ -174,9 +176,9 @@ export function Robustness({ run }: { run: string }) {
                         {report.grid
                           .filter((c: Item) => c.window === n)
                           .map((c: Item) => (
-                            <td
+                            <HoverTip as="td"
                               key={c.rebalance}
-                              title={
+                              tip={
                                 "收益 " +
                                 pct(c.net_return) +
                                 " · 回撤 " +
@@ -207,7 +209,7 @@ export function Robustness({ run }: { run: string }) {
                               }}
                             >
                               {pct(c.net_return)}
-                            </td>
+                            </HoverTip>
                           ))}
                       </tr>
                     ))}
@@ -300,7 +302,7 @@ export function RunDiff({
                 k === "max_drawdown" ? Math.min(...vals) : Math.max(...vals);
               return (
                 <tr key={k}>
-                  <th title={h}>{l}</th>
+                  <HoverTip as="th" tip={h}>{l}</HoverTip>
                   {items.map((r) => (
                     <td
                       key={r.id}

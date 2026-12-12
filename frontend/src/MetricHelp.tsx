@@ -1,5 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { HoverTip } from "./HoverTip";
 import { Info } from "lucide-react";
 
 const help: Record<string, string> = {
@@ -18,47 +17,8 @@ const help: Record<string, string> = {
 };
 
 export function MetricHelp({name, description = help[name], icon}: {name: string; description?: string; icon?: "info"}) {
-  const id = useId();
-  const ref = useRef<HTMLButtonElement>(null);
-  const [position, setPosition] = useState<{left:number; top:number}>();
-  const open = () => {
-    const r = ref.current!.getBoundingClientRect();
-    const width = Math.min(280, window.innerWidth - 24);
-    setPosition({
-      left: Math.max(12, Math.min(r.left + (r.width - width) / 2, window.innerWidth - width - 12)),
-      top: r.bottom + 8,
-    });
-  };
-  useEffect(() => {
-    if (!position) return;
-    const close = () => setPosition(undefined);
-    const outside = (event: PointerEvent) => {
-      if (!ref.current?.contains(event.target as Node)) close();
-    };
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    document.addEventListener("pointerdown", outside);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-      document.removeEventListener("pointerdown", outside);
-    };
-  }, [position]);
   if (!description) return null;
-  return <>
-    <button type="button" ref={ref} className="metric-help" aria-label={name + "说明"}
-      aria-describedby={position ? id : undefined}
-      onPointerEnter={e => { if (e.pointerType === "mouse") open() }}
-      onPointerLeave={e => { if (e.pointerType === "mouse") setPosition(undefined) }}
-      onClick={open} onFocus={open} onBlur={() => setPosition(undefined)}
-      onKeyDown={e => {if (e.key === "Escape") setPosition(undefined)}}>
-      {icon === "info" ? <Info aria-hidden="true" /> : "?"}
-    </button>
-    {position && createPortal(
-      <span id={id} role="tooltip" className="metric-tip"
-        style={position.top + 145 > window.innerHeight
-          ? {left: position.left, bottom: window.innerHeight - position.top + 36} : position}>
-        {description}
-      </span>, document.body)}
-  </>;
+  return <HoverTip as="button" type="button" className="metric-help" aria-label={name + "说明"} tip={description}>
+    {icon === "info" ? <Info aria-hidden="true" /> : "?"}
+  </HoverTip>;
 }

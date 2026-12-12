@@ -6,6 +6,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, Item, safeFetchJson } from "./api";
 import { AlertSettings } from "./AlertBell";
 import { DataMaintenance } from "./DataMaintenance";
+import { HoverTip } from "./HoverTip";
 import { MetricHelp } from "./MetricHelp";
 import { SentimentBadge } from "./SentimentBadge";
 
@@ -232,15 +233,15 @@ export function Market() {
                     {rows.map(
                       (r, i) =>
                         r.theme === theme && (
-                          <button
+                          <HoverTip as="button"
                             key={r.id}
-                            title={r.title}
+                            tip={r.title}
                             aria-pressed={item?.id === r.id}
                             style={{ backgroundColor: color }}
                             onClick={() => pick(r.id)}
                           >
                             {i + 1}
-                          </button>
+                          </HoverTip>
                         ),
                     )}
                   </div>
@@ -482,15 +483,15 @@ export function Chat() {
                 }
               }}
             />
-            <button
+            <HoverTip as="button"
               className="primary"
               aria-label={busy ? "正在生成回答" : "发送"}
-              title={busy ? "正在生成回答" : "发送（Ctrl / ⌘ + Enter）"}
+              tip={busy ? "正在生成回答" : "发送（Ctrl / ⌘ + Enter）"}
               disabled={busy || !text.trim()}
               onClick={send}
             >
               {busy ? <LoaderCircle className="chat-wait" aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
-            </button>
+            </HoverTip>
           </div>
           {msg && (
             <p role="alert">

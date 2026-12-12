@@ -6,10 +6,10 @@ import {
   ResponsiveContainer,
   XAxis,
   YAxis,
-  Tooltip,
   Legend,
   CartesianGrid,
 } from "recharts";
+import { ChartTooltip } from "./ChartTooltip";
 import type { Item } from "./api";
 export default function ReturnComparison({ result }: { result: Item }) {
   const [money, M] = useState(false),
@@ -29,7 +29,7 @@ export default function ReturnComparison({ result }: { result: Item }) {
               width={65}
               tickFormatter={(v) => (v * scale).toFixed(money ? 0 : 1) + unit}
             />
-            <Tooltip formatter={(v) => (Number(v) * scale).toFixed(2) + unit} />
+            <ChartTooltip formatter={(v) => (Number(v) * scale).toFixed(2) + unit} />
             <Legend />
             <Line
               name="策略"

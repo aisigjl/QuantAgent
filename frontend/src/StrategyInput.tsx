@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { HoverTip } from "./HoverTip";
 import { api, Item } from "./api";
 
 interface Dictation {
@@ -85,13 +86,13 @@ export function StrategyInput({
       </div>
       <div className="toolbar">
         {
-          <button
+          <HoverTip as="button"
             disabled={listening || !Speech}
-            title={!Speech ? "当前浏览器不支持语音输入" : undefined}
+            tip={!Speech ? "当前浏览器不支持语音输入" : undefined}
             onClick={dictate}
           >
             {listening ? "正在听写…" : "语音输入"}
-          </button>
+          </HoverTip>
         }
         <button onClick={parse}>解析规则</button>
       </div>

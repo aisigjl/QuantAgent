@@ -116,8 +116,7 @@
   grid-template-columns: repeat(3, 1fr);
 }
 .studio .role-grid article,
-.studio .notice,
-.chart-tip {
+.studio .notice {
   background: #223036;
   border-radius: 8px;
   padding: 14px;
@@ -144,31 +143,6 @@
 }
 .metric-table .best {
   color: #9ae6b8;
-}
-.hint {
-  position: relative;
-  display: inline-block;
-  margin-left: 4px;
-  cursor: help;
-  border: 1px solid #78928c;
-  border-radius: 50%;
-  font-size: 10px;
-  padding: 0 4px;
-}
-.hint [role="tooltip"] {
-  display: none;
-  position: absolute;
-  bottom: 120%;
-  left: -60px;
-  width: 180px;
-  background: #253b36;
-  color: white;
-  padding: 8px;
-  z-index: 5;
-}
-.hint:hover span,
-.hint:focus span {
-  display: block;
 }
 .audit {
   position: fixed;

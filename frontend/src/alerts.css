@@ -5,6 +5,12 @@
 }
 .alert-trigger .lucide { width: 20px; height: 20px; }
 .alert-bell .alert-trigger:is(:hover, [aria-expanded="true"]) { background: #365044; border-color: #a3b7a8; }
+.alert-trigger[aria-expanded="true"]::after {
+  content: ""; position: absolute; z-index: 101; top: calc(100% + 6px); left: 50%;
+  width: 12px; height: 12px; transform: translateX(-50%) rotate(45deg);
+  background: var(--bg-card); border: 1px solid var(--border); border-width: 1px 0 0 1px;
+  pointer-events: none;
+}
 .alert-count {
   position: absolute; right: -7px; top: -7px; min-width: 19px; padding: 1px 4px;
   border-radius: 20px; background: var(--quote-gain); color: white; font-size: 11px; line-height: 17px;

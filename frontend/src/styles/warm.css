@@ -347,11 +347,20 @@ button.metric-help {
   border: 1px solid currentColor; border-radius: 50%; cursor: help;
 }
 .metric-tip {
-  position: fixed; z-index: 1000; width: min(280px, 100vw - 24px);
-  background: var(--text-primary); color: white; border-radius: 8px;
-  font-size: 14px; line-height: 1.6; padding: 10px 13px;
+  --tip-bg: var(--text-primary);
+  position: fixed; z-index: 1000; top: 0; left: 0; width: max-content; max-width: min(280px, 100% - 24px);
+  background: var(--tip-bg); color: white; border-radius: 8px;
+  font-size: 14px; line-height: 1.6; padding: 10px 13px; overflow-wrap: anywhere;
   pointer-events: none; box-shadow: 0 4px 14px #231f2026;
 }
+.metric-tip::after {
+  content: ""; position: absolute; left: var(--tip-x); transform: translateX(-50%);
+  top: 100%; border-inline: 6px solid transparent; border-top: 6px solid var(--tip-bg);
+}
+.metric-tip[data-side="bottom"]::after {
+  top: auto; bottom: 100%; border-top: 0; border-bottom: 6px solid var(--tip-bg);
+}
+.chart-tooltip { --tip-bg: var(--bg-card); color: var(--text-primary); box-shadow: 0 3px 16px #142f2740; }
 .map button { flex: 0 0 30px; }
 @media (max-width: 639px) {
   .workspace { padding: 12px max(12px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
