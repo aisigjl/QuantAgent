@@ -23,15 +23,32 @@ function marketTime(stamp?: string, withTime = true) {
   return `${prefix}${Number(month)} 月 ${Number(day)} 日${withTime && time ? " " + time : ""}`;
 }
 
-function IndustryReference({ anchor }: { anchor: Item }) {
-  const name = anchor.name || anchor.symbol;
-  return <>
-    <div className="stat-name">行业参考 · {name}</div>
-    <div className="stat-value">
-      <span className="reference-return"><span className="stat-note">5 日</span><Percent value={anchor.return_5d} /></span>
-      <span className="reference-return"><span className="stat-note">20 日</span><Percent value={anchor.return_20d} /></span>
+function IndustryReferences({ anchors }: { anchors: Item[] }) {
+  if (anchors.length > 1) return (
+    <div className="reference-comparison">
+      <div className="comparison-labels">
+        <span>行业参考</span><span>5 日涨跌幅</span><span>20 日涨跌幅</span>
+      </div>
+      {anchors.map(anchor => (
+        <div className="comparison-item" key={anchor.symbol}>
+          <span>{anchor.name || anchor.symbol}</span>
+          <Percent value={anchor.return_5d} />
+          <Percent value={anchor.return_20d} />
+        </div>
+      ))}
     </div>
-  </>;
+  );
+
+  const [anchor] = anchors;
+  return <div className="stock-stat stock-reference">
+    <div className="stat-name">行业参考{anchor && ` · ${anchor.name || anchor.symbol}`}</div>
+    <div className="stat-value">
+      {anchor ? <>
+        <span className="reference-return"><span className="stat-note">5 日</span><Percent value={anchor.return_5d} /></span>
+        <span className="reference-return"><span className="stat-note">20 日</span><Percent value={anchor.return_20d} /></span>
+      </> : <span className="stat-note">暂无数据</span>}
+    </div>
+  </div>;
 }
 
 export function StockHeader({ pack, symbol, children }: { pack: Item; symbol: string; children: ReactNode }) {
@@ -93,12 +110,7 @@ export function StockHeader({ pack, symbol, children }: { pack: Item; symbol: st
           </> : <span className="stat-note">暂无数据</span>}
         </div>
       </div>}
-      {showReference && <div className="stock-stat stock-reference">
-        {anchors.length ? anchors.map((anchor: Item) => <IndustryReference key={anchor.symbol} anchor={anchor} />) : <>
-          <div className="stat-name">行业参考</div>
-          <div className="stat-value"><span className="stat-note">暂无数据</span></div>
-        </>}
-      </div>}
+      {showReference && <IndustryReferences anchors={anchors} />}
     </div>
   </div>;
 }
