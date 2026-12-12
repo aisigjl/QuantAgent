@@ -172,6 +172,41 @@ p[role="alert"]:not(:empty) { background: var(--warn-bg); border-color: #b37532;
 .cols, .three, .room-grid, .two-col, .grid-2, .chatgrid, .index-strip { display: grid; gap: 14px; align-items: start; }
 .cols { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
 .room-grid { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
+.position-sizing { container-type: inline-size; }
+.sizing-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 16px; }
+.sizing-heading h2 { margin: 0; }
+.sizing-heading .pill { font-size: 12px; padding: 3px 9px; white-space: nowrap; }
+.sizing-prices, .stop-presets, .sizing-modes {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+}
+.sizing-prices > * { min-width: 0; }
+.sizing-prices > * > span {
+  display: flex; align-items: center; gap: 3px; margin-bottom: 5px; height: 22px; font-size: 14px;
+}
+.sizing-prices input { width: 100%; min-width: 0; font-size: 16px; font-variant-numeric: tabular-nums; }
+.sizing-prices .metric-help {
+  border: 0; background: transparent; margin: 0; opacity: .7; min-height: 20px;
+}
+.sizing-prices .metric-help:is(:hover, :focus-visible, [aria-describedby]) { opacity: 1; }
+.stop-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.stop-presets button {
+  flex-direction: column; gap: 2px; padding: 7px 2px; line-height: 1.4; color: var(--text-secondary);
+  font-size: 13px; font-weight: 450;
+}
+.stop-presets strong { font-size: 15px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.stop-presets button[aria-pressed="true"], .stop-presets button[aria-pressed="true"]:hover:enabled {
+  background: var(--accent-soft); border-color: var(--accent-primary); color: var(--accent-primary);
+}
+.stop-presets button[aria-pressed="true"] strong, .stop-presets button:disabled strong { color: inherit; }
+.sizing-modes { padding: 4px; gap: 4px; margin: 14px 0 16px; border-radius: 11px; background: #e9ede5; }
+.sizing-modes button { padding-inline: 3px; border: 0; }
+.sizing-modes button[aria-pressed="false"] { background: transparent; }
+.sizing-modes button[aria-pressed="false"]:hover { background: var(--bg-card); }
+@container (max-width: 310px) {
+  .sizing-prices, .stop-presets { gap: 6px; }
+  .stop-presets button { font-size: 12px; }
+  .sizing-modes button { font-size: 13px; }
+}
 .universe-picker > label {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   margin-block: 14px; font-size: 14px; font-weight: 550;

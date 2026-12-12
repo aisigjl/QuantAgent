@@ -4,7 +4,7 @@ import { BookCheck, BookOpen, ListPlus, MessagesSquare, RefreshCw, Save, ScanSea
 import { useNavigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
 const StockChart = lazy(() => import("./StockChart"));
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api, type Item } from "./api";
 import { AgentPipelineTrace } from "./AgentPipelineTrace";
 import { HoverTip } from "./HoverTip";
@@ -21,6 +21,7 @@ const fmt = (n: any) =>
     : Number(n).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
 export function StockRoom({ symbol }: { symbol: string }) {
   const go = useNavigate();
+  const stopId = useId();
   const base = "/finance/stocks/" + symbol,
     [p, P] = useState<Item>(),
     [revision, V] = useState(0),
@@ -115,6 +116,11 @@ export function StockRoom({ symbol }: { symbol: string }) {
       </section>
     );
   const a = p.analogues;
+  const stopPresets = [
+    { label: "紧止损 −5%", price: +(entry * 0.95).toFixed(2) },
+    { label: "标准 −8%", price: +(entry * 0.92).toFixed(2) },
+    { label: "技术位", price: calc?.technical_stop },
+  ];
   return (
     <div className="room">
       <section className="panel stock-overview">
@@ -375,12 +381,14 @@ export function StockRoom({ symbol }: { symbol: string }) {
           </details>
         </div>
         <div>
-          <section className="panel" hidden={p.execution_supported === false}>
-            <h2>止损与分批建仓</h2>
-            <p>实盘账本</p>
-            <div className="toolbar">
+          <section className="panel position-sizing" hidden={p.execution_supported === false}>
+            <div className="sizing-heading">
+              <h2>止损与分批建仓</h2>
+              <span className="pill">实盘账本</span>
+            </div>
+            <div className="sizing-prices">
               <label>
-                参考买入价
+                <span>参考买入价</span>
                 <input
                   type="number"
                   step=".01"
@@ -388,29 +396,30 @@ export function StockRoom({ symbol }: { symbol: string }) {
                   onChange={(e) => E(+e.target.value)}
                 />
               </label>
-              <label>
-                止损价 <HoverTip as="span" tabIndex={0} aria-label="止损价说明" tip="用你愿意认赔离场的价格，结合单笔可亏预算反推股数。">ⓘ</HoverTip>
+              <div>
+                <span>
+                  <label htmlFor={stopId}>止损价</label>
+                  <MetricHelp name="止损价" icon="info" description="用你愿意认赔离场的价格，结合单笔可亏预算反推股数。" />
+                </span>
                 <input
+                  id={stopId}
                   type="number"
                   step=".01"
                   value={stop}
                   onChange={(e) => S(+e.target.value)}
                 />
-              </label>
+              </div>
             </div>
-            <div className="toolbar">
-              {[0.95, 0.92].map((v, i) => (
-                <button key={v} onClick={() => S(+(entry * v).toFixed(2))}>
-                  {i ? "标准 −8%" : "紧止损 −5%"} · {(entry * v).toFixed(2)}
+            <div className="stop-presets" role="group" aria-label="止损价预设">
+              {stopPresets.map(({ label, price }) => (
+                <button key={label} type="button" disabled={!(price > 0)}
+                  aria-pressed={price > 0 && stop === price} onClick={() => S(price)}>
+                  <span>{label}</span>
+                  <strong>{price > 0 ? price.toFixed(2) : "—"}</strong>
                 </button>
               ))}
-              {calc?.technical_stop && (
-                <button onClick={() => S(calc.technical_stop)}>
-                  技术位 {calc.technical_stop}
-                </button>
-              )}
             </div>
-            <div className="toolbar">
+            <div className="sizing-modes" role="group" aria-label="建仓方式">
               {[
                 ["single", "单笔试探"],
                 ["343", "3-4-3 分批建仓"],
