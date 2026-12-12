@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field
 from web.utils import persistence as files
 from web.services import news, market_service as market
 from .finance import company_graph, fact_pack, stock_room, research_accounts, personal, rebalance
-from .finance.market import Symbol, exchange
+from .finance.market import exchange
+from .finance.multi_asset import AssetSymbol as Symbol
 from .store import now
 import requests
 from .store import Store
@@ -78,7 +79,8 @@ def router(store):
 
     @api.get("/market/flash-news")
     def headlines():
-        return json.loads(flash_file.read_text()) if flash_file.exists() else refresh_news()
+        from .finance.sentiment import enrich
+        return enrich(json.loads(flash_file.read_text()) if flash_file.exists() else refresh_news())
 
     @api.get("/market/overview")
     def overview(session: Literal["pre_market","intraday","post_market"]|None=None):
@@ -174,7 +176,7 @@ def router(store):
                 report=stock_room.report(store,pack,str(body.get("focus",""))[:1000])
                 yield emit(phase="确定性策略引擎 · 计算分批和止损")
                 acct=research_accounts.describe(store,"real_synced")
-                sizing=stock_room.size(pack,acct,stock_room.Sizing(mode="343")) if pack["quote"].get("price") else None
+                sizing=stock_room.size(pack,acct,stock_room.Sizing(mode="343")) if pack["quote"].get("price") and pack.get("execution_supported",True) else None
                 yield emit(phase="风控总监 · 校验仓位与风险预算")
                 verdict={"APPROVED":"通过","CLAMPED":"裁剪","REJECTED":"拒绝"}[(sizing or {}).get("status","REJECTED")]
                 report["sections"].append(dict(role="风控总监",text=f"{verdict} · 当前允许上限 {(sizing or {}).get('shares',0)} 股",refs=["F1","F2"]))

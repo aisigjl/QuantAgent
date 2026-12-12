@@ -53,7 +53,7 @@ function DefaultStock() {
     let alive = true;
     async function resolve() {
       const last = localStorage.getItem(lastStockKey);
-      let symbol = last && /^\d{6}$/.test(last) ? last : "";
+      let symbol = last && /^(?:\d{6}|\d{5}\.HK|[A-Z]{1,6}(?:\.[A-Z])?)$/.test(last) ? last : "";
       let source = "上次查看";
       if (!symbol) {
         const account = await api("/finance/watchlist");
@@ -104,6 +104,7 @@ function DefaultStock() {
 }
 function StockSearch({ guide = false }: { guide?: boolean }) {
   const [query, Q] = useState(""),
+    [assetMarket, Market] = useState("ALL"),
     [rows, R] = useState<Item[]>([]);
   const input = useRef<HTMLInputElement>(null),
     go = useNavigate(),
@@ -131,7 +132,7 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
     let live = true;
     const t = setTimeout(() => {
       if (query.trim())
-        api("/finance/securities/search?q=" + encodeURIComponent(query))
+        api("/finance/securities/search?q=" + encodeURIComponent(query) + "&asset_market=" + assetMarket)
           .then((v) => live && R(v))
           .catch(() => R([]));
       else R([]);
@@ -140,7 +141,7 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
       live = false;
       clearTimeout(t);
     };
-  }, [query]);
+  }, [query, assetMarket]);
   return (
     <div className="search">
       <input
@@ -153,8 +154,9 @@ function StockSearch({ guide = false }: { guide?: boolean }) {
           if (e.key === "Enter" && rows[0]) go("/stock/" + rows[0].symbol);
         }}
       />
-      {query && rows.length > 0 && (
+      {query && (
         <div className="results">
+          <div className="toolbar">{[["ALL","全部"],["CN_A","A股"],["CN_ETF","ETF"],["FOREIGN","港美股"]].map(([id,label])=><button key={id} aria-pressed={assetMarket===id} onClick={()=>Market(id)}>{label}</button>)}</div>
           {rows.map((r) => (
             <button key={r.symbol} onClick={() => go("/stock/" + r.symbol)}>
               {r.name}　{r.symbol}

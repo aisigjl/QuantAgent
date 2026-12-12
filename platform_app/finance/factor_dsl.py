@@ -108,4 +108,4 @@ def calculate(expression, fields):
             return x.clip(*args)
         return x.abs()
 
-    return panel(walk(root)).replace([np.inf, -np.inf], np.nan)
+    return panel(walk(root)).astype(float).replace([np.inf, -np.inf], np.nan)

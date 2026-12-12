@@ -318,6 +318,11 @@ def anchor(store, pair):
 
 
 def get_pack(store, symbol, refresh=False):
+    from .multi_asset import metadata, pack as foreign_pack
+    from .sentiment import enrich, aggregate, supplement
+    meta = metadata(symbol)
+    if meta["currency"] != "CNY":
+        return foreign_pack(store, symbol, refresh)
     with LOCKS[int(symbol) % len(LOCKS)]:
         with store.db() as db:
             saved = db.execute(
@@ -329,7 +334,7 @@ def get_pack(store, symbol, refresh=False):
                 and time() - saved[0] < 900
                 and "candles" in json.loads(saved[1])
             ):
-                return json.loads(saved[1])
+                return {**json.loads(saved[1]), **{k:v for k,v in meta.items() if k != "name"}}
             security = db.execute(
                 "SELECT * FROM security_master WHERE symbol=?", (symbol,)
             ).fetchone()
@@ -440,17 +445,20 @@ def get_pack(store, symbol, refresh=False):
             analog_pit = sorted(pit + observations, key=lambda v: v["available_date"])
         else:
             analog_pit = pit
+        social = supplement(store, symbol)
         news = select_news(
             symbol,
             name,
             [
                 *(announcements_found or []),
                 *(news_found or []),
+                *social["items"],
                 *local,
                 *prev.get("news", []),
             ],
             day,
         )
+        news = enrich(news)
         closes = pd.Series([b["close"] for b in chart_bars], dtype=float)
         ma5, ma10 = closes.rolling(5).mean(), closes.rolling(10).mean()
         ma20, ma60 = closes.rolling(20).mean(), closes.rolling(60).mean()
@@ -589,6 +597,8 @@ def get_pack(store, symbol, refresh=False):
             )
         ]
         result = dict(
+            **{k:v for k,v in meta.items() if k not in ("symbol","name")},
+            sentiment=aggregate(news), social_status=social["social_status"], social_heat=social.get("heat"), social_heat_status=social.get("heat_status"),
             symbol=symbol,
             name=name,
             industry=industry,

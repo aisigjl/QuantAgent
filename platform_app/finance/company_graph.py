@@ -275,10 +275,13 @@ def align(store, data):
                     c["event_polarity"] * c["event_magnitude"] * p["multiplier"],
                 )
             )
+    from .sentiment import historical_many
     for s, m in data["markets"].items():
+        tones=historical_many(store,s,[b["date"]+"T15:00:00+08:00" for b in m["bars"]])
         for b in m["bars"]:
             day = b["date"]
-            b["news_driven_score"] = sum(
+            b["news_sentiment_score"] = tones[day+"T15:00:00+08:00"]
+            b["news_driven_score"] = b["news_sentiment_score"] + sum(
                 v * 0.5 ** ((bisect_right(days, day) - bisect_right(days, t)) / h)
                 for t, h, v in events[s]
                 if t <= day

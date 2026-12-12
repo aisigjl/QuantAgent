@@ -284,6 +284,8 @@ def create_app(db_path=None, classic=False):
     app.include_router(personal.router(store))
     from .finance import market, live_events
     app.include_router(market.router(store))
+    from .finance import multi_asset
+    app.include_router(multi_asset.router(store))
     app.include_router(live_events.router(store))
     from .finance import stock_room,dashboard
     for module in (stock_room,dashboard):

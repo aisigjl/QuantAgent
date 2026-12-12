@@ -9,6 +9,7 @@ export function TargetUniversePicker({
 }) {
   const [mode, M] = useState("透明代表池"),
     [query, Q] = useState(""),
+    [assetMarket, Market] = useState("ALL"),
     [industry, I] = useState(""),
     [industries, Is] = useState<string[]>([]),
     [pool, P] = useState("hs300_core_sample"),
@@ -48,7 +49,7 @@ export function TargetUniversePicker({
               (mode.startsWith("指定") && !query)
             ? Promise.resolve([])
             : api(
-                "/finance/securities/search?limit=100&" +
+                "/finance/securities/search?limit=100&asset_market="+assetMarket+"&" +
                   (mode === "按行业板块"
                     ? "industry=" + encodeURIComponent(industry)
                     : "q=" + encodeURIComponent(query)),
@@ -59,7 +60,7 @@ export function TargetUniversePicker({
     return () => {
       live = false;
     };
-  }, [mode, query, industry, pool, pools, holdings, watchlist]);
+  }, [mode, query, industry, pool, pools, holdings, watchlist, assetMarket]);
   const has = (s: string) => value.some((v) => v.symbol === s);
   return (
     <section className="panel">
@@ -80,6 +81,7 @@ export function TargetUniversePicker({
       {mode.startsWith("指定") ? (
         <label>
           搜索股票
+          <span className="toolbar">{[["ALL","全部"],["CN_A","A股"],["CN_ETF","ETF"],["FOREIGN","港美股"]].map(([id,label])=><button type="button" key={id} aria-pressed={assetMarket===id} onClick={()=>Market(id)}>{label}</button>)}</span>
           <input
             value={query}
             placeholder="代码、名称或拼音首字母"
@@ -130,6 +132,7 @@ export function TargetUniversePicker({
           <button onClick={() => onChange(rows)}>选用此池全部标的</button>
         )}
       </div>
+      {value.some(r=>r.execution_supported===false || (r.currency && r.currency!=="CNY")) && <p role="status">所选标的的交易撮合暂不支持，仍可进入作战室研究与记录持仓。<a href={"/stock/"+value.find(r=>r.execution_supported===false || (r.currency && r.currency!=="CNY"))?.symbol}>打开作战室 →</a></p>}
       <p>已选 {value.length} / 20</p>
       <div className="toolbar">
         {value.map((r) => (
