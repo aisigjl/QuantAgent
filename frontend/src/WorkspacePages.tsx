@@ -295,6 +295,7 @@ export function Chat() {
     [chip, C] = useState<Item | undefined>(loc.state?.stock),
     [rows, R] = useState<Item[]>([]),
     [id, I] = useState(""),
+    [loading, setLoading] = useState(true),
     [text, T] = useState(""),
     [trace, H] = useState<string[]>([]),
     [busy, B] = useState(false),
@@ -303,7 +304,8 @@ export function Chat() {
   const current = rows.find((r) => r.id === id);
   const title = current?.title || "新对话";
   const firstQuestion = current?.messages?.[0]?.content ?? draft[0]?.content;
-  const showTitle = !firstQuestion || (title !== "新对话" && title !== firstQuestion);
+  const showTitle = !firstQuestion || (title !== "新对话" && title !== firstQuestion &&
+    !(title.endsWith("...") && firstQuestion.trim().replaceAll("\n", " ").startsWith(title.slice(0, -3))));
   const viewport = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
 
@@ -320,25 +322,58 @@ export function Chat() {
     return () => observer.disconnect();
   }, [following]);
 
-  async function load(wanted?: string, preserveScroll = false) {
-    const data = await api("/chat/sessions");
-    if (!preserveScroll) setFollowing(true);
-    R(data);
-    I(wanted || data[0]?.id || "");
+  async function load(create = false) {
+    setLoading(true);
+    try {
+      const wanted = create ? (await api("/chat/sessions", {})).id : undefined;
+      const data = await api("/chat/sessions");
+      setFollowing(true);
+      D([]);
+      H([]);
+      M("");
+      R(data);
+      I(wanted || data[0]?.id || "");
+    } catch (e) {
+      M((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
   }
   useEffect(() => {
-    load().catch((e) => M(e.message));
+    void load();
   }, []);
   async function send() {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || busy || loading) return;
     setFollowing(true);
     B(true);
     H([]);
     M("");
-    D([{ role: "user", content: text }]);
+    const question = { role: "user", content: text };
+    // A tool call resets the answer buffer, but keep any visible introduction
+    // in place as progress until the next response is ready to render.
+    const waiting = (label: string) => D((previous) => [
+      question,
+      { role: "assistant", pending: label, content: previous[0] === question ? previous[1]?.content : undefined },
+    ]);
+    waiting("正在分析…");
+    let answer = "";
+    let done = false;
+    let previewTimer: number | undefined;
+    let streaming = false;
+    function publish() {
+      window.clearTimeout(previewTimer);
+      previewTimer = undefined;
+      streaming = true;
+      D([question, { role: "assistant", content: answer }]);
+    }
     let sid = id;
     try {
-      if (!sid) sid = (await api("/chat/sessions", {})).id;
+      if (!sid) {
+        const session = await api("/chat/sessions", {});
+        sid = session.id;
+        I(sid);
+        R([session]);
+      }
       const resp = await fetch("/api/v1/chat/sessions/" + sid + "/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -360,24 +395,43 @@ export function Chat() {
         while ((pos = buf.indexOf("\n\n")) >= 0) {
           const event = JSON.parse(buf.slice(0, pos).slice(6));
           buf = buf.slice(pos + 2);
-          if (event.type.startsWith("tool_")) H((old) => [...old, event.text]);
+          if (event.type.startsWith("tool_")) {
+            H((old) => [...old, event.text]);
+            if (!answer) waiting(event.type === "tool_call" ? "正在查询资料…" : "正在分析…");
+          }
           if (event.type === "error") throw Error(event.text);
+          if (event.type === "done") done = true;
           if (event.type === "assistant_delta" || event.type === "assistant_replace") {
-            D((old) => {
-              const content = event.type === "assistant_replace"
-                ? event.text
-                : (old[1]?.content || "") + event.text;
-              return content ? [old[0], { role: "assistant", content }] : [old[0]];
-            });
+            answer = event.type === "assistant_replace" ? event.text : answer + event.text;
+            if (!answer) {
+              window.clearTimeout(previewTimer);
+              previewTimer = undefined;
+              streaming = false;
+              waiting("正在分析…");
+            } else if (streaming || answer.length >= 48 || event.type === "assistant_replace") {
+              publish();
+            } else {
+              // A tool call can retract a short preamble. Only hold the opening fragment.
+              previewTimer ??= window.setTimeout(publish, 500);
+            }
           }
         }
       }
-      await load(sid, true);
+      if (!done || !answer.trim()) throw Error("回答中断，请重新发送。");
+      publish();
       T("");
+      const data: Item[] = await api("/chat/sessions");
+      const saved = data.find((row) => row.id === sid)?.messages;
+      if (saved?.at(-2)?.content !== text || saved?.at(-1)?.content !== answer) {
+        throw Error("回答已显示，但未能确认会话已保存。");
+      }
+      R(data);
+      D([]);
     } catch (e) {
+      if (!done || !answer.trim()) D([question]);
       M((e as Error).message);
     } finally {
-      D([]);
+      window.clearTimeout(previewTimer);
       B(false);
     }
   }
@@ -388,8 +442,8 @@ export function Chat() {
         <section>
           <h2>历史会话</h2>
           <button
-            disabled={busy}
-            onClick={async () => load((await api("/chat/sessions", {})).id)}
+            disabled={busy || loading}
+            onClick={() => load(true)}
           >
             <SquarePen aria-hidden="true" />
             新建对话
@@ -398,10 +452,12 @@ export function Chat() {
             {rows.map((r) => (
               <button
                 key={r.id}
-                disabled={busy}
+                disabled={busy || loading}
                 aria-pressed={r.id === id}
                 onClick={() => {
+                  if (r.id === id) return;
                   setFollowing(true);
+                  D([]);
                   I(r.id);
                   H([]);
                   M("");
@@ -418,7 +474,7 @@ export function Chat() {
           </div>
           {id && (
             <button className="danger"
-              disabled={busy}
+              disabled={busy || loading}
               onClick={async () => {
                 if (confirm("删除当前会话？")) {
                   await api("/chat/sessions/" + id, undefined, "DELETE");
@@ -440,8 +496,11 @@ export function Chat() {
               }}>
               {[...(current?.messages || []), ...draft].map((m, i) => (
                 <article key={i} data-role={m.role} aria-label={m.role === "user" ? "你" : "QuantAgent"}>
-                  {m.role !== "user" && <small className="chat-author"><Activity aria-hidden="true" />QuantAgent</small>}
-                  <div className="markdown">
+                  {m.role !== "user" && <small className="chat-author">
+                    <Activity aria-hidden="true" />QuantAgent
+                    {m.pending && m.content && <span role="status">{m.pending}</span>}
+                  </small>}
+                  {m.pending && !m.content ? <small role="status">{m.pending}</small> : <div className="markdown">
                     <Markdown
                       remarkPlugins={[remarkGfm]}
                       components={{
@@ -471,7 +530,7 @@ export function Chat() {
                     >
                       {m.content}
                     </Markdown>
-                  </div>
+                  </div>}
                 </article>
               ))}
             </div>
@@ -517,7 +576,7 @@ export function Chat() {
               className="primary"
               aria-label={busy ? "正在生成回答" : "发送"}
               tip={busy ? "正在生成回答" : "发送（Ctrl / ⌘ + Enter）"}
-              disabled={busy || !text.trim()}
+              disabled={busy || loading || !text.trim()}
               onClick={send}
             >
               {busy ? <LoaderCircle className="chat-wait" aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
