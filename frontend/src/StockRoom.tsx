@@ -1,4 +1,5 @@
 import { SentimentBadge, SentimentMeter } from "./SentimentBadge";
+import { BookCheck, BookOpen, ListPlus, MessagesSquare, RefreshCw, Save, ScanSearch, Star } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
 const StockChart = lazy(() => import("./StockChart"));
@@ -128,12 +129,14 @@ export function StockRoom({ symbol }: { symbol: string }) {
               </strong>
             </h2>
           </div>
-          <button onClick={() => V(revision + 1)}>刷新数据</button>
-          <button
+          <button onClick={() => V(revision + 1)}>
+            <RefreshCw aria-hidden="true" />刷新数据</button>
+          <button className="primary"
             onClick={() =>
               go("/chat", { state: { stock: { symbol, name: p.name } } })
             }
           >
+            <MessagesSquare aria-hidden="true" />
             带上下文去对话
           </button>
         </div>
@@ -169,9 +172,11 @@ export function StockRoom({ symbol }: { symbol: string }) {
               })
             }
           >
+            <Star aria-hidden="true" />
             加自选
           </button>
-          <button onClick={() => G(!holding)}>记持仓</button>
+          <button onClick={() => G(!holding)}>
+            <BookOpen aria-hidden="true" />记持仓</button>
         </div>
         {p.research_only && foreignRecord && <p>原币记录：{foreignRecord.shares} 股 · 每股成本 {foreignRecord.avg_cost} {p.currency_label}（可重新记录覆盖）</p>}
         {holding && (
@@ -192,7 +197,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
                 onChange={(e) => Cost(+e.target.value)}
               />
             </label>
-            <button
+            <button className="primary"
               disabled={busy}
               onClick={() =>
                 act(async () => {
@@ -208,6 +213,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
                 })
               }
             >
+              <Save aria-hidden="true" />
               保存持仓
             </button>
           </div>
@@ -329,6 +335,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
                   })
                 }
               >
+                <ScanSearch aria-hidden="true" />
                 启动多智能体研判
               </button>
             </div>
@@ -474,6 +481,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
                       })
                     }
                   >
+                    <ListPlus aria-hidden="true" />
                     写入今日调仓清单
                   </button>
                   <button
@@ -493,6 +501,7 @@ export function StockRoom({ symbol }: { symbol: string }) {
                       })
                     }
                   >
+                    <BookCheck aria-hidden="true" />
                     确认首档已成交并记账
                   </button>
                 </div>
